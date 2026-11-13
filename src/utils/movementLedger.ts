@@ -3,6 +3,7 @@ import {
   EMPTY_HOLIDAYS,
   type HolidaySet,
 } from '@/utils/bankingDates'
+import { distributeCents, getOperationCategoryAmounts } from '@/utils/operationAmounts'
 import { toISODate } from '@/utils/format'
 import {
   getInstallmentPlan,
@@ -188,6 +189,19 @@ export function getEntryCategoryAmounts(
 ): EntryCategoryAmount[] {
   if (!entry.counted) return []
 
+  if (entry.transaction.operation) {
+    const categories = getOperationCategoryAmounts(entry.transaction)
+    if (entry.kind !== 'msi-installment') return categories
+    const balances = categories.map((category) => Math.round(category.amount * 100))
+    for (const installment of entry.plan.installments) {
+      const shares = distributeCents(Math.round(installment.amount * 100), balances)
+      if (installment.number === entry.installment.number) {
+        return categories.map((category, index) => ({ ...category, amount: shares[index] / 100 }))
+      }
+      for (let index = 0; index < balances.length; index++) balances[index] -= shares[index]
+    }
+    return []
+  }
   const details = entry.transaction.details ?? []
   const ratio =
     entry.kind === 'msi-installment' && entry.transaction.amount > 0
@@ -215,4 +229,25 @@ export function isMsiPurchaseEntry(
   entry: MovementEntry
 ): entry is Extract<MovementEntry, { kind: 'msi-purchase' }> {
   return entry.kind === 'msi-purchase'
+}
+
+/** Agrupa cargos ordinarios solo para mostrarlos juntos. Los totales usan las entradas originales. */
+export function groupOperationEntries(entries: MovementEntry[]): MovementEntry[] {
+  const result: MovementEntry[] = []
+  const grouped = new Map<string, Extract<MovementEntry, { kind: 'transaction' }>>()
+  for (const entry of entries) {
+    const operation = entry.transaction.operation
+    if (entry.kind !== 'transaction' || !operation || operation.transactions.some((payment) => payment.purchase_type === 'installments')) {
+      result.push(entry)
+      continue
+    }
+    const existing = grouped.get(operation.id)
+    if (existing) existing.displayAmount += entry.displayAmount
+    else {
+      const combined = { ...entry }
+      grouped.set(operation.id, combined)
+      result.push(combined)
+    }
+  }
+  return result
 }

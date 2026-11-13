@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { Button } from '@/components/ui/Button'
@@ -55,20 +55,22 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
   const { transactions, categories, saveBreakdown, searchPastDetails } = useData()
   const editing = transactions.find((item) => item.id === transactionId)
 
-  const expenseCategories = useMemo(
-    () => categories.filter((category) => category.type === 'expense'),
-    [categories]
+  const operation = editing?.operation
+  const expectedVersion = useRef(operation?.version)
+  const availableCategories = useMemo(
+    () => categories.filter((category) => category.type === editing?.type),
+    [categories, editing?.type]
   )
 
   const categoryOptions = useMemo<SelectOption[]>(
     () =>
-      expenseCategories.map((category) => ({
+      availableCategories.map((category) => ({
         id: category.id,
         label: category.name,
         icon: category.icon,
         color: category.color,
       })),
-    [expenseCategories]
+    [availableCategories]
   )
 
   const details = editing?.details ?? []
@@ -78,7 +80,7 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
   const isUnbroken =
     editing?.breakdown_status === 'pending' &&
     details.length === 1 &&
-    Math.abs(details[0].unit_price * details[0].quantity - editing.amount) < 0.01
+    Math.abs(details[0].unit_price * details[0].quantity - (operation?.amount ?? editing.amount)) < 0.01
 
   const [items, setItems] = useState<DraftItem[]>(() =>
     isUnbroken
@@ -93,24 +95,24 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
   const [merchant, setMerchant] = useState(editing?.merchant ?? '')
   const [concepto, setConcepto] = useState('')
   const [categoryId, setCategoryId] = useState<string | null>(() => {
-    const comida = categories.find((category) => category.name === 'Comida' && category.type === 'expense')
-    return details[0]?.category_id ?? comida?.id ?? expenseCategories[0]?.id ?? null
+    const preferred = availableCategories.find((category) => category.name === (editing?.type === 'income' ? 'Salario' : 'Comida'))
+    return details[0]?.category_id ?? preferred?.id ?? availableCategories[0]?.id ?? null
   })
   const [amountText, setAmountText] = useState('')
   const [suggestions, setSuggestions] = useState<PastPurchaseSuggestion[]>([])
   const [quickCatId, setQuickCatId] = useState<string | null>(() => {
-    const comida = categories.find((category) => category.name === 'Comida' && category.type === 'expense')
-    return details[0]?.category_id ?? comida?.id ?? expenseCategories[0]?.id ?? null
+    const preferred = availableCategories.find((category) => category.name === (editing?.type === 'income' ? 'Salario' : 'Comida'))
+    return details[0]?.category_id ?? preferred?.id ?? availableCategories[0]?.id ?? null
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const total = editing?.amount ?? 0
+  const total = operation?.amount ?? editing?.amount ?? 0
   const assigned = useMemo(() => items.reduce((sum, item) => sum + item.amount, 0), [items])
-  const remaining = total - assigned
+  const remaining = Math.round((total - assigned) * 100) / 100
   const pct = total > 0 ? assigned / total : 0
-  const isOver = remaining < -0.01
-  const isComplete = Math.abs(remaining) < 0.01
+  const isOver = remaining < 0
+  const isComplete = remaining === 0
 
   // Autocompletado de compras pasadas (debounce 250ms)
   useEffect(() => {
@@ -121,16 +123,16 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
     }
     const timer = setTimeout(async () => {
       const results = await searchPastDetails(query, transactionId)
-      setSuggestions(results)
+      setSuggestions(results.filter((result) => !result.category || result.category.type === editing?.type))
     }, 250)
     return () => clearTimeout(timer)
-  }, [concepto, searchPastDetails, transactionId])
+  }, [concepto, searchPastDetails, transactionId, editing?.type])
 
-  if (!editing || editing.type !== 'expense') {
+  if (!editing) {
     return (
-      <Modal open onClose={onClose} title="Desglosar ticket">
+      <Modal open onClose={onClose} title="Desglose">
         <Text fontSize={14} color="$textSecondary">
-          El desglose solo está disponible para gastos.
+          La operación ya no está disponible.
         </Text>
       </Modal>
     )
@@ -170,7 +172,7 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
 
   /** Cierre rápido: asigna el residuo completo a una categoría */
   const quickClose = () => {
-    if (remaining <= 0.01 || !quickCatId) return
+    if (remaining <= 0 || !quickCatId) return
     const category = categories.find((item) => item.id === quickCatId)
     setItems((previous) => [
       ...previous,
@@ -183,18 +185,17 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
     ])
   }
 
-  const canFinalize = merchant.trim().length > 0 && items.length > 0 && assigned > 0.01
+  const canFinalize = (editing.type === 'income' || merchant.trim().length > 0) && items.length > 0 && isComplete
 
   const save = async (finalize: boolean) => {
     setError(null)
-    if (finalize && !merchant.trim()) {
+    if (finalize && editing.type === 'expense' && !merchant.trim()) {
       setError('Indica el nombre del comercio para finalizar el desglose.')
       return
     }
     setSaving(true)
     try {
-      const complete = finalize || isComplete
-      const newAmount = isOver ? assigned : undefined
+      const complete = finalize
       await saveBreakdown(
         editing.id,
         items.map((item) => ({
@@ -207,10 +208,11 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
           // Si el usuario borra todos los ítems, se restaura el placeholder
           description: primaryDetail?.description ?? editing.note ?? null,
           category_id: primaryDetail?.category_id ?? null,
-          amount: editing.amount,
+          amount: total,
         },
         merchant.trim() || null,
-        newAmount
+        undefined,
+        expectedVersion.current
       )
       onClose()
     } catch (e) {
@@ -223,8 +225,10 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
     <Modal
       open
       onClose={onClose}
-      title="Desglosar ticket"
-      subtitle="Reparte el total cobrado en ítems por categoría"
+      title={editing?.type === 'income' ? 'Desglosar ingreso' : 'Desglosar ticket'}
+      subtitle={operation ? operation.transactions.map((charge) =>
+        `${charge.payment_method?.name ?? 'Pago'} ${formatCurrency(charge.amount)}`).join(' · ')
+        : 'Reparte el total en conceptos por categoría'}
       width={760}
       footer={
         <YStack gap="$sm">
@@ -240,7 +244,7 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
               <AppIcon name="information-circle" size={18} color={palette.warning} />
               <Text flex={1} fontSize={13} lineHeight={18} color="$text">
                 La suma de los productos ({formatCurrency(assigned)}) supera el total registrado (
-                {formatCurrency(total)}). El total del movimiento se actualizará al guardar.
+                {formatCurrency(total)}). Corrige los importes de los conceptos para cuadrar con el total de la operación.
               </Text>
             </XStack>
           ) : !isComplete ? (
@@ -249,19 +253,15 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
             </Text>
           ) : null}
 
-          <XStack gap="$md">
+          <XStack gap="$md" flexWrap="wrap">
             <Button
               title="Guardar borrador"
               variant="secondary"
               onPress={() => void save(false)}
-              disabled={saving || items.length === 0}
+              disabled={saving || items.length === 0 || isOver}
             />
             <Button
-              title={
-                isOver
-                  ? `Guardar y actualizar total a ${formatCurrency(assigned)}`
-                  : `Finalizar desglose (${formatCurrency(total)})`
-              }
+              title="Finalizar desglose"
               onPress={() => void save(true)}
               disabled={!canFinalize}
               loading={saving}
@@ -279,13 +279,13 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
               {storeName}
             </Text>
             <Text fontSize={12} color="$tabIconDefault">
-              {editing.payment_method?.name ?? 'Sin método de pago'} ·{' '}
+              {operation && operation.transactions.length > 1 ? `${operation.transactions.length} medios de pago` : editing.payment_method?.name ?? 'Sin método de pago'} ·{' '}
               {editing.details?.length ?? 0} ítems actuales
             </Text>
           </YStack>
           <YStack alignItems="flex-end">
             <Text fontSize={12} color="$tabIconDefault">
-              Total cobrado
+              {editing.type === 'income' ? 'Total recibido' : 'Total de la compra'}
             </Text>
             <Text fontSize={18} fontWeight="800" color="$text">
               {formatCurrency(total)}
@@ -297,8 +297,8 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
       {/* Comercio (obligatorio para finalizar) */}
       <YStack gap="$sm">
         <XStack alignItems="center" justifyContent="space-between">
-          <SectionLabel>Comercio / Tienda *</SectionLabel>
-          {!merchant.trim() ? (
+          <SectionLabel>{editing.type === 'income' ? 'Origen del ingreso (opcional)' : 'Comercio / Tienda *'}</SectionLabel>
+          {editing.type === 'expense' && !merchant.trim() ? (
             <Text fontSize={11} fontWeight="700" color="$warning">
               Requerido para finalizar
             </Text>
@@ -307,11 +307,11 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
         <TextInput
           value={merchant}
           onChangeText={setMerchant}
-          placeholder="Ej. Walmart, OXXO, Amazon"
-          borderColor={!merchant.trim() ? palette.warning + '66' : undefined}
+          placeholder={editing.type === 'income' ? 'Ej. Mi empresa' : 'Ej. Walmart, OXXO, Amazon'}
+          borderColor={editing.type === 'expense' && !merchant.trim() ? palette.warning + '66' : undefined}
           aria-label="Comercio"
         />
-        <XStack flexWrap="wrap" gap="$sm">
+        <XStack display={editing.type === 'income' ? 'none' : 'flex'} flexWrap="wrap" gap="$sm">
           {MERCHANT_SUGGESTIONS.map((suggestion) => {
             const active = merchant === suggestion.label
             return (
@@ -441,7 +441,7 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
             inputMode="decimal"
             aria-label="Monto del ítem"
           />
-          {remaining > 0.01 ? (
+          {remaining > 0 ? (
             <XStack
               alignSelf="flex-start"
               alignItems="center"
@@ -515,7 +515,7 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
       ) : null}
 
       {/* Cierre rápido */}
-      {remaining > 0.01 ? (
+      {remaining > 0 ? (
         <Card borderColor={palette.primary + '44'} gap="$sm">
           <XStack alignItems="center" gap="$xs">
             <AppIcon name="flash" size={18} color={palette.warning} />

@@ -1,5 +1,5 @@
 export type TransactionType = 'income' | 'expense';
-export type BreakdownStatus = 'pending' | 'completed';
+export type BreakdownStatus = 'not_required' | 'pending' | 'completed';
 export type PaymentMethodType = 'debit' | 'credit' | 'departmental' | 'cash';
 /** Cómo se cuentan los días de gracia de una tarjeta. */
 export type GraceDaysType = 'natural' | 'business';
@@ -81,9 +81,9 @@ export interface Holiday {
   created_at: string;
 }
 
-export interface TransactionDetail {
+export interface OperationDetail {
   id: string;
-  transaction_id: string;
+  operation_id: string;
   category_id: string | null;
   description: string | null;
   quantity: number;
@@ -93,10 +93,55 @@ export interface TransactionDetail {
   category?: Category | null;
 }
 
+/** Cabecera única de gastos e ingresos. */
+export interface Operation {
+  id: string;
+  household_id: string;
+  user_id: string;
+  amount: number;
+  type: TransactionType;
+  date: string;
+  merchant: string | null;
+  note: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  breakdown_status: BreakdownStatus;
+  version: number;
+  created_at: string;
+  details: OperationDetail[];
+  transactions: OperationPayment[];
+}
+
+/** Campos que se guardan en transactions, un movimiento por medio de pago. */
+export interface OperationPayment {
+  id: string;
+  operation_id: string;
+  amount: number;
+  payment_method_id: string;
+  payment_method?: PaymentMethod | null;
+  purchase_type?: PurchaseType;
+  installments_count?: number | null;
+  installments_paid?: number;
+  installments_start_date?: string | null;
+  installments_settled_at?: string | null;
+}
+
+export interface SplitPayment {
+  id?: string;
+  method_id: string;
+  amount: number;
+  purchase_type?: PurchaseType;
+  installments_count?: number | null;
+  installments_start_date?: string | null;
+}
+
+/** Proyección de lectura del cargo con los datos de su operación para el motor de calendario. */
 export interface Transaction {
   id: string;
   user_id: string;
   household_id?: string;
+  operation_id?: string;
+  operation?: Operation;
   amount: number;
   type: TransactionType;
   breakdown_status: BreakdownStatus;
@@ -118,7 +163,7 @@ export interface Transaction {
   /** Si existe, el plan se liquidó anticipadamente y no se proyecta más. */
   installments_settled_at?: string | null;
   // Joined data (optional)
-  details?: TransactionDetail[];
+  details?: OperationDetail[];
   payment_method?: PaymentMethod | null;
 }
 

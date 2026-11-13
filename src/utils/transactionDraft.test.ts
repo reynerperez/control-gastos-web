@@ -29,7 +29,7 @@ const makeTransaction = (
   details: [
     {
       id: 'd1',
-      transaction_id: 't1',
+      operation_id: 't1',
       category_id: 'cat1',
       description: 'Compra de ropa',
       quantity: 1,
@@ -59,7 +59,7 @@ describe('getEditableTransactionFields', () => {
           ...makeTransaction().details!,
           {
             id: 'd2',
-            transaction_id: 't1',
+            operation_id: 't1',
             category_id: 'cat2',
             description: 'Segundo ítem',
             quantity: 1,
@@ -192,7 +192,7 @@ describe('validación', () => {
         ...makeTransaction().details!,
         {
           id: 'd2',
-          transaction_id: 't1',
+          operation_id: 't1',
           category_id: 'cat2',
           description: 'Segundo ítem',
           quantity: 1,
@@ -242,7 +242,7 @@ describe('payload de actualización', () => {
         ...makeTransaction().details!,
         {
           id: 'd2',
-          transaction_id: 't1',
+          operation_id: 't1',
           category_id: 'cat2',
           description: 'Segundo ítem',
           quantity: 1,

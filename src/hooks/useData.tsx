@@ -23,8 +23,12 @@ import {
   Transaction,
   TransactionType,
   UpdateTransactionInput,
+  Operation,
+  OperationPayment,
+  SplitPayment,
 } from '@/types';
 import { toMonthKey } from '@/utils/format';
+import { hasOperationBreakdown } from '@/utils/transactionBreakdown';
 import { isInstallmentTransaction } from '@/utils/installments';
 import { supabase } from '@/utils/supabase';
 
@@ -48,9 +52,11 @@ type DataContextValue = {
   loading: boolean;
   refreshing: boolean;
   refresh: () => Promise<void>;
-  addTransaction: (input: AddTransactionInput) => Promise<void>;
-  updateTransaction: (id: string, input: UpdateTransactionInput) => Promise<void>;
-  deleteTransaction: (id: string) => Promise<void>;
+  operations: Operation[];
+  addTransaction: (input: AddTransactionInput, payments?: SplitPayment[], requestId?: string) => Promise<void>;
+  updateOperation: (id: string, input: AddTransactionInput, payments: SplitPayment[], expectedVersion?: number) => Promise<void>;
+  updateTransaction: (id: string, input: UpdateTransactionInput, expectedVersion?: number) => Promise<void>;
+  deleteTransaction: (id: string, expectedVersion?: number) => Promise<void>;
   addCategory: (
     input: Omit<Category, 'id' | 'user_id' | 'created_at'>
   ) => Promise<void>;
@@ -74,7 +80,8 @@ type DataContextValue = {
     complete: boolean,
     fallback?: { description: string | null; category_id: string | null; amount: number },
     merchant?: string | null,
-    newAmount?: number
+    newAmount?: number,
+    expectedVersion?: number
   ) => Promise<void>;
   /** Busca compras pasadas por descripción para autocompletar el desglose */
   searchPastDetails: (
@@ -183,7 +190,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       }));
       const { data, error } = await supabase
         .from('payment_methods')
-        .insert(rows)
+        .insert(rows, { defaultToNull: false })
         .select();
       if (error) {
         console.error('Error creando métodos de pago por defecto:', error.message);
@@ -209,8 +216,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       supabase.from('payment_methods').select('*').order('name'),
       supabase
         .from('transactions')
-        .select('*, details:transaction_details(*, category:categories(*)), payment_method:payment_methods(*)')
-        .order('date', { ascending: false })
+        .select('*, operation:operations(*, details:operation_details(*)), payment_method:payment_methods(*)')
         .order('created_at', { ascending: false }),
       supabase.from('budgets').select('*, category:categories(*)'),
       supabase
@@ -299,9 +305,33 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    const rows = (txRes.data ?? []) as unknown as (OperationPayment & { operation: Operation })[];
+    const loadedOperations = new Map<string, Operation>();
+    for (const row of rows) {
+      if (!row.operation) continue;
+      let operation = loadedOperations.get(row.operation_id);
+      if (!operation) {
+        operation = {
+          ...row.operation,
+          details: row.operation.details.map((detail) => ({
+            ...detail,
+            category: cats.find((category) => category.id === detail.category_id) ?? null,
+          })),
+          transactions: [],
+        };
+        loadedOperations.set(operation.id, operation);
+      }
+      const { operation: _operation, ...payment } = row;
+      operation.transactions.push(payment);
+    }
     setCategories(cats);
     setPaymentMethods(pms);
-    setTransactions((txRes.data as Transaction[]) ?? []);
+    setTransactions(rows.flatMap((row) => {
+      const operation = loadedOperations.get(row.operation_id);
+      if (!operation) return [];
+      const { transactions: _payments, ...header } = operation;
+      return [{ ...header, ...row, operation, details: operation.details } as Transaction];
+    }).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at)));
     setBudgets((budgetRes.data as Budget[]) ?? []);
     setRecurringCharges((recurringRes.data as RecurringCharge[]) ?? []);
   }, [user, seedDefaultCategories, seedDefaultPaymentMethods]);
@@ -327,6 +357,34 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, [user, loadAll]);
+
+  const persistOperation = useCallback(async (
+    id: string, input: AddTransactionInput, payments: SplitPayment[],
+    existing?: Operation, details?: Transaction['details']
+  ) => {
+    if (!household) throw new Error('Tu espacio compartido aún no está listo. Recarga la página.');
+    const { error } = await supabase.rpc('save_operation', {
+      p_id: id,
+      p_household: household.id,
+      p_expected_version: existing?.version ?? null,
+      p_data: {
+        ...input,
+        details: (details ?? [{
+          category_id: input.category_id, description: input.description,
+          quantity: 1, unit_price: input.amount,
+        }]).map((detail) => ({
+          category_id: detail.category_id, description: detail.description,
+          quantity: detail.quantity, unit_price: detail.unit_price,
+        })),
+      },
+      p_payments: payments.map((payment) => ({
+        ...payment, payment_method_id: payment.method_id,
+        purchase_type: payment.purchase_type ?? 'one_time',
+      })),
+    });
+    if (error) throw new Error(error.message);
+    await loadAll();
+  }, [household, loadAll]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -365,125 +423,63 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       loading,
       refreshing,
       refresh,
-      addTransaction: async (input) => {
-        if (!user) return;
-        if (!household) {
-          throw new Error('Tu espacio compartido aún no está listo. Recarga la página.');
-        }
-        const { data: tx, error: txError } = await supabase
-          .from('transactions')
-          .insert({
-            amount: input.amount,
-            type: input.type,
-            breakdown_status: input.breakdown_status,
-            payment_method_id: input.payment_method_id,
-            merchant: input.merchant,
-            note: input.note,
-            date: input.date,
-            latitude: input.latitude ?? null,
-            longitude: input.longitude ?? null,
-            // Los campos de MSI solo se envían cuando hay plan: así los
-            // movimientos normales siguen funcionando aunque la migración
-            // todavía no se haya aplicado en el proyecto.
-            ...(input.purchase_type === 'installments'
-              ? {
-                  purchase_type: 'installments',
-                  installments_count: input.installments_count ?? null,
-                  installments_start_date: input.installments_start_date ?? null,
-                }
-              : {}),
-            user_id: user.id,
-            household_id: household.id,
-          })
-          .select()
-          .single();
-        if (txError) throw new Error(txError.message);
-
-        // Crear el primer detail con la categoría y concepto seleccionados
-        const { error: dtError } = await supabase
-          .from('transaction_details')
-          .insert({
-            transaction_id: tx.id,
-            category_id: input.category_id,
-            description: input.description ?? input.note,
-            quantity: 1,
-            unit_price: input.amount,
-          });
-        if (dtError) throw new Error(dtError.message);
-
-        await loadAll();
+      operations: [...new Map(transactions.flatMap((tx) => tx.operation ? [[tx.operation.id, tx.operation] as const] : [])).values()],
+      addTransaction: async (input, payments, requestId) => {
+        const charges = payments ?? [{
+          method_id: input.payment_method_id!, amount: input.amount,
+          purchase_type: input.purchase_type, installments_count: input.installments_count,
+          installments_start_date: input.installments_start_date,
+        }];
+        // El alta rápida guarda un concepto general. Los productos se capturan al desglosar.
+        await persistOperation(requestId ?? crypto.randomUUID(), {
+          ...input, breakdown_status: input.breakdown_status === 'pending' ? 'pending' : 'not_required',
+        }, charges);
       },
-      updateTransaction: async (id, input) => {
-        // Verificar si la transacción tiene desglose completado
-        const tx = transactions.find((t) => t.id === id);
-        const hasBreakdown = tx?.breakdown_status === 'completed' && (tx?.details?.length ?? 0) > 1;
-
-        // Actualizar campos de la transacción
-        // Si tiene desglose, NO permitir sobreescribir amount ni category_id
-        const updateFields: Record<string, unknown> = {};
-        if (!hasBreakdown && input.amount !== undefined) updateFields.amount = input.amount;
-        if (input.type !== undefined) updateFields.type = input.type;
-        if (input.breakdown_status !== undefined) updateFields.breakdown_status = input.breakdown_status;
-        if (input.payment_method_id !== undefined) updateFields.payment_method_id = input.payment_method_id;
-        if (input.merchant !== undefined) updateFields.merchant = input.merchant;
-        if (input.note !== undefined) updateFields.note = input.note;
-        if (input.date !== undefined) updateFields.date = input.date;
-        if (input.purchase_type !== undefined) updateFields.purchase_type = input.purchase_type;
-        if (input.installments_count !== undefined) {
-          updateFields.installments_count = input.installments_count;
-        }
-        if (input.installments_start_date !== undefined) {
-          updateFields.installments_start_date = input.installments_start_date;
-        }
-
-        if (Object.keys(updateFields).length > 0) {
-          const { error } = await supabase
-            .from('transactions')
-            .update(updateFields)
-            .eq('id', id);
-          if (error) throw new Error(error.message);
-        }
-
-        // Actualizar el primer detail (si existe y NO hay desglose)
-        if (!hasBreakdown && (input.category_id !== undefined || input.amount !== undefined || input.description !== undefined)) {
-          const { data: details, error: getError } = await supabase
-            .from('transaction_details')
-            .select('id, unit_price')
-            .eq('transaction_id', id)
-            .order('created_at')
-            .limit(1);
-          if (getError) throw new Error(getError.message);
-
-          if (details && details.length > 0) {
-            const detailUpdate: Record<string, unknown> = {};
-            if (input.category_id !== undefined) detailUpdate.category_id = input.category_id;
-            if (input.amount !== undefined) detailUpdate.unit_price = input.amount;
-            if (input.description !== undefined) detailUpdate.description = input.description;
-
-            const { error } = await supabase
-              .from('transaction_details')
-              .update(detailUpdate)
-              .eq('id', details[0].id);
-            if (error) throw new Error(error.message);
-          } else if (input.category_id !== undefined && input.amount !== undefined) {
-            const { error } = await supabase
-              .from('transaction_details')
-              .insert({
-                transaction_id: id,
-                category_id: input.category_id,
-                quantity: 1,
-                unit_price: input.amount,
-              });
-            if (error) throw new Error(error.message);
-          }
-        }
-
-        await loadAll();
+      updateOperation: async (id, input, payments, expectedVersion) => {
+        const operation = transactions.find((tx) => tx.operation_id === id)?.operation;
+        if (!operation) throw new Error('La operación ya no existe. Recarga la página.');
+        const hasBreakdown = hasOperationBreakdown(operation);
+        const details = hasBreakdown ? operation.details : undefined;
+        await persistOperation(id, input, payments, { ...operation, version: expectedVersion ?? operation.version }, details);
       },
-      deleteTransaction: async (id) => {
-        const { error } = await supabase.from('transactions').delete().eq('id', id);
+      updateTransaction: async (id, input, expectedVersion) => {
+        const tx = transactions.find((entry) => entry.id === id);
+        const operation = tx?.operation;
+        if (!tx || !operation) throw new Error('La operación ya no existe. Recarga la página.');
+        const hasBreakdown = hasOperationBreakdown(operation);
+        const split = operation.transactions.length > 1;
+        if (split && input.amount !== undefined && input.amount !== tx.amount) {
+          throw new Error('Edita el reparto de pagos desde la operación completa.');
+        }
+        const amount = !hasBreakdown && !split ? input.amount ?? operation.amount : operation.amount;
+        const details = hasBreakdown ? operation.details : operation.details.map((detail, index) => index === 0 ? {
+          ...detail,
+          category_id: input.category_id === undefined ? detail.category_id : input.category_id,
+          description: input.description === undefined ? detail.description : input.description,
+          unit_price: !split && operation.details.length === 1 ? amount / detail.quantity : detail.unit_price,
+        } : detail);
+        await persistOperation(operation.id, {
+          ...operation, ...input, amount,
+          category_id: details[0]?.category_id ?? null,
+          description: details[0]?.description ?? null,
+          payment_method_id: tx.payment_method_id,
+        }, operation.transactions.map((payment) => ({
+          id: payment.id, method_id: payment.id === id && input.payment_method_id !== undefined
+            ? input.payment_method_id! : payment.payment_method_id!,
+          amount: !split ? amount : payment.amount,
+          purchase_type: payment.id === id ? input.purchase_type ?? payment.purchase_type : payment.purchase_type,
+          installments_count: payment.id === id ? input.installments_count ?? payment.installments_count : payment.installments_count,
+          installments_start_date: payment.id === id ? input.installments_start_date ?? payment.installments_start_date : payment.installments_start_date,
+        })), { ...operation, version: expectedVersion ?? operation.version }, details);
+      },
+      deleteTransaction: async (id, expectedVersion) => {
+        const operation = transactions.find((tx) => tx.id === id)?.operation;
+        if (!operation) throw new Error('La operación ya no existe. Recarga la página.');
+        const { error } = await supabase.rpc('delete_operation', {
+          p_id: operation.id, p_expected_version: expectedVersion ?? operation.version,
+        });
         if (error) throw new Error(error.message);
-        setTransactions((prev) => prev.filter((t) => t.id !== id));
+        await loadAll();
       },
       addCategory: async (input) => {
         if (!user) return;
@@ -577,73 +573,37 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       },
       deletePaymentMethod: async (id) => {
         const { error } = await supabase.from('payment_methods').delete().eq('id', id);
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(error.code === '23503'
+          ? 'Este medio de pago tiene movimientos registrados. Reasigna sus pagos o elimina las operaciones antes de quitarlo.'
+          : error.message);
         await loadAll();
       },
-      saveBreakdown: async (transactionId, items, complete, fallback, merchant, newAmount) => {
-        if (!user) return;
-
-        // Reemplazamos los details actuales por los ítems del desglose.
-        // Siempre garantizamos al menos 1 detail (regla de negocio): si items
-        // está vacío, restauramos el detail placeholder con el total.
-        const { error: delError } = await supabase
-          .from('transaction_details')
-          .delete()
-          .eq('transaction_id', transactionId);
-        if (delError) throw new Error(delError.message);
-
-        let rows: Record<string, unknown>[];
-        if (items.length > 0) {
-          rows = items.map((i) => ({
-            transaction_id: transactionId,
-            category_id: i.category_id,
-            description: i.description,
-            quantity: 1,
-            unit_price: i.amount,
-          }));
-        } else if (fallback) {
-          rows = [
-            {
-              transaction_id: transactionId,
-              category_id: fallback.category_id,
-              description: fallback.description,
-              quantity: 1,
-              unit_price: fallback.amount,
-            },
-          ];
-        } else {
-          rows = [];
+      saveBreakdown: async (transactionId, items, complete, fallback, merchant, newAmount, expectedVersion) => {
+        const tx = transactions.find((entry) => entry.id === transactionId);
+        const operation = tx?.operation;
+        if (!tx || !operation) throw new Error('La operación ya no existe. Recarga la página.');
+        if (newAmount !== undefined && newAmount !== operation.amount) {
+          throw new Error('Corrige el total y el reparto desde la operación antes de finalizar el desglose.');
         }
-
-        if (rows.length > 0) {
-          const { error: insError } = await supabase
-            .from('transaction_details')
-            .insert(rows);
-          if (insError) throw new Error(insError.message);
-        }
-
-        // Actualizar la transacción: estado, merchant y (opcionalmente) el monto
-        const txUpdate: Record<string, unknown> = {
-          breakdown_status: complete ? 'completed' : 'pending',
-        };
-        if (merchant !== undefined) txUpdate.merchant = merchant;
-        // Si el desglose supera el total, sobrescribir el monto
-        if (newAmount !== undefined && newAmount !== null) {
-          txUpdate.amount = Math.round(newAmount * 100) / 100;
-        }
-
-        const { error: updError } = await supabase
-          .from('transactions')
-          .update(txUpdate)
-          .eq('id', transactionId);
-        if (updError) throw new Error(updError.message);
-
-        await loadAll();
+        const details = items.length > 0 ? items.map((item) => ({
+          id: crypto.randomUUID(), operation_id: operation.id, category_id: item.category_id,
+          description: item.description, quantity: 1, unit_price: item.amount, created_at: '',
+        })) : fallback ? [{
+          id: crypto.randomUUID(), operation_id: operation.id, category_id: fallback.category_id,
+          description: fallback.description, quantity: 1, unit_price: fallback.amount, created_at: '',
+        }] : [];
+        await persistOperation(operation.id, {
+          ...operation, breakdown_status: complete ? 'completed' : 'pending',
+          merchant: merchant === undefined ? operation.merchant : merchant,
+          payment_method_id: tx.payment_method_id, category_id: null, description: null,
+        }, operation.transactions.map((payment) => ({
+          ...payment, method_id: payment.payment_method_id!,
+        })), { ...operation, version: expectedVersion ?? operation.version }, details);
       },
       searchPastDetails: async (query, excludeTransactionId) => {
         if (!user || query.trim().length < 2) return [];
         let q = supabase
-          .from('transaction_details')
+          .from('operation_details')
           .select(
             'description, unit_price, category_id, category:categories(*)'
           )
@@ -652,7 +612,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           .order('created_at', { ascending: false })
           .limit(15);
         if (excludeTransactionId) {
-          q = q.neq('transaction_id', excludeTransactionId);
+          const operationId = transactions.find((tx) => tx.id === excludeTransactionId)?.operation_id;
+          if (operationId) q = q.neq('operation_id', operationId);
         }
         const { data, error } = await q;
         if (error) {
@@ -758,13 +719,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         if (!isInstallmentTransaction(transaction)) {
           throw new Error('Este movimiento no tiene un plan de MSI activo.');
         }
-        const { error } = await supabase
-          .from('transactions')
-          .update({
-            installments_paid: transaction.installments_count,
-            installments_settled_at: new Date().toISOString(),
-          })
-          .eq('id', transactionId);
+        const { error } = await supabase.rpc('settle_operation_installments', {
+          p_transaction: transactionId,
+        });
         if (error) throw new Error(error.message);
         await loadAll();
       },
@@ -780,6 +737,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       loading,
       refreshing,
       refresh,
+      persistOperation,
       user,
       loadAll,
     ]

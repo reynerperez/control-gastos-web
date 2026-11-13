@@ -39,8 +39,8 @@ const check = (name, ok, detail = '') => {
 
 const projectRef = (() => {
   // El smoke test corre contra `npm run dev`, así que usa el env de desarrollo
-  // (.env.development). Se mantiene .env como respaldo por compatibilidad.
-  for (const file of ['../.env.development', '../.env']) {
+  // con la misma prioridad de archivos locales que Vite.
+  for (const file of ['../.env.development.local', '../.env.local', '../.env.development', '../.env']) {
     try {
       const env = readFileSync(new URL(file, import.meta.url), 'utf8')
       const url = env.match(/^VITE_SUPABASE_URL=(.+)$/m)?.[1]?.trim() ?? ''
@@ -206,6 +206,7 @@ const clickElement = async (finderExpression) => {
   const box = await evaluate(`(() => {
     const el = ${finderExpression}
     if (!el) return null
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const rect = el.getBoundingClientRect()
     if (rect.width === 0 || rect.height === 0) return null
     return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) }
@@ -291,8 +292,8 @@ try {
 
   // ── 4. Modal de alta ───────────────────────────────────────────
   check('Modal alta: se abre', await clickElement(byAriaLabel('+ Nuevo movimiento')))
-  await waitFor('modal de alta', `document.body.innerText.toLowerCase().includes('método de pago *')`)
-  check('Modal alta: campos del formulario', await hasText('Gasto', 'Ingreso', 'Categoría', 'Comercio *', 'Concepto', 'Fecha', 'Nota (opcional)'))
+  await waitFor('modal de alta', `document.body.innerText.toLowerCase().includes('método de pago')`)
+  check('Modal alta: campos del formulario', await hasText('Gasto', 'Ingreso', 'Categoría', 'Comercio', 'Concepto', 'Fecha', 'Nota (opcional)'))
   check('Modal alta: es un diálogo accesible', await evaluate(`!!document.querySelector('[role="dialog"]')`))
   check(
     'Modal alta: guardar deshabilitado sin datos',

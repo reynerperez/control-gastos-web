@@ -15,6 +15,7 @@ import { useFilters } from '@/contexts/FiltersContext'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { useModals } from '@/contexts/ModalsContext'
 import { isWithinPeriod, usePeriod } from '@/contexts/PeriodContext'
+import { getTransactionBreakdown, hasVisibleBreakdown } from '@/utils/transactionBreakdown'
 import { useData } from '@/hooks/useData'
 import { RecurringCharge, Transaction } from '@/types'
 import { type StatementPeriod } from '@/utils/creditCardRecommendation'
@@ -27,6 +28,7 @@ import {
 } from '@/utils/installments'
 import {
   buildMovementEntries,
+  groupOperationEntries,
   getEntrySignedAmount,
   type MovementEntry,
 } from '@/utils/movementLedger'
@@ -100,7 +102,7 @@ export default function TransactionsScreen() {
         )
       const searchOk =
         !query ||
-        [transaction.note, transaction.merchant, ...(transaction.details ?? []).map((detail) => detail.description)]
+        [transaction.note, transaction.merchant, ...getTransactionBreakdown(transaction).map((detail) => detail.description)]
           .some((value) => value?.toLowerCase().includes(query))
       const paymentOk =
         selectedPaymentMethods.length === 0 ||
@@ -146,6 +148,11 @@ export default function TransactionsScreen() {
   )
 
   // Agrupa por mes respetando el orden (el ledger ya viene por fecha desc)
+  const visibleMonthlyEntries = useMemo(() => {
+    if (selectedPaymentMethods.length > 0) return monthlyEntries
+    return groupOperationEntries(monthlyEntries)
+  }, [monthlyEntries, selectedPaymentMethods.length])
+
   const groups = useMemo(() => {
     const map = new Map<
       string,
@@ -158,7 +165,7 @@ export default function TransactionsScreen() {
         installmentCount: number
       }
     >()
-    for (const entry of monthlyEntries) {
+    for (const entry of visibleMonthlyEntries) {
       const [year, month] = entry.date.split('-').map(Number)
       const key = `${year}-${String(month).padStart(2, '0')}`
       let group = map.get(key)
@@ -182,7 +189,7 @@ export default function TransactionsScreen() {
       }
     }
     return [...map.values()]
-  }, [monthlyEntries])
+  }, [visibleMonthlyEntries])
 
   // Agrupación por periodo de facturación: solo aplica cuando el filtro tiene
   // exactamente una tarjeta de crédito (los ciclos dependen de su día de corte).
@@ -277,10 +284,10 @@ export default function TransactionsScreen() {
     )
   }, [periodGroups])
 
-  const monthlyTransactionCount = monthlyEntries.filter(
+  const monthlyTransactionCount = visibleMonthlyEntries.filter(
     (entry) => entry.kind !== 'msi-installment'
   ).length
-  const monthlyInstallmentCount = monthlyEntries.length - monthlyTransactionCount
+  const monthlyInstallmentCount = visibleMonthlyEntries.length - monthlyTransactionCount
   const displayCount = periodSummary?.transactions ?? monthlyTransactionCount
   const displayExtraCount = periodSummary?.projected ?? monthlyInstallmentCount
   const displayExtraKind: 'projected' | 'msi' = periodGroups ? 'projected' : 'msi'
@@ -853,9 +860,11 @@ function TransactionRow({
 
   const isIncome = transaction.type === 'income'
   const isPending = transaction.breakdown_status === 'pending'
+  const operation = transaction.operation
   const paymentMethod = transaction.payment_method
   const isMSI = isInstallmentTransaction(transaction)
   const rowAmount = displayAmount ?? getTransactionDisplayAmount(transaction)
+  const showAllPayments = !!operation && operation.transactions.length > 1 && Math.abs(rowAmount - operation.amount) < 0.005
   const rowDate = displayDate ?? transaction.date
 
   const primaryDetail = transaction.details?.[0]
@@ -873,9 +882,9 @@ function TransactionRow({
       concept.toLocaleLowerCase('es-MX') !== merchant.toLocaleLowerCase('es-MX'))
   const userName = getTransactionAuthorName(transaction.user_id, user, householdMembers)
 
-  const details = transaction.details ?? []
-  const hasMultipleDetails = details.length > 1
-  const showPendingAction = isPending && !isIncome
+  const details = getTransactionBreakdown(transaction)
+  const hasMultipleDetails = hasVisibleBreakdown(transaction)
+  const showPendingAction = isPending
 
   return (
     <YStack
@@ -942,7 +951,7 @@ function TransactionRow({
                 </Text>
               </XStack>
             ) : null}
-            {hasMultipleDetails ? (
+            {hasMultipleDetails && details.length > 1 ? (
               <Text
                 display="none"
                 $gtXs={{ display: 'flex' }}
@@ -1090,14 +1099,14 @@ function TransactionRow({
                 }}
                 role="button"
                 aria-expanded={expanded}
-                aria-label={expanded ? 'Ocultar desglose' : `Ver desglose (${details.length})`}>
+                aria-label={expanded ? 'Ocultar desglose' : (transaction.operation?.transactions.length ?? 0) > 1 ? `Ver ticket compartido (${details.length})` : `Ver desglose (${details.length})`}>
                 <AppIcon
                   name={expanded ? 'chevron-up' : 'chevron-down'}
                   size={12}
                   color={palette.muted}
                 />
                 <Text fontSize={11} fontWeight="600" color="$tabIconDefault">
-                  {expanded ? 'Ocultar desglose' : `Ver desglose (${details.length})`}
+                  {expanded ? 'Ocultar desglose' : (transaction.operation?.transactions.length ?? 0) > 1 ? `Ver ticket compartido (${details.length})` : `Ver desglose (${details.length})`}
                 </Text>
               </XStack>
             ) : null}
@@ -1117,7 +1126,7 @@ function TransactionRow({
           </Text>
           {paymentMethod ? (
             <Text fontSize={10} color="$tabIconDefault" numberOfLines={1} maxWidth={130}>
-              {paymentMethod.name}
+              {showAllPayments ? `${operation!.transactions.length} medios de pago` : paymentMethod.name}
             </Text>
           ) : null}
         </YStack>
@@ -1165,6 +1174,33 @@ function TransactionRow({
           }}>
           <YStack style={{ overflow: 'hidden', minHeight: 0 }}>
             <YStack paddingHorizontal="$md" paddingTop="$sm" paddingBottom="$sm">
+              {transaction.operation ? (
+                <XStack alignItems="center" justifyContent="space-between" gap="$sm" flexWrap="wrap" paddingBottom="$sm">
+                  <Text fontSize={12} color="$textSecondary">
+                    Total de la operación {formatCurrency(transaction.operation.amount)}{!showAllPayments ? ` · Este cargo ${formatCurrency(rowAmount)}` : ''}
+                  </Text>
+                  <Text fontSize={12} fontWeight="700" color="$primary" cursor="pointer"
+                    role="button" aria-label="Editar ticket compartido" tabIndex={0}
+                    onPress={onBreakdown} onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        onBreakdown()
+                      }
+                    }}>
+                    Editar ticket
+                  </Text>
+                </XStack>
+              ) : null}
+              {showAllPayments ? (
+                <YStack gap="$xs" paddingBottom="$sm">
+                  {operation!.transactions.map((payment) => (
+                    <XStack key={payment.id} justifyContent="space-between" gap="$sm">
+                      <Text fontSize={12} color="$textSecondary">{payment.payment_method?.name ?? 'Medio de pago'}</Text>
+                      <Text fontSize={12} fontWeight="700" color="$text">{formatCurrency(payment.amount)}</Text>
+                    </XStack>
+                  ))}
+                </YStack>
+              ) : null}
               <YStack
                 gap={1}
                 paddingHorizontal="$sm"

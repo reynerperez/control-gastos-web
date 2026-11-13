@@ -1,16 +1,18 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { TransactionDetailBody } from '@/components/transaction/TransactionDetailBody'
 import { TransactionEditActions } from '@/components/transaction/TransactionEditActions'
 import { Button } from '@/components/ui/Button'
+import { FormError } from '@/components/ui/Field'
 import { Card } from '@/components/ui/Card'
 import { IconButton } from '@/components/ui/CategoryIcon'
 import { AppIcon } from '@/components/ui/Icon'
 import { SidePeek } from '@/components/ui/SidePeek'
 import { palette } from '@/constants/theme'
 import { useData } from '@/hooks/useData'
+import { useModals } from '@/contexts/ModalsContext'
 import { useTransactionEdit } from '@/hooks/useTransactionEdit'
 
 type Props = {
@@ -40,7 +42,10 @@ export function TransactionDetailContent({
   const { transactions, deleteTransaction } = useData()
   const transaction = transactions.find((item) => item.id === transactionId)
   const edit = useTransactionEdit(transaction)
+  const { openTransactionForm } = useModals()
   const cancelEdit = edit.cancel
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   // Al terminar la animación de cierre el peek sigue montado (para no
   // desmontarlo a mitad del slide), así que aquí se vuelve a bloquear.
@@ -80,16 +85,26 @@ export function TransactionDetailContent({
   }
 
   const onDelete = async () => {
-    if (!transaction || edit.saving) return
+    if (!transaction || edit.saving || deleting) return
     if (
       !window.confirm(
-        '¿Eliminar este movimiento? Esta acción no se puede deshacer.'
+        transaction.breakdown_status === 'not_required'
+          ? '¿Eliminar la operación y todos sus pagos? Esta acción no se puede deshacer.'
+          : '¿Eliminar la operación, su desglose y todos sus pagos? Esta acción no se puede deshacer.'
       )
     ) {
       return
     }
-    await deleteTransaction(transaction.id)
-    close()
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteTransaction(transaction.id, transaction.operation?.version)
+      close()
+    } catch (cause) {
+      setDeleteError((cause as Error).message)
+    } finally {
+      setDeleting(false)
+    }
   }
 
   const openInNewTab = () => {
@@ -130,7 +145,9 @@ export function TransactionDetailContent({
     return missing
   }
 
-  const lockButton = (
+  const lockButton = transaction.operation && transaction.operation.transactions.length > 1 ? (
+    <IconButton icon="create-outline" color="$text" onPress={() => openTransactionForm(transaction.id)} ariaLabel="Editar operación y pagos" />
+  ) : (
     <IconButton
       icon={edit.unlocked ? 'lock-open' : 'lock-closed'}
       color={edit.unlocked ? palette.primary : '$text'}
@@ -179,6 +196,7 @@ export function TransactionDetailContent({
         footer={
           edit.unlocked ? <TransactionEditActions edit={edit} /> : undefined
         }>
+        {deleteError ? <FormError>{deleteError}</FormError> : null}
         <TransactionDetailBody transaction={transaction} edit={edit} />
       </SidePeek>
     )
@@ -199,7 +217,8 @@ export function TransactionDetailContent({
         </XStack>
       </XStack>
 
-      <TransactionDetailBody transaction={transaction} edit={edit} />
+      {deleteError ? <FormError>{deleteError}</FormError> : null}
+        <TransactionDetailBody transaction={transaction} edit={edit} />
 
       {edit.unlocked ? (
         <YStack

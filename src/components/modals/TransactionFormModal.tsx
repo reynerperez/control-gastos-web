@@ -1,35 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Text, XStack, YStack } from 'tamagui'
+import { Switch, Text, XStack, YStack } from 'tamagui'
 
-import { getPaymentMethodColor, getPaymentMethodLabel, isFinancedPaymentMethod, getPaymentMethodIcon } from '@/utils/paymentMethod'
 import { Button } from '@/components/ui/Button'
 import { DateField } from '@/components/ui/DateField'
 import { FormError, FormSection, MultilineInput, SectionLabel, TextInput } from '@/components/ui/Field'
-import { AppIcon } from '@/components/ui/Icon'
 import { Modal } from '@/components/ui/Modal'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
 import { palette } from '@/constants/theme'
-import { CSS_TRANSITION } from '@/constants/ui'
+import { CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { useData } from '@/hooks/useData'
-import { TransactionType } from '@/types'
-import {
-  getBestCreditCard,
-  getCreditCardPlans,
-  getStatementPeriod,
-} from '@/utils/creditCardRecommendation'
+import type { AddTransactionInput, TransactionType } from '@/types'
+import { getBestCreditCard, getStatementPeriod } from '@/utils/creditCardRecommendation'
 import { formatCurrency, toISODate } from '@/utils/format'
-import {
-  getInstallmentPlan,
-  isInstallmentTransaction,
-  splitAmount,
-} from '@/utils/installments'
+import { getPaymentMethodColor, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
+import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
 import { getCurrentCoords } from '@/utils/location'
-
-/** Color del método de pago según su tipo (misma lógica que en la lista) */
-const paymentMethodColor = getPaymentMethodColor
-
-const paymentMethodLabel = getPaymentMethodLabel
+import { OperationPaymentsEditor, amountInCents, resolvePaymentDrafts, type PaymentDraft } from './OperationPaymentsEditor'
 
 type Props = {
   open: boolean
@@ -38,650 +25,234 @@ type Props = {
   onOpenBreakdown: (id: string) => void
 }
 
-/**
- * Alta / edición de movimientos — mismo comportamiento que
- * `app/transaction-modal.tsx` del móvil:
- *   • Modo simple: todos los campos editables.
- *   • Modo desglosado: solo comercio, fecha y método de pago
- *     (los ítems se editan en el desglose).
- */
-export function TransactionFormModal({ open, transactionId, onClose, onOpenBreakdown }: Props) {
+export function TransactionFormModal({ open, ...props }: Props) {
   if (!open) return null
-  return (
-    <TransactionFormDialog
-      key={transactionId ?? 'nuevo'}
-      transactionId={transactionId}
-      onClose={onClose}
-      onOpenBreakdown={onOpenBreakdown}
-    />
-  )
+  return <TransactionFormDialog key={props.transactionId ?? 'nuevo'} {...props} />
 }
 
-function TransactionFormDialog({
-  transactionId,
-  onClose,
-  onOpenBreakdown,
-}: Omit<Props, 'open'>) {
-  const {
-    transactions,
-    categories,
-    paymentMethods,
-    addTransaction,
-    updateTransaction,
-    deleteTransaction,
-  } = useData()
+function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit<Props, 'open'>) {
+  const { transactions, categories, paymentMethods, addTransaction, updateOperation, deleteTransaction } = useData()
   const { holidays } = useHolidays()
-
-  const editing = transactionId ? transactions.find((item) => item.id === transactionId) : undefined
-
+  const editing = transactions.find((item) => item.id === transactionId)
+  const operation = editing?.operation
+  const expectedVersion = useRef(operation?.version)
+  const requestId = useRef(crypto.randomUUID())
   const [type, setType] = useState<TransactionType>(editing?.type ?? 'expense')
-  const [amount, setAmount] = useState(editing ? String(editing.amount) : '')
-  const [concepto, setConcepto] = useState(editing?.details?.[0]?.description ?? '')
+  const [amount, setAmount] = useState(String(operation?.amount ?? editing?.amount ?? ''))
   const [merchant, setMerchant] = useState(editing?.merchant ?? '')
+  const [concept, setConcept] = useState(editing?.details?.[0]?.description ?? '')
   const [categoryId, setCategoryId] = useState<string | null>(editing?.details?.[0]?.category_id ?? null)
-  const [paymentMethodId, setPaymentMethodId] = useState<string | null>(() => {
-    if (editing) return editing.payment_method_id ?? null
-    // Preselección inteligente: la tarjeta con más días de financiamiento
-    return getBestCreditCard(paymentMethods, holidays)?.method.id ?? null
-  })
   const [date, setDate] = useState(editing?.date ?? toISODate(new Date()))
   const [note, setNote] = useState(editing?.note ?? '')
-  const [requiresBreakdown, setRequiresBreakdown] = useState(
-    editing?.breakdown_status === 'pending'
-  )
-  const editingPlan = isInstallmentTransaction(editing)
-  const [isMSI, setIsMSI] = useState(editingPlan)
-  const [installmentsInput, setInstallmentsInput] = useState(
-    editingPlan ? String(editing?.installments_count ?? 3) : '3'
-  )
+  const [requiresBreakdown, setRequiresBreakdown] = useState(!!editing && editing.breakdown_status !== 'not_required')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  const isBrokenDown =
-    editing?.breakdown_status === 'completed' && (editing?.details?.length ?? 0) > 1
-
-  const selectedMethod = paymentMethods.find((method) => method.id === paymentMethodId)
-  const supportsMSI =
-    !editingPlan && type === 'expense' && isFinancedPaymentMethod(selectedMethod?.type)
-  const installmentCount = parseInt(installmentsInput, 10)
-  const parsedAmount = parseFloat(amount.replace(',', '.')) || 0
-  const installmentPreview =
-    isMSI && installmentCount > 1 && parsedAmount > 0
-      ? splitAmount(parsedAmount, installmentCount)
-      : []
-  const editingPlanDetails =
-    editing && editingPlan
-      ? getInstallmentPlan(
-          editing,
-          editing.payment_method ?? selectedMethod,
-          new Date(),
-          holidays
-        )
-      : null
-
-  const filteredCategories = useMemo(
-    () => categories.filter((category) => category.type === type),
-    [categories, type]
-  )
-
-  const categoryOptions = useMemo<SelectOption[]>(
-    () =>
-      filteredCategories.map((category) => ({
-        id: category.id,
-        label: category.name,
-        icon: category.icon,
-        color: category.color,
-      })),
-    [filteredCategories]
-  )
-
-  const creditCardPlans = useMemo(
-    () => getCreditCardPlans(paymentMethods, holidays),
-    [paymentMethods, holidays]
-  )
-  const bestPlan = creditCardPlans[0] ?? null
-
-  // Todas las tarjetas que empatan en el máximo llevan el punto «Recomendado».
-  const recommendedIds = useMemo(() => {
-    if (!bestPlan) return new Set<string>()
-    return new Set(
-      creditCardPlans
-        .filter((plan) => plan.financingDays === bestPlan.financingDays)
-        .map((plan) => plan.method.id)
-    )
-  }, [bestPlan, creditCardPlans])
-
-  const paymentOptions = useMemo<SelectOption[]>(
-    () =>
-      paymentMethods.map((method) => ({
-        id: method.id,
-        label: method.name,
-        icon: getPaymentMethodIcon(method.type),
-        color: paymentMethodColor(method.type),
-        hint: paymentMethodLabel(method.type),
-        badge: recommendedIds.has(method.id) ? 'Recomendado' : undefined,
-      })),
-    [paymentMethods, recommendedIds]
-  )
-
-  const autoSelectedRef = useRef(false)
-
-  // Si los métodos de pago cargan después de abrir el modal, aplica la
-  // recomendación una sola vez y nunca pisa una elección manual.
+  const [deleteConfirm, setDeleteConfirm] = useState(false)
+  const bestMethod = getBestCreditCard(paymentMethods, holidays)?.method.id ?? paymentMethods[0]?.id ?? null
+  const [payments, setPayments] = useState<PaymentDraft[]>(() => operation
+    ? operation.transactions.map((payment) => ({
+        key: payment.id, id: payment.id, methodId: payment.payment_method_id,
+        amount: String(payment.amount), financed: payment.purchase_type === 'installments',
+        installments: String(payment.installments_count ?? 3),
+      }))
+    : [{ key: crypto.randomUUID(), methodId: bestMethod, amount: '', financed: false, installments: '3' }])
   useEffect(() => {
-    if (editing || autoSelectedRef.current) return
-    if (paymentMethodId) {
-      autoSelectedRef.current = true
-      return
-    }
-    const best = getBestCreditCard(paymentMethods, holidays)
-    if (best) {
-      setPaymentMethodId(best.method.id)
-      autoSelectedRef.current = true
-    }
-  }, [editing, paymentMethodId, paymentMethods, holidays])
+    if (!operation && bestMethod) setPayments((rows) => rows.map((row, index) =>
+      index === 0 && !row.methodId ? { ...row, methodId: bestMethod } : row))
+  }, [bestMethod, operation])
 
-  const handleCategorySelect = (id: string | null) => {
-    setCategoryId(id)
-    if (!id) return
-    const category = categories.find((item) => item.id === id)
-    if (category) setRequiresBreakdown(category.requires_breakdown)
-  }
+  const total = amountInCents(amount)
+  const resolvedPayments = resolvePaymentDrafts(payments, total)
+  const existingPlan = !!operation?.transactions.some((payment) => payment.purchase_type === 'installments')
+  const detailed = hasOperationBreakdown(operation)
+  const paymentOptions = useMemo<SelectOption[]>(() => paymentMethods.map((method) => ({
+    id: method.id, label: method.name, icon: getPaymentMethodIcon(method.type),
+    color: getPaymentMethodColor(method.type), hint: getPaymentMethodLabel(method.type),
+    badge: method.id === bestMethod ? 'Recomendado' : undefined,
+  })), [paymentMethods, bestMethod])
+  const categoryOptions = categories.filter((category) => category.type === type).map((category) => ({
+    id: category.id, label: category.name, icon: category.icon, color: category.color,
+  }))
+  const paymentReady = resolvedPayments.every((payment) => paymentMethods.some((method) => method.id === payment.method_id) &&
+    Number.isFinite(payment.amount) && payment.amount > 0 &&
+    (payment.purchase_type !== 'installments' || (Number.isInteger(payment.installments_count) &&
+      payment.installments_count! >= 2 && payment.installments_count! <= 60)))
+  const canSave = Number.isFinite(total) && total > 0 && paymentReady &&
+    (merchant.trim().length > 0 || concept.trim().length > 0)
 
   const handleTypeChange = (nextType: TransactionType) => {
     setType(nextType)
     setCategoryId(null)
-    if (nextType === 'income') setIsMSI(false)
-  }
-
-  const handlePaymentMethodChange = (id: string | null) => {
-    setPaymentMethodId(id)
-    const method = paymentMethods.find((entry) => entry.id === id)
-    if (!isFinancedPaymentMethod(method?.type)) setIsMSI(false)
+    setRequiresBreakdown(false)
+    if (nextType === 'income') setPayments((rows) => rows.map((row) => ({ ...row, financed: false })))
   }
 
   const onSave = async () => {
+    if (!canSave || saving) return
     setError(null)
-
-    if (!date) {
-      setError('Selecciona una fecha.')
-      return
-    }
-
-    if (!isBrokenDown) {
-      const parsed = parseFloat(amount.replace(',', '.'))
-      if (!parsed || parsed <= 0) {
-        setError('Monto inválido: ingresa un monto mayor a cero.')
-        return
-      }
-      if (!concepto.trim() && !merchant.trim()) {
-        setError('Llena al menos uno de los dos campos: comercio o concepto.')
-        return
-      }
-    }
-
-    if (!paymentMethodId) {
-      setError('Selecciona un método de pago.')
-      return
-    }
-
-    // Plan MSI (solo al crear o al convertir un movimiento existente)
-    const applyMSI = isMSI && !editingPlan
-    let installmentsStartDate: string | null = null
-    if (applyMSI) {
-      if (!selectedMethod || !isFinancedPaymentMethod(selectedMethod.type)) {
-        setError('Los MSI solo aplican a tarjetas de crédito o departamentales.')
-        return
-      }
-      if (!installmentCount || installmentCount < 2 || installmentCount > 60) {
-        setError('Elige entre 2 y 60 parcialidades.')
-        return
-      }
-      const firstPeriod = getStatementPeriod(date, selectedMethod, holidays)
-      if (!firstPeriod) {
-        setError('No se pudo calcular el primer corte. Revisa la fecha y la tarjeta.')
-        return
-      }
-      installmentsStartDate = firstPeriod.key
-    }
-
     setSaving(true)
     try {
-      if (isBrokenDown && editing) {
-        await updateTransaction(editing.id, {
-          merchant: merchant.trim() || null,
-          payment_method_id: paymentMethodId,
-          date,
-          note: note.trim() || null,
-        })
-      } else {
-        // Ubicación solo al crear (best-effort, silencioso)
-        const coords = editing ? null : await getCurrentCoords()
-        const payload = {
-          amount: parseFloat(amount.replace(',', '.')),
-          type,
-          breakdown_status: requiresBreakdown ? ('pending' as const) : ('completed' as const),
-          payment_method_id: paymentMethodId,
-          merchant: merchant.trim() || null,
-          note: note.trim() || null,
-          category_id: categoryId,
-          date,
-          description: concepto.trim() || null,
-          latitude: coords?.latitude ?? null,
-          longitude: coords?.longitude ?? null,
-          ...(applyMSI
-            ? {
-                purchase_type: 'installments' as const,
-                installments_count: installmentCount,
-                installments_start_date: installmentsStartDate,
-              }
-            : {}),
+      const charges = resolvedPayments.map((payment) => {
+        const stored = operation?.transactions.find((item) => item.id === payment.id)
+        const period = payment.purchase_type === 'installments'
+          ? getStatementPeriod(date, paymentMethods.find((method) => method.id === payment.method_id)!, holidays)
+          : null
+        if (payment.purchase_type === 'installments' && !period && !stored?.installments_start_date) {
+          throw new Error('Configura el corte de la tarjeta para calcular sus parcialidades.')
         }
-        if (editing) {
-          await updateTransaction(editing.id, payload)
-        } else {
-          await addTransaction(payload)
-        }
+        return { ...payment, installments_start_date: stored?.installments_start_date ?? period?.key ?? null }
+      })
+      const coords = editing ? null : await getCurrentCoords()
+      const payload: AddTransactionInput = {
+        amount: total / 100, type, merchant: merchant.trim() || null,
+        date, note: note.trim() || null, category_id: categoryId,
+        description: concept.trim() || null, payment_method_id: charges[0].method_id,
+        breakdown_status: requiresBreakdown
+          ? editing?.breakdown_status === 'completed' ? 'completed' : 'pending'
+          : 'not_required',
+        latitude: operation?.latitude ?? coords?.latitude ?? null,
+        longitude: operation?.longitude ?? coords?.longitude ?? null,
       }
+      if (operation) await updateOperation(operation.id, payload, charges, expectedVersion.current)
+      else await addTransaction(payload, charges, requestId.current)
       onClose()
-    } catch (e) {
-      setError((e as Error).message)
+    } catch (cause) {
+      setError((cause as Error).message)
     } finally {
       setSaving(false)
     }
   }
 
   const onDelete = async () => {
-    if (!editing) return
-    if (!window.confirm('¿Seguro que quieres eliminar este movimiento? Esta acción no se puede deshacer.')) {
-      return
-    }
+    if (!editing || saving) return
     setSaving(true)
     try {
-      await deleteTransaction(editing.id)
+      await deleteTransaction(editing.id, expectedVersion.current)
       onClose()
-    } catch (e) {
-      setError((e as Error).message)
+    } catch (cause) {
+      setError((cause as Error).message)
       setSaving(false)
     }
   }
 
-  const msiReady =
-    !isMSI ||
-    !!editingPlan ||
-    (installmentCount >= 2 && installmentCount <= 60 && isFinancedPaymentMethod(selectedMethod?.type))
-  const canSave =
-    !!isBrokenDown ||
-    ((concepto.trim().length > 0 || merchant.trim().length > 0) &&
-      !!paymentMethodId &&
-      msiReady)
-
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={editing ? 'Editar movimiento' : 'Nuevo movimiento'}
-      width={620}
+    <Modal open onClose={onClose} title={editing ? 'Editar operación' : 'Nuevo movimiento'}
+      width={640}
       footer={
-        <XStack gap="$md">
-          {editing ? (
-            <Button title="Eliminar" variant="ghost" onPress={() => void onDelete()} disabled={saving} />
-          ) : null}
-          <Button
-            title={editing ? 'Guardar cambios' : 'Agregar movimiento'}
-            onPress={() => void onSave()}
-            loading={saving}
-            disabled={!canSave}
-            flex={1}
-          />
-        </XStack>
-      }>
-      {isBrokenDown && editing ? (
-        <>
-          <FormSection title="Importe" first>
-            <YStack alignItems="center" gap="$xs" paddingVertical="$sm">
-              <SectionLabel>Total del desglose</SectionLabel>
-              <Text fontSize={32} fontWeight="800" color="$text">
-                ${editing.amount.toLocaleString('es-MX', { minimumFractionDigits: 2 })}
-              </Text>
-              <Text fontSize={12} color="$tabIconDefault">
-                {editing.details?.length ?? 0} ítems
-              </Text>
-            </YStack>
-
-            <XStack
-              alignItems="center"
-              gap="$sm"
-              paddingHorizontal="$lg"
-              paddingVertical="$md"
-              borderRadius="$md"
-              borderWidth={1}
-              backgroundColor={palette.primary + '12'}
-              borderColor={palette.primary + '44'}
-              cursor="pointer"
-              pressStyle={{ opacity: 0.75 }}
-              onPress={() => onOpenBreakdown(editing.id)}>
-              <AppIcon name="create-outline" size={20} color={palette.primary} />
-              <Text flex={1} fontSize={15} fontWeight="700" color="$primary">
-                Editar lista de productos
-              </Text>
-              <AppIcon name="chevron-forward" size={18} color={palette.primary} />
-            </XStack>
-          </FormSection>
-
-          <FormSection title="Detalles">
+        <YStack gap="$sm">
+          {error ? <FormError>{error}</FormError> : null}
+          {deleteConfirm ? (
             <YStack gap="$sm">
-              <SectionLabel>Método de pago *</SectionLabel>
-              <SearchSelect
-                ariaLabel="Método de pago"
-                leadingIcon="card-outline"
-                placeholder="Seleccionar…"
-                searchPlaceholder="Buscar método…"
-                emptyMessage="No hay métodos de pago."
-                options={paymentOptions}
-                value={paymentMethodId}
-                onChange={(id) => setPaymentMethodId(id)}
-              />
-            </YStack>
-          </FormSection>
-
-          <FormSection title="Fecha y nota">
-            <YStack gap="$md">
-              <YStack width="100%" gap="$sm">
-                <SectionLabel>Fecha</SectionLabel>
-                <DateField value={date} onChange={setDate} ariaLabel="Fecha" />
-              </YStack>
-              <YStack width="100%" gap="$sm">
-                <SectionLabel>Nota (opcional)</SectionLabel>
-                <MultilineInput
-                  value={note}
-                  onChangeText={setNote}
-                  placeholder="Ej. Cena con amigos"
-                  aria-label="Nota"
-                  minHeight={96}
-                />
-              </YStack>
-            </YStack>
-          </FormSection>
-        </>
-      ) : (
-        <>
-          <FormSection title="Importe" first>
-            {/* Tipo */}
-            <XStack gap="$xs" padding={3} borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background">
-              {(['expense', 'income'] as TransactionType[]).map((option) => {
-                const active = type === option
-                const activeColor = option === 'expense' ? palette.expense : palette.income
-                return (
-                  <XStack
-                    key={option}
-                    flex={1}
-                    height={36}
-                    borderRadius="$sm"
-                    borderWidth={1}
-                    borderColor={active ? activeColor + '66' : 'transparent'}
-                    alignItems="center"
-                    justifyContent="center"
-                    cursor="pointer"
-                    style={{ transition: CSS_TRANSITION }}
-                    pressStyle={{ opacity: 0.8 }}
-                    backgroundColor={active ? activeColor + '1F' : 'transparent'}
-                    onPress={() => handleTypeChange(option)}>
-                    <Text fontSize={13} fontWeight="700" color={active ? activeColor : '$tabIconDefault'}>
-                      {option === 'expense' ? 'Gasto' : 'Ingreso'}
-                    </Text>
-                  </XStack>
-                )
-              })}
-            </XStack>
-
-            <YStack alignItems="center" gap="$xs" paddingVertical="$sm">
-              <SectionLabel>Monto</SectionLabel>
-              <XStack alignItems="center" gap="$xs">
-                <Text fontSize={26} fontWeight="700" color="$tabIconDefault">
-                  $
-                </Text>
-                <TextInput
-                  value={amount}
-                  onChangeText={setAmount}
-                  placeholder="0.00"
-                  inputMode="decimal"
-                  autoFocus={!editing}
-                  textAlign="center"
-                  fontSize={34}
-                  fontWeight="800"
-                  height={56}
-                  width={180}
-                  aria-label="Monto"
-                />
+              <Text fontSize={13} color="$text">Se eliminarán la operación y todos sus pagos.{requiresBreakdown ? ' También se eliminará su desglose.' : ''}</Text>
+              <XStack gap="$sm">
+                <Button title="Cancelar eliminación" variant="secondary" onPress={() => setDeleteConfirm(false)} />
+                <Button title="Eliminar operación completa" variant="danger" loading={saving} onPress={() => void onDelete()} flex={1} />
               </XStack>
             </YStack>
-          </FormSection>
-
-          <FormSection title="Detalles">
-            <XStack gap="$md" flexWrap="wrap">
-              <YStack flex={1} minWidth={220} gap="$sm">
-                <SectionLabel>Categoría</SectionLabel>
-                <SearchSelect
-                  ariaLabel="Categoría"
-                  leadingIcon="pricetag"
-                  placeholder="Sin categoría"
-                  searchPlaceholder="Buscar categoría…"
-                  emptyMessage="No hay categorías para este tipo."
-                  options={categoryOptions}
-                  value={categoryId}
-                  onChange={handleCategorySelect}
-                />
-              </YStack>
-              <YStack flex={1} minWidth={220} gap="$sm">
-                <SectionLabel>Método de pago *</SectionLabel>
-                <SearchSelect
-                  ariaLabel="Método de pago"
-                  leadingIcon="card-outline"
-                  placeholder="Seleccionar…"
-                  searchPlaceholder="Buscar método…"
-                  emptyMessage="No hay métodos de pago."
-                  options={paymentOptions}
-                  value={paymentMethodId}
-                  onChange={handlePaymentMethodChange}
-                />
-              </YStack>
+          ) : (
+            <XStack gap="$sm">
+              {editing ? <Button title="Eliminar" variant="ghost" disabled={saving} onPress={() => setDeleteConfirm(true)} /> : null}
+              <Button title={editing ? 'Guardar cambios' : 'Agregar movimiento'} loading={saving}
+                disabled={!canSave} onPress={() => void onSave()} flex={1} />
             </XStack>
-
-            {/* Plan MSI: se guarda en la misma fila, sin duplicar meses */}
-            {editingPlanDetails ? (
-              <YStack
-                gap="$sm"
-                padding="$md"
-                borderRadius="$md"
-                borderWidth={1}
-                borderColor={palette.primary + '44'}
-                backgroundColor={palette.primary + '0F'}>
-                <XStack alignItems="center" gap="$sm">
-                  <AppIcon name="card" size={18} color={palette.primary} />
-                  <Text flex={1} fontSize={14} fontWeight="800" color="$primary">
-                    Compra a MSI
-                  </Text>
-                  <Text fontSize={12} fontWeight="800" color="$primary">
-                    {editingPlanDetails.paidCount}/{editingPlanDetails.count}
-                  </Text>
-                </XStack>
-                <XStack justifyContent="space-between" gap="$md">
-                  <Text fontSize={12} color="$tabIconDefault">
-                    Total de la compra
-                  </Text>
-                  <Text fontSize={13} fontWeight="700" color="$text">
-                    {formatCurrency(editingPlanDetails.transaction.amount)}
-                  </Text>
-                </XStack>
-                <XStack justifyContent="space-between" gap="$md">
-                  <Text fontSize={12} color="$tabIconDefault">
-                    Parcialidad mensual
-                  </Text>
-                  <Text fontSize={13} fontWeight="700" color="$text">
-                    {formatCurrency(editingPlanDetails.installments[0]?.amount ?? 0)}
+          )}
+        </YStack>
+      }>
+      <FormSection title="Importe" first>
+        {!editing ? (
+          <XStack gap="$xs" padding={3} borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background"
+            role="radiogroup" aria-label="Tipo de movimiento">
+            {(['expense', 'income'] as const).map((option) => {
+              const active = type === option
+              const activeColor = option === 'expense' ? palette.expense : palette.income
+              return (
+                <XStack key={option} flex={1} height={36} borderRadius="$sm" borderWidth={1}
+                  borderColor={active ? activeColor + '66' : 'transparent'} alignItems="center" justifyContent="center"
+                  cursor="pointer" style={{ transition: CSS_TRANSITION }} pressStyle={{ opacity: 0.8 }}
+                  backgroundColor={active ? activeColor + '1F' : 'transparent'} focusVisibleStyle={focusOutline}
+                  role="radio" aria-checked={active} aria-label={option === 'expense' ? 'Gasto' : 'Ingreso'}
+                  tabIndex={active ? 0 : -1} onPress={() => handleTypeChange(option)}
+                  onKeyDown={(event) => {
+                    const key = (event as unknown as { key?: string }).key
+                    if (key === 'Enter' || key === ' ') { event.preventDefault(); handleTypeChange(option) }
+                    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+                      event.preventDefault()
+                      const nextType = option === 'expense' ? 'income' : 'expense'
+                      handleTypeChange(nextType)
+                      const current = event.currentTarget as unknown as HTMLElement
+                      current.parentElement?.querySelector<HTMLElement>(`[aria-label="${nextType === 'expense' ? 'Gasto' : 'Ingreso'}"]`)?.focus()
+                    }
+                  }}>
+                  <Text fontSize={13} fontWeight="700" color={active ? activeColor : '$tabIconDefault'}>
+                    {option === 'expense' ? 'Gasto' : 'Ingreso'}
                   </Text>
                 </XStack>
-                <XStack justifyContent="space-between" gap="$md">
-                  <Text fontSize={12} color="$tabIconDefault">
-                    Saldo restante
-                  </Text>
-                  <Text fontSize={13} fontWeight="700" color="$text">
-                    {formatCurrency(editingPlanDetails.remainingAmount)}
-                  </Text>
-                </XStack>
-                {editingPlanDetails.nextInstallment ? (
-                  <Text fontSize={11} color="$tabIconDefault">
-                    Próximo pago: parcialidad {editingPlanDetails.nextInstallment.number} ·{' '}
-                    {formatCurrency(editingPlanDetails.nextInstallment.amount)}
-                  </Text>
-                ) : editingPlanDetails.settled ? (
-                  <Text fontSize={11} color="$tabIconDefault">
-                    Plan liquidado anticipadamente. Ya no se proyectan cargos.
-                  </Text>
-                ) : null}
-                <Text fontSize={11} color="$tabIconDefault">
-                  El plan no se edita aquí: elimina el movimiento si necesitas recrearlo.
-                </Text>
-              </YStack>
-            ) : supportsMSI ? (
-              <YStack gap="$sm">
-                <XStack
-                  alignItems="center"
-                  gap="$sm"
-                  paddingVertical="$sm"
-                  cursor="pointer"
-                  pressStyle={{ opacity: 0.7 }}
-                  onPress={() => setIsMSI((value) => !value)}
-                  role="button"
-                  aria-label="Comprar a meses sin intereses"
-                  aria-pressed={isMSI}>
-                  <AppIcon
-                    name={isMSI ? 'checkbox' : 'square-outline'}
-                    size={22}
-                    color={isMSI ? palette.primary : palette.muted}
-                  />
-                  <YStack flex={1}>
-                    <Text fontSize={14} fontWeight="600" color="$text">
-                      Comprar a meses sin intereses
-                    </Text>
-                    <Text fontSize={12} color="$tabIconDefault">
-                      Divide el monto en parcialidades mensuales
-                    </Text>
-                  </YStack>
-                </XStack>
-
-                {isMSI ? (
-                  <XStack
-                    alignItems="flex-end"
-                    gap="$md"
-                    padding="$md"
-                    borderRadius="$md"
-                    borderWidth={1}
-                    borderColor="$border"
-                    backgroundColor="$background"
-                    flexWrap="wrap">
-                    <YStack width={110} gap="$xs">
-                      <SectionLabel>Parcialidades</SectionLabel>
-                      <TextInput
-                        value={installmentsInput}
-                        onChangeText={setInstallmentsInput}
-                        placeholder="12"
-                        inputMode="numeric"
-                        aria-label="Número de parcialidades"
-                      />
-                    </YStack>
-                    <YStack flex={1} minWidth={160} gap="$xs">
-                      <SectionLabel>Pago mensual</SectionLabel>
-                      <Text fontSize={20} fontWeight="800" color="$text">
-                        {installmentPreview.length > 0
-                          ? formatCurrency(installmentPreview[0])
-                          : '—'}
-                      </Text>
-                      {installmentPreview.length > 1 ? (
-                        <Text fontSize={11} color="$tabIconDefault">
-                          {installmentPreview.length} pagos · último{' '}
-                          {formatCurrency(
-                            installmentPreview[installmentPreview.length - 1]
-                          )}
-                        </Text>
-                      ) : null}
-                    </YStack>
-                  </XStack>
-                ) : null}
-              </YStack>
-            ) : null}
-
-            {type === 'expense' && categoryId ? (
-              <XStack
-                alignItems="center"
-                gap="$sm"
-                paddingVertical="$sm"
-                cursor="pointer"
-                pressStyle={{ opacity: 0.7 }}
-                onPress={() => setRequiresBreakdown((value) => !value)}>
-                <AppIcon
-                  name={requiresBreakdown ? 'checkbox' : 'square-outline'}
-                  size={22}
-                  color={requiresBreakdown ? palette.primary : palette.muted}
-                />
-                <YStack flex={1}>
-                  <Text fontSize={14} fontWeight="600" color="$text">
-                    Requiere desglose
-                  </Text>
-                  {requiresBreakdown ? (
-                    <Text fontSize={12} color="$tabIconDefault">
-                      Podrás agregar los detalles después
-                    </Text>
-                  ) : null}
-                </YStack>
-              </XStack>
-            ) : null}
-
-            <XStack gap="$md" flexWrap="wrap">
-              <YStack flex={1} minWidth={220} gap="$sm">
-                <SectionLabel>Comercio *</SectionLabel>
-                <TextInput
-                  value={merchant}
-                  onChangeText={setMerchant}
-                  placeholder="Ej. Walmart, OXXO"
-                  aria-label="Comercio"
-                />
-              </YStack>
-              <YStack flex={1} minWidth={220} gap="$sm">
-                <SectionLabel>Concepto</SectionLabel>
-                <TextInput
-                  value={concepto}
-                  onChangeText={setConcepto}
-                  placeholder="Ej. Despensa, Cena"
-                  aria-label="Concepto"
-                />
-              </YStack>
+              )
+            })}
+          </XStack>
+        ) : null}
+        <YStack gap="$sm" alignItems="center">
+          <SectionLabel>{payments.length > 1 ? 'Total de la operación' : 'Monto'}</SectionLabel>
+          {detailed || existingPlan ? <Text fontSize={32} fontWeight="800" color="$text">{formatCurrency(total / 100)}</Text> : (
+            <TextInput value={amount} onChangeText={setAmount} placeholder="0.00" inputMode="decimal"
+              textAlign="center" fontSize={34} fontWeight="800" height={56} width={220} aria-label="Monto" autoFocus={!editing} />
+          )}
+          {detailed && editing ? <Button title="Editar desglose" variant="secondary" onPress={() => onOpenBreakdown(editing.id)} /> : null}
+        </YStack>
+      </FormSection>
+      <FormSection title="Detalles">
+        <OperationPaymentsEditor
+          rows={payments} onChange={setPayments} total={total} options={paymentOptions}
+          methods={paymentMethods} income={type === 'income'} readOnly={existingPlan}
+          breakdown={!detailed ? (
+            <XStack alignItems="center" gap="$md" paddingVertical="$sm">
+              <label htmlFor="requires-breakdown" style={{ flex: 1, cursor: 'pointer' }}>
+                <Text fontSize={14} fontWeight="600" color="$text">Requiere desglose</Text>
+              </label>
+              <Switch id="requires-breakdown" unstyled width="$11" height="$6.5" minHeight="$6.5" borderRadius="$full" checked={requiresBreakdown} onCheckedChange={setRequiresBreakdown}
+                aria-label="Requiere desglose"
+                backgroundColor={requiresBreakdown ? '$primary' : '$borderStrong'}
+                borderColor={requiresBreakdown ? '$primary' : '$borderStrong'}
+                borderWidth={1} padding={2} focusVisibleStyle={focusOutline}>
+                <Switch.Thumb unstyled width="$5" height="$5" borderRadius="$full" backgroundColor="$white"
+                  style={{ transition: 'transform 160ms ease' }} />
+              </Switch>
             </XStack>
-          </FormSection>
-
-          <FormSection title="Fecha y nota">
-            <YStack gap="$md">
-              <YStack width="100%" gap="$sm">
-                <SectionLabel>Fecha</SectionLabel>
-                <DateField value={date} onChange={setDate} ariaLabel="Fecha" />
-              </YStack>
-              <YStack width="100%" gap="$sm">
-                <SectionLabel>Nota (opcional)</SectionLabel>
-                <MultilineInput
-                  value={note}
-                  onChangeText={setNote}
-                  placeholder="Ej. Cena con amigos"
-                  aria-label="Nota"
-                  minHeight={96}
-                />
-              </YStack>
+          ) : null}
+          category={!detailed ? (
+            <YStack gap="$sm">
+              <SectionLabel>Categoría</SectionLabel>
+              <SearchSelect ariaLabel="Categoría" leadingIcon="pricetag" placeholder="Sin categoría"
+                searchPlaceholder="Buscar categoría…" emptyMessage="No hay categorías para este tipo."
+                options={categoryOptions} value={categoryId} onChange={(id) => {
+                  setCategoryId(id)
+                  setRequiresBreakdown(categories.find((category) => category.id === id)?.requires_breakdown ?? false)
+                }} />
             </YStack>
-          </FormSection>
-        </>
-      )}
+          ) : null}
+        />
+        <XStack gap="$md" flexWrap="wrap">
+          <YStack flex={1} minWidth={200} gap="$sm">
+            <SectionLabel>{type === 'expense' ? 'Comercio' : 'Origen del ingreso'}</SectionLabel>
+            <TextInput value={merchant} onChangeText={setMerchant} placeholder={type === 'expense' ? 'Ej. Supermercado' : 'Ej. Mi empresa'} aria-label="Comercio" />
+          </YStack>
+          {!detailed ? (
+            <YStack flex={1} minWidth={200} gap="$sm">
+              <SectionLabel>Concepto</SectionLabel>
+              <TextInput value={concept} onChangeText={setConcept} placeholder={type === 'expense' ? 'Ej. Despensa' : 'Ej. Sueldo y bono'} aria-label="Concepto" />
+            </YStack>
+          ) : null}
+        </XStack>
+        <YStack gap="$sm">
+          <SectionLabel>Fecha</SectionLabel>
+          {existingPlan ? <Text color="$text">{date.split('-').reverse().join('/')}</Text> : <DateField value={date} onChange={setDate} ariaLabel="Fecha" />}
+        </YStack>
+        <YStack gap="$sm">
+          <SectionLabel>Nota (opcional)</SectionLabel>
+          <MultilineInput value={note} onChangeText={setNote} placeholder="Agrega una nota" aria-label="Nota" minHeight={80} />
+        </YStack>
 
-      {error ? <FormError>{error}</FormError> : null}
+      </FormSection>
     </Modal>
   )
 }

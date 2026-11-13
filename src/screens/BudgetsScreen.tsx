@@ -130,6 +130,11 @@ export default function BudgetsScreen() {
         </XStack>
       </Card>
 
+      {monthEntries.some((entry) => (entry.transaction.operation?.transactions.length ?? 0) > 1) ? (
+        <Text fontSize={12} color="$textSecondary">
+          En operaciones con varios medios de pago, las categorías se distribuyen proporcionalmente entre sus cargos y parcialidades.
+        </Text>
+      ) : null}
       {/* Filas por categoría */}
       {rows.map(({ category, budget, spent }) => {
         const hasBudget = !!budget

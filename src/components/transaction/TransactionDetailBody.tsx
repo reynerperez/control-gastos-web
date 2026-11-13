@@ -3,6 +3,7 @@ import { Text, XStack, YStack } from 'tamagui'
 
 import { getPaymentMethodColor, getPaymentMethodLabel, getPaymentMethodIcon } from '@/utils/paymentMethod'
 import { BorderedView } from '@/components/ui/BorderedStack'
+import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { AppIcon } from '@/components/ui/Icon'
@@ -12,6 +13,7 @@ import { inlineFocusLine } from '@/constants/ui'
 import { useAuth } from '@/contexts/AuthContext'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { useModals } from '@/contexts/ModalsContext'
+import { getTransactionBreakdown, hasVisibleBreakdown } from '@/utils/transactionBreakdown'
 import { useData } from '@/hooks/useData'
 import type { TransactionEditController } from '@/hooks/useTransactionEdit'
 import type {
@@ -53,15 +55,15 @@ export function TransactionDetailBody({
   const { user } = useAuth()
   const { holidays } = useHolidays()
   const { categories, paymentMethods, householdMembers } = useData()
-  const { openBreakdown } = useModals()
+  const { openBreakdown, openTransactionForm } = useModals()
   const [openInlineSelect, setOpenInlineSelect] = useState<
     'category' | 'paymentMethod' | null
   >(null)
 
   const isPending = transaction.breakdown_status === 'pending'
   const primary = transaction.details?.[0]
-  const details = transaction.details ?? []
-  const hasBreakdown = !isPending && details.length > 1
+  const details = getTransactionBreakdown(transaction)
+  const hasBreakdown = hasVisibleBreakdown(transaction)
   const plan = getInstallmentPlan(
     transaction,
     transaction.payment_method,
@@ -262,7 +264,7 @@ export function TransactionDetailBody({
 
         <InlineRow
           icon="storefront-outline"
-          label="Comercio"
+          label={type === 'income' ? 'Origen del ingreso' : 'Comercio'}
           editable={edit.unlocked}
           cursor="text">
           <InlineTextField
@@ -359,6 +361,19 @@ export function TransactionDetailBody({
         </YStack>
       </BorderedView>
 
+      {transaction.operation ? (
+        <BorderedView borderRadius="$lg" backgroundColor="$card" padding="$lg" gap="$md">
+          <Text fontSize={14} fontWeight="700" color="$text">Pagos de la operación</Text>
+          <Text fontSize={13} color="$textSecondary">Total {formatCurrency(transaction.operation.amount)}</Text>
+          {transaction.operation.transactions.map((payment) => (
+            <XStack key={payment.id} alignItems="center" justifyContent="space-between" gap="$sm">
+              <Text fontSize={13} color="$textSecondary">{payment.payment_method?.name ?? 'Medio de pago'}{payment.id === transaction.id ? ' · Este movimiento' : ''}</Text>
+              <Text fontSize={14} fontWeight="700" color="$text">{formatCurrency(payment.amount)}</Text>
+            </XStack>
+          ))}
+          <Button title="Editar operación y pagos" variant="secondary" onPress={() => openTransactionForm(transaction.id)} />
+        </BorderedView>
+      ) : null}
       {/* Desglose */}
       {hasBreakdown || isPending ? (
         <BorderedView borderRadius="$lg" backgroundColor="$card" padding="$lg" gap="$md">
@@ -366,7 +381,7 @@ export function TransactionDetailBody({
             <XStack alignItems="center" gap="$xs">
               <AppIcon name="receipt-outline" size={16} color={palette.muted} />
               <Text fontSize={13} fontWeight="700" color="$tabIconDefault">
-                Desglose ({details.length} {details.length === 1 ? 'ítem' : 'ítems'})
+                {(transaction.operation?.transactions.length ?? 0) > 1 ? 'Desglose compartido' : `Desglose (${details.length} ${details.length === 1 ? 'ítem' : 'ítems'})`}
               </Text>
             </XStack>
             {isPending ? (
@@ -376,8 +391,12 @@ export function TransactionDetailBody({
                 color="$warning"
                 cursor="pointer"
                 pressStyle={{ opacity: 0.7 }}
+                role="button" tabIndex={0} aria-label={isPending ? 'Desglosar operación' : 'Editar desglose de la operación'}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openBreakdownSafely() }
+                }}
                 onPress={openBreakdownSafely}>
-                Desglosar
+                {(transaction.operation?.transactions.length ?? 0) > 1 ? 'Desglosar ticket' : 'Desglosar'}
               </Text>
             ) : (
               <Text
@@ -386,12 +405,21 @@ export function TransactionDetailBody({
                 color="$primary"
                 cursor="pointer"
                 pressStyle={{ opacity: 0.7 }}
+                role="button" tabIndex={0} aria-label={isPending ? 'Desglosar operación' : 'Editar desglose de la operación'}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openBreakdownSafely() }
+                }}
                 onPress={openBreakdownSafely}>
-                Editar ítems
+                {(transaction.operation?.transactions.length ?? 0) > 1 ? 'Abrir ticket' : 'Editar ítems'}
               </Text>
             )}
           </XStack>
 
+          {transaction.operation ? (
+            <Text fontSize={13} color="$textSecondary">
+              Total de la operación {formatCurrency(transaction.operation.amount)} · Este cargo {formatCurrency(transaction.amount)}
+            </Text>
+          ) : null}
           {hasBreakdown
             ? details.map((detail) => (
                 <XStack key={detail.id} alignItems="center" gap="$md">

@@ -265,7 +265,7 @@ La web reutiliza ficheros del proyecto Expo **como copias** (proyectos independi
 | `src/tamagui.config.ts` | Copia literal. Es la fuente única del diseño (colores, spacing, radius, temas) |
 | `src/types/index.ts` | Copia literal (tipos del modelo de datos) |
 | `src/utils/format.ts`, `src/utils/paymentMethod.ts`, `src/utils/user.ts` | Copia literal |
-| `src/utils/{bankingDates,creditCardRecommendation,installments,recurringCharges,paymentPeriods,upcomingCardPayments,movementLedger,paymentSchedule,transactionDraft,transactionAuthor}.ts` y sus pruebas | Motor compartido: fechas, calendario, MSI, totales y autor real |
+| `src/utils/{bankingDates,creditCardRecommendation,installments,recurringCharges,paymentPeriods,upcomingCardPayments,movementLedger,paymentSchedule,transactionDraft,transactionAuthor,operationAmounts,transactionBreakdown}.ts` y sus pruebas | Motor compartido: fechas, calendario, MSI, totales y autor real |
 | `src/constants/theme.ts` | Copia literal (deriva de `tamagui.config.ts`) |
 | `src/contexts/PeriodContext.tsx`, `src/contexts/FiltersContext.tsx` | Copia literal |
 | `src/contexts/AuthContext.tsx`, `src/hooks/useData.tsx` | Copia, con la única diferencia del cliente Supabase |

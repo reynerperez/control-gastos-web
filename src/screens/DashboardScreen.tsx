@@ -26,6 +26,7 @@ import {
 } from '@/utils/format'
 import {
   buildMovementEntries,
+  groupOperationEntries,
   getEntryCategoryAmounts,
 } from '@/utils/movementLedger'
 import { capitalizeLabel } from '@/utils/text'
@@ -137,7 +138,7 @@ export default function DashboardScreen() {
       .sort((a, b) => b.progress - a.progress)
   }, [budgets, monthKey, countedEntries])
 
-  const recentEntries = useMemo(() => periodEntries.slice(0, 5), [periodEntries])
+  const recentEntries = useMemo(() => groupOperationEntries(periodEntries).slice(0, 5), [periodEntries])
 
   return (
     <YStack gap="$lg">

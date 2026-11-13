@@ -1,5 +1,6 @@
 import type { Transaction, UpdateTransactionInput } from '@/types'
 
+import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
 import { isInstallmentTransaction } from '@/utils/installments'
 
 /**
@@ -39,13 +40,14 @@ export type EditableTransactionFields = {
 export function getEditableTransactionFields(
   transaction: Transaction
 ): EditableTransactionFields {
-  const hasCompletedBreakdown =
+  const hasCompletedBreakdown = transaction.operation ? hasOperationBreakdown(transaction.operation) :
     transaction.breakdown_status === 'completed' &&
     (transaction.details?.length ?? 0) > 1
   const isMSI = isInstallmentTransaction(transaction)
+  const split = (transaction.operation?.transactions.length ?? 0) > 1
 
   return {
-    amount: !hasCompletedBreakdown && !isMSI,
+    amount: !hasCompletedBreakdown && !isMSI && !split,
     category: !hasCompletedBreakdown,
     description: !hasCompletedBreakdown,
     paymentMethod: !isMSI,

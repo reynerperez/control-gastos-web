@@ -54,7 +54,7 @@ const purchase: Transaction = {
   details: [
     {
       id: 'detalle-compra',
-      transaction_id: 'compra-liverpool',
+      operation_id: 'compra-liverpool',
       category_id: category.id,
       description: 'Liverpool',
       quantity: 1,
@@ -175,7 +175,7 @@ describe('ledger de movimientos normales', () => {
         {
           ...purchase.details![0],
           id: 'detalle-normal',
-          transaction_id: 'normal',
+          operation_id: 'normal',
           unit_price: 100,
         },
       ],

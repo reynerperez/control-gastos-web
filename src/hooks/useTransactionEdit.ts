@@ -62,6 +62,7 @@ export function useTransactionEdit(
   )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const expectedVersion = useRef(transaction?.operation?.version)
   const lastId = useRef(transaction?.id)
 
   const fields = useMemo(
@@ -98,6 +99,7 @@ export function useTransactionEdit(
     if (!transaction) return
     setDraft(createTransactionDraft(transaction))
     setError(null)
+    expectedVersion.current = transaction.operation?.version
     setUnlocked(true)
   }, [transaction])
 
@@ -132,7 +134,8 @@ export function useTransactionEdit(
     try {
       await updateTransaction(
         transaction.id,
-        buildTransactionUpdate(draft, fields)
+        buildTransactionUpdate(draft, fields),
+        expectedVersion.current
       )
       setUnlocked(false)
       return true
