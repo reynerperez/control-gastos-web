@@ -773,7 +773,12 @@ function ComposerCard({
           label="Incluir timestamp"
           description="Muestra la hora del evento en la notificación"
           checked={draft.timestampEnabled}
-          onChange={(timestampEnabled) => onPatch({ timestampEnabled })}
+          onChange={(timestampEnabled) =>
+            onPatch({
+              timestampEnabled,
+              ...(timestampEnabled ? { timestamp: toDateTimeLocalValue(new Date()) } : {}),
+            })
+          }
         />
         {draft.timestampEnabled ? (
           <FieldGroup label="Fecha y hora">

@@ -159,7 +159,8 @@ self.addEventListener('notificationclick', (event) => {
     for (const client of windowClients) {
       if (!('focus' in client)) continue
       await client.focus()
-      if ('navigate' in client) await client.navigate(url)
+      // Evita recargar si la pestaña ya está en la ruta de destino.
+      if (client.url !== url && 'navigate' in client) await client.navigate(url)
       return
     }
     if (self.clients.openWindow) await self.clients.openWindow(url)
