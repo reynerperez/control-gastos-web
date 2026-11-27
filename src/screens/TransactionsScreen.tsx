@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { getPaymentMethodColor, isFinancedPaymentMethod, getPaymentMethodIcon } from '@/utils/paymentMethod'
-import { BorderedChip } from '@/components/ui/BorderedStack'
+import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
+import { ActiveFilterChips, PaymentMethodFilterChips, RemovableFilterChip } from '@/components/filters/ActiveFilterChips'
+import { FilterButton } from '@/components/filters/FilterControls'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
+import { CollapsibleGroup } from '@/components/ui/CollapsibleGroup'
 import { TextInput } from '@/components/ui/Field'
 import { AppIcon } from '@/components/ui/Icon'
+import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { MonthSelector } from '@/components/ui/MonthSelector'
 import { TransactionLink } from '@/components/ui/TransactionLink'
 import { palette } from '@/constants/theme'
@@ -39,7 +42,7 @@ import {
 } from '@/utils/paymentPeriods'
 import { formatCreditPaymentSchedule } from '@/utils/paymentSchedule'
 import { stopLinkActivation } from '@/utils/linkClicks'
-import { capitalizeLabel, getUserInitials } from '@/utils/text'
+import { getTransactionLabel, getUserInitials } from '@/utils/text'
 import { getTransactionAuthorName } from '@/utils/transactionAuthor'
 
 /** Fecha corta para rangos de ciclo: "16 oct" */
@@ -342,53 +345,17 @@ export default function TransactionsScreen() {
           ) : null}
         </XStack>
 
-        <XStack
-          width={CONTROL_HEIGHT}
-          height={CONTROL_HEIGHT}
-          alignItems="center"
-          justifyContent="center"
-          borderRadius="$md"
-          borderWidth={1}
-          position="relative"
-          cursor="pointer"
-          style={{ transition: CSS_TRANSITION }}
-          pressStyle={{ opacity: 0.75 }}
-          hoverStyle={{ borderColor: '$primary' }}
-          backgroundColor={activeFilterCount > 0 ? '$primaryLight' : '$card'}
-          borderColor={activeFilterCount > 0 ? '$primary' : '$border'}
-          onPress={openFilters}
-          role="button"
-          aria-label="Filtros">
-          <AppIcon
-            name="options-outline"
-            size={19}
-            color={activeFilterCount > 0 ? palette.primary : '#8A8A8A'}
-          />
-          {activeFilterCount > 0 ? (
-            <YStack
-              position="absolute"
-              top={-5}
-              right={-5}
-              minWidth={17}
-              height={17}
-              paddingHorizontal={4}
-              borderRadius="$full"
-              alignItems="center"
-              justifyContent="center"
-              backgroundColor="$primary">
-              <Text fontSize={10} fontWeight="800" color="#FFFFFF">
-                {activeFilterCount}
-              </Text>
-            </YStack>
-          ) : null}
-        </XStack>
+        <FilterButton count={activeFilterCount} onPress={openFilters} />
       </XStack>
 
       {/* Chips de filtros activos */}
       {activeFilterCount > 0 ? (
-        <XStack flexWrap="wrap" gap="$sm" alignItems="center">
+        <ActiveFilterChips onClear={() => {
+          clearFilters()
+          setSearch('')
+        }}>
           {typeFilter !== 'all' ? (
-            <RemovableChip
+            <RemovableFilterChip
               label={typeFilter === 'expense' ? 'Gastos' : 'Ingresos'}
               icon="filter"
               color={palette.primary}
@@ -396,7 +363,7 @@ export default function TransactionsScreen() {
             />
           ) : null}
           {onlyPending ? (
-            <RemovableChip
+            <RemovableFilterChip
               label="Pendientes"
               icon="time"
               color={palette.warning}
@@ -407,7 +374,7 @@ export default function TransactionsScreen() {
             const category = categories.find((entry) => entry.id === categoryId)
             if (!category) return null
             return (
-              <RemovableChip
+              <RemovableFilterChip
                 key={categoryId}
                 label={category.name}
                 icon={category.icon}
@@ -416,33 +383,12 @@ export default function TransactionsScreen() {
               />
             )
           })}
-          {selectedPaymentMethods.map((methodId) => {
-            const method = paymentMethods.find((entry) => entry.id === methodId)
-            if (!method) return null
-            return (
-              <RemovableChip
-                key={methodId}
-                label={method.name}
-                icon={getPaymentMethodIcon(method.type)}
-                color={getPaymentMethodColor(method.type)}
-                onRemove={() => togglePaymentMethod(methodId)}
-              />
-            )
-          })}
-          <Text
-            fontSize={12}
-            fontWeight="700"
-            color="$primary"
-            cursor="pointer"
-            style={{ transition: CSS_TRANSITION }}
-            pressStyle={{ opacity: 0.7 }}
-            onPress={() => {
-              clearFilters()
-              setSearch('')
-            }}>
-            Limpiar todo
-          </Text>
-        </XStack>
+          <PaymentMethodFilterChips
+            methods={paymentMethods}
+            selectedIds={selectedPaymentMethods}
+            onRemove={togglePaymentMethod}
+          />
+        </ActiveFilterChips>
       ) : null}
 
       {/* Agrupación por periodos de una tarjeta de crédito */}
@@ -452,9 +398,11 @@ export default function TransactionsScreen() {
             <Text fontSize={11} fontWeight="600" color="$tabIconDefault">
               Agrupar por
             </Text>
-            <GroupingToggle
+            <SegmentedControl
+              label="Agrupar por"
+              options={[{ key: 'month', label: 'Meses' }, { key: 'period', label: 'Periodos' }] as const}
               value={usePeriodGroups ? 'period' : 'month'}
-              onChange={(value) => setGroupingMode(value)}
+              onChange={setGroupingMode}
             />
           </XStack>
           <XStack alignItems="center" gap={4}>
@@ -579,77 +527,36 @@ export default function TransactionsScreen() {
       ) : (
         <YStack gap="$lg">
           {groups.map((group) => {
-            const collapsed = collapsedGroups.has(group.key)
+            const summary = groups.length > 1
+              ? `${group.total >= 0 ? '+' : ''}${formatCurrency(group.total)}`
+              : undefined
             return (
-              <YStack
+              <CollapsibleGroup
                 key={group.key}
-                borderRadius="$lg"
-                borderWidth={1}
-                borderColor="$border"
-                backgroundColor="$card"
-                overflow="hidden">
-                {/* Cabecera de mes — discreta y colapsable */}
-                <XStack
-                  alignItems="center"
-                  justifyContent="space-between"
-                  gap="$md"
-                  paddingHorizontal="$md"
-                  paddingVertical="$sm"
-                  backgroundColor="$background"
-                  cursor="pointer"
-                  style={{ transition: CSS_TRANSITION }}
-                  hoverStyle={{ backgroundColor: '$surfaceHover' }}
-                  pressStyle={{ opacity: 0.7 }}
-                  onPress={() => toggleGroup(group.key)}
-                  role="button"
-                  aria-expanded={!collapsed}
-                  aria-label={`${collapsed ? 'Expandir' : 'Contraer'} ${group.label}`}>
-                  <XStack alignItems="center" gap="$sm" minWidth={0}>
-                    <AppIcon
-                      name={collapsed ? 'chevron-forward' : 'chevron-down'}
-                      size={14}
-                      color={palette.muted}
-                    />
-                    <Text {...TYPO.label} color="$textSecondary" numberOfLines={1}>
-                      {group.label}
-                    </Text>
-                    <Text fontSize={11} fontWeight="600" color="$tabIconDefault">
-                      · {formatGroupCount(group.transactionCount, group.installmentCount)}
-                    </Text>
-                  </XStack>
-                  {groups.length > 1 ? (
-                    <Text
-                      fontSize={12}
-                      fontWeight="700"
-                      color="$tabIconDefault"
-                      style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {group.total >= 0 ? '+' : ''}
-                      {formatCurrency(group.total)}
-                    </Text>
-                  ) : null}
-                </XStack>
-
-                {!collapsed
-                  ? group.entries.map((entry) => (
-                    <TransactionRow
-                      key={entry.id}
-                      transaction={entry.transaction}
-                      onBreakdown={() => openBreakdown(entry.transaction.id)}
-                      displayAmount={entry.displayAmount}
-                      displayDate={entry.date}
-                      muted={entry.muted}
-                      installment={
-                        entry.kind === 'msi-installment'
-                          ? entry.installment
-                          : undefined
-                      }
-                      msiPurchase={
-                        entry.kind === 'msi-purchase' ? entry.plan : undefined
-                      }
-                    />
-                  ))
-                  : null}
-              </YStack>
+                title={group.label}
+                countLabel={formatGroupCount(group.transactionCount, group.installmentCount)}
+                summary={summary}
+                expanded={!collapsedGroups.has(group.key)}
+                onToggle={() => toggleGroup(group.key)}>
+                {group.entries.map((entry) => (
+                  <TransactionRow
+                    key={entry.id}
+                    transaction={entry.transaction}
+                    onBreakdown={() => openBreakdown(entry.transaction.id)}
+                    displayAmount={entry.displayAmount}
+                    displayDate={entry.date}
+                    muted={entry.muted}
+                    installment={
+                      entry.kind === 'msi-installment'
+                        ? entry.installment
+                        : undefined
+                    }
+                    msiPurchase={
+                      entry.kind === 'msi-purchase' ? entry.plan : undefined
+                    }
+                  />
+                ))}
+              </CollapsibleGroup>
             )
           })}
         </YStack>
@@ -661,84 +568,6 @@ export default function TransactionsScreen() {
 // ═══════════════════════════════════════════════════════════════
 // 🧩 Subcomponentes
 // ═══════════════════════════════════════════════════════════════
-
-function RemovableChip({
-  label,
-  icon,
-  color,
-  onRemove,
-}: {
-  label: string
-  icon: string
-  color: string
-  onRemove: () => void
-}) {
-  return (
-    <BorderedChip
-      size="sm"
-      cursor="pointer"
-      style={{ transition: CSS_TRANSITION }}
-      pressStyle={{ opacity: 0.7 }}
-      hoverStyle={{ opacity: 0.9 }}
-      backgroundColor={color + '18'}
-      borderColor={color + '55'}
-      onPress={onRemove}>
-      <AppIcon name={icon} size={12} color={color} />
-      <Text fontSize={12} fontWeight="600" color="$text">
-        {label}
-      </Text>
-      <AppIcon name="close" size={12} color={color} />
-    </BorderedChip>
-  )
-}
-
-function GroupingToggle({
-  value,
-  onChange,
-}: {
-  value: 'month' | 'period'
-  onChange: (value: 'month' | 'period') => void
-}) {
-  const options: { key: 'month' | 'period'; label: string }[] = [
-    { key: 'month', label: 'Meses' },
-    { key: 'period', label: 'Periodos' },
-  ]
-
-  return (
-    <XStack
-      gap={2}
-      padding={2}
-      borderRadius="$md"
-      borderWidth={1}
-      borderColor="$border"
-      backgroundColor="$background">
-      {options.map((option) => {
-        const active = value === option.key
-        return (
-          <XStack
-            key={option.key}
-            height={26}
-            paddingHorizontal="$sm"
-            borderRadius="$sm"
-            alignItems="center"
-            justifyContent="center"
-            cursor="pointer"
-            style={{ transition: CSS_TRANSITION }}
-            backgroundColor={active ? '$primaryLight' : 'transparent'}
-            pressStyle={{ opacity: 0.8 }}
-            onPress={() => onChange(option.key)}
-            role="button"
-            aria-pressed={active}
-            aria-label={option.label}>
-            <Text fontSize={11} fontWeight="700" color={active ? '$primary' : '$tabIconDefault'}>
-              {option.label}
-            </Text>
-          </XStack>
-        )
-      })}
-    </XStack>
-  )
-}
 
 function PeriodHeader({
   period,
@@ -871,15 +700,7 @@ function TransactionRow({
   const categoryIcon = primaryDetail?.category?.icon ?? (isIncome ? 'cash' : 'pricetag')
   const categoryColor = primaryDetail?.category?.color ?? (isIncome ? palette.income : palette.expense)
   const categoryName = primaryDetail?.category?.name ?? (isIncome ? 'Ingreso' : 'Gasto')
-  const rawConcept = primaryDetail?.description?.trim() || null
-  const rawMerchant = transaction.merchant?.trim() || null
-  const concept = rawConcept ? capitalizeLabel(rawConcept) : null
-  const merchant = rawMerchant ? capitalizeLabel(rawMerchant) : null
-  const title = merchant || concept || categoryName
-  const showConcept =
-    !!concept &&
-    (!merchant ||
-      concept.toLocaleLowerCase('es-MX') !== merchant.toLocaleLowerCase('es-MX'))
+  const { title, secondary } = getTransactionLabel(transaction, categoryName)
   const userName = getTransactionAuthorName(transaction.user_id, user, householdMembers)
 
   const details = getTransactionBreakdown(transaction)
@@ -920,7 +741,7 @@ function TransactionRow({
               flexShrink={1}>
               {title}
             </Text>
-            {showConcept ? (
+            {secondary ? (
               <Text
                 fontSize={13}
                 fontWeight="600"
@@ -928,10 +749,10 @@ function TransactionRow({
                 numberOfLines={1}
                 flexShrink={4}
                 minWidth={0}>
-                · {concept}
+                · {secondary}
               </Text>
             ) : null}
-            {showPendingAction && !showConcept ? (
+            {showPendingAction && !secondary ? (
               <XStack
                 flexShrink={0}
                 alignSelf="center"
@@ -1047,7 +868,7 @@ function TransactionRow({
                 </Text>
               </XStack>
             ) : null}
-            {showPendingAction && showConcept ? (
+            {showPendingAction && secondary ? (
               <Text
                 display="none"
                 $gtXs={{ display: 'flex' }}
@@ -1284,11 +1105,12 @@ function ProjectedCharges({
 
       {installmentLines.map((line) => {
         const detail = line.transaction.details?.[0]
+        const { label } = getTransactionLabel(line.transaction, detail?.category?.name ?? 'Compra a MSI')
         return (
           <TransactionLink
             key={line.id}
             transactionId={line.transaction.id}
-            ariaLabel={`Abrir compra a MSI ${line.label}`}>
+            ariaLabel={`Abrir compra a MSI ${label}`}>
             <XStack
               alignItems="center"
               gap="$sm"
@@ -1303,7 +1125,7 @@ function ProjectedCharges({
               />
               <YStack flex={1} minWidth={0} gap={1}>
                 <Text fontSize={13} fontWeight="600" color="$text" numberOfLines={1}>
-                  {line.label}
+                  {label}
                 </Text>
                 <Text fontSize={11} color="$tabIconDefault" numberOfLines={1}>
                   MSI {line.installment.number}/{line.transaction.installments_count}

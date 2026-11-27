@@ -1,3 +1,5 @@
+import type { Transaction } from '@/types'
+
 /**
  * utils/text.ts — helpers de presentación de texto (solo web).
  *
@@ -37,6 +39,22 @@ export function capitalizeLabel(value: string) {
       return lower.charAt(0).toLocaleUpperCase('es-MX') + lower.slice(1)
     })
     .join(' ')
+}
+
+/** Prioriza el primer concepto y evita repetir el comercio cuando coincide. */
+export function getTransactionLabel(
+  transaction: Pick<Transaction, 'merchant' | 'details'>,
+  fallback: string
+) {
+  const merchant = capitalizeLabel(transaction.merchant ?? '')
+  const description = capitalizeLabel(transaction.details?.[0]?.description ?? '')
+  const title = description || merchant || fallback
+  const secondary =
+    description && merchant.toLocaleLowerCase('es-MX') !== description.toLocaleLowerCase('es-MX')
+      ? merchant
+      : ''
+
+  return { title, secondary, label: secondary ? `${title} · ${secondary}` : title }
 }
 
 /** Iniciales para el chip de autor en pantallas angostas ("Reiner Pérez" → "RP"). */

@@ -437,7 +437,7 @@ try {
     await hasText(
       'Deuda MSI pendiente',
       'Compromisos al mes',
-      'Próximo pago',
+      'MSI con vencimiento este mes',
       'MSI',
       'Recurrentes'
     )
@@ -479,6 +479,7 @@ try {
   )
 
   // ── 9b. Regresión: modal en viewport bajo ──────────────────────
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true })
   // El cuerpo del modal debe caber en el panel (si el contenido se sale, los
   // clics —p. ej. al elegir un método de pago— caen en el backdrop y lo cierran).
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 600, deviceScaleFactor: 2, mobile: true })
@@ -492,7 +493,15 @@ try {
     })()`
   )
   await clickElement(byAriaLabel('+ Nuevo movimiento'))
+  await send('Page.bringToFront')
   await waitFor('modal de alta', `!!document.querySelector('[role="dialog"]')`)
+  await waitFor('inicio de la animación móvil', `!document.querySelector('[data-entrance-pending]')`)
+  check('Móvil: la hoja entra desde abajo con un recorrido completo', await evaluate(`(() => {
+    const animation = document.querySelector('.modal-panel').getAnimations()[0]
+    const frames = animation?.effect.getKeyframes()
+    return frames?.[0].transform === 'translateY(100%)' && frames?.at(-1).transform === 'translateY(0px)'
+  })()`))
+  await evaluate("Promise.all(document.querySelector('.modal-panel').getAnimations().map(animation => animation.finished))")
   check(
     'Modal: cabe en viewport bajo y el panel recibe los clics',
     await evaluate(`(() => {
@@ -504,7 +513,120 @@ try {
       return fits && !!el && dialog.contains(el)
     })()`)
   )
-  await escapeKey()
+  check('Móvil: la fecha es nativa y el importe recibe el foco inicial', await evaluate(`(() => {
+    const date = document.querySelector('input[type="date"][aria-label="Fecha"]')
+    return date?.offsetWidth > 100 && document.activeElement?.getAttribute('aria-label') === 'Monto' &&
+      parseFloat(getComputedStyle(document.querySelector('input[aria-label="Concepto"]')).fontSize) >= 16
+  })()`))
+  await clickElement(byAriaLabel('Categoría'))
+  await waitFor('selector móvil abierto', `!!document.querySelector('.search-select-centered')`)
+  await evaluate("Promise.all(document.querySelector('.search-select-centered').getAnimations().map(animation => animation.finished))")
+  check('Móvil: el selector se abre en el centro', await evaluate(`(() => {
+    const r = document.querySelector('.search-select-centered').getBoundingClientRect()
+    const viewport = visualViewport
+    return Math.abs(r.left + r.width / 2 - viewport.width / 2) < 2 &&
+      Math.abs(r.top + r.height / 2 - viewport.offsetTop - viewport.height / 2) < 2
+  })()`))
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 12, y: 60, button: 'left', clickCount: 1 })
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 12, y: 60, button: 'left', clickCount: 1 })
+  check('Móvil: el fondo bloquea los toques mientras el selector se cierra', await evaluate(`(() => {
+    const selector = document.querySelector('.search-select-centered.is-closing')
+    return !!selector && document.elementFromPoint(12, 60) === selector.parentElement &&
+      !document.activeElement.matches('.movement-form input')
+  })()`))
+  await waitFor('selector móvil cerrado', `!document.querySelector('.search-select-centered')`)
+  check('Móvil: la fecha queda visible al desplazar el formulario y Guardar sigue a mano', await evaluate(`(() => {
+    const body = document.querySelector('.modal-body')
+    body.scrollTop = body.scrollHeight
+    const date = body.querySelector('input[type="date"]').getBoundingClientRect()
+    const footer = document.querySelector('.modal-footer').getBoundingClientRect()
+    const note = body.querySelector('textarea').getBoundingClientRect()
+    return note.bottom + 16 <= footer.top + 1 && body.scrollTop > 0 && date.top >= body.getBoundingClientRect().top &&
+      date.bottom <= footer.top + 1 && footer.bottom <= innerHeight + 1
+  })()`))
+  check('Móvil: el teclado libera espacio y conserva el fondo y el foco', await evaluate(`(async () => {
+    const viewport = window.visualViewport
+    const form = document.querySelector('.movement-form')
+    const button = document.querySelector('[aria-label="Agregar movimiento"]')
+    const amount = form.querySelector('input[aria-label="Monto"]')
+    const panel = form.closest('.modal-panel')
+    const backdrop = document.querySelector('.modal-backdrop')
+    const originalBackdrop = backdrop.getBoundingClientRect()
+    const shell = document.querySelector('.app-shell')
+    const screen = shell.querySelector('.screen-content')
+    const originalShell = shell.getBoundingClientRect()
+    const screenTop = screen.getBoundingClientRect().top
+    const documentScroll = window.scrollY
+    const hasFlushBottom = () => getComputedStyle(panel).paddingBottom === '0px' &&
+      getComputedStyle(panel).borderBottomWidth === '0px'
+    const height = viewport.height
+    const padding = parseFloat(getComputedStyle(form).paddingBottom)
+    amount.focus()
+    const visibleOnFocus = button.getClientRects().length > 0 && hasFlushBottom()
+    let hiddenWithKeyboard
+    let revealedNext
+    let steadyBackdrop
+    let continuousSurface
+    try {
+      Object.defineProperty(viewport, 'height', { configurable: true, value: height - 240 })
+      Object.defineProperty(viewport, 'offsetTop', { configurable: true, value: 30 })
+      viewport.dispatchEvent(new Event('resize'))
+      await new Promise(requestAnimationFrame)
+      const resizedBackdrop = backdrop.getBoundingClientRect()
+      steadyBackdrop = resizedBackdrop.top === originalBackdrop.top && resizedBackdrop.bottom === originalBackdrop.bottom &&
+        panel.getBoundingClientRect().top >= 30
+      const surface = getComputedStyle(panel, '::after')
+      continuousSurface = surface.content === '""' && surface.backgroundColor === getComputedStyle(panel).backgroundColor &&
+        parseFloat(surface.height) >= 240 && surface.pointerEvents === 'none' && getComputedStyle(panel).overflowY === 'visible'
+      hiddenWithKeyboard = button.getClientRects().length === 0 && getComputedStyle(form).paddingBottom === '0px' &&
+        hasFlushBottom()
+      const body = form.parentElement
+      hiddenWithKeyboard &&= getComputedStyle(body).paddingBottom === '0px'
+      const merchant = form.querySelector('input[aria-label="Comercio"]')
+      body.scrollTop = body.scrollHeight
+      const outside = merchant.getBoundingClientRect().bottom < body.getBoundingClientRect().top
+      amount.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      const field = merchant.getBoundingClientRect()
+      const visible = body.getBoundingClientRect()
+      revealedNext = outside && document.activeElement === merchant && field.top >= visible.top - 1 &&
+        field.bottom <= visible.bottom + 1
+    } finally {
+      delete viewport.height
+      delete viewport.offsetTop
+      viewport.dispatchEvent(new Event('resize'))
+      await new Promise(requestAnimationFrame)
+    }
+    const restored = button.getClientRects().length > 0 && parseFloat(getComputedStyle(form).paddingBottom) === padding
+    const keptFocus = document.activeElement.getAttribute('aria-label') === 'Comercio'
+    const currentShell = shell.getBoundingClientRect()
+    const fixedBackground = shell.inert && getComputedStyle(shell).position === 'fixed' &&
+      currentShell.top === originalShell.top && currentShell.height === originalShell.height &&
+      screen.getBoundingClientRect().top === screenTop && window.scrollY === documentScroll
+    document.activeElement.blur()
+    return padding > 0 && visibleOnFocus && hiddenWithKeyboard && revealedNext && restored && keptFocus &&
+      steadyBackdrop && continuousSurface && fixedBackground
+  })()`))
+  const grip = await evaluate(`(() => {
+    document.querySelector('input[aria-label="Monto"]').focus({ preventScroll: true })
+    const r = document.querySelector('.sheet-header').getBoundingClientRect()
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+  })()`)
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [grip] })
+  await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: grip.x, y: grip.y + 105 }] })
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  check('Móvil: la hoja suelta el foco al iniciar la salida', await evaluate(`(() => {
+    const panel = document.querySelector('.modal-panel')
+    const animation = panel?.getAnimations()[0]
+    const transform = animation?.effect.getKeyframes().at(-1).transform ?? ''
+    const distance = parseFloat(transform.replace('translateY(', ''))
+    const backdrop = document.querySelector('.modal-backdrop')
+    return !!panel && !panel.contains(document.activeElement) && distance >= panel.offsetHeight - 1 &&
+      getComputedStyle(backdrop).animationName === 'backdrop-out'
+  })()`))
+  await waitFor('cierre con gesto', `!document.querySelector('[role="dialog"]')`)
+  check('Móvil: deslizar la cabecera cierra la hoja y desbloquea la pantalla', await evaluate(
+    `!document.querySelector('.app-shell').inert && !document.querySelector('[data-movement-open]')`
+  ))
   await sleep(300)
 
   // ── 10. Consola sin errores propios ────────────────────────────

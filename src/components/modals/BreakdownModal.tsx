@@ -13,6 +13,7 @@ import { palette } from '@/constants/theme'
 import { useData } from '@/hooks/useData'
 import { PastPurchaseSuggestion } from '@/types'
 import { formatCurrency } from '@/utils/format'
+import { getTransactionLabel } from '@/utils/text'
 
 type DraftItem = {
   key: string
@@ -138,7 +139,7 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
     )
   }
 
-  const storeName = editing.merchant || primaryDetail?.description || editing.note || 'Movimiento'
+  const { label } = getTransactionLabel(editing, editing.note || 'Movimiento')
   const storeIcon = primaryDetail?.category?.icon ?? 'cart'
   const storeColor = primaryDetail?.category?.color ?? palette.primary
 
@@ -276,7 +277,7 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
           <CategoryIcon icon={storeIcon} color={storeColor} size={44} />
           <YStack flex={1} minWidth={0}>
             <Text fontSize={16} fontWeight="800" color="$text" numberOfLines={1}>
-              {storeName}
+              {label}
             </Text>
             <Text fontSize={12} color="$tabIconDefault">
               {operation && operation.transactions.length > 1 ? `${operation.transactions.length} medios de pago` : editing.payment_method?.name ?? 'Sin método de pago'} ·{' '}

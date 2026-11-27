@@ -7,6 +7,7 @@ import {
   YStack,
 } from 'tamagui'
 
+import { useTouchInput } from '@/hooks/useTouchInput'
 import { AppIcon } from '@/components/ui/Icon'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
 import { palette } from '@/constants/theme'
@@ -233,6 +234,7 @@ export function InlineAmountField({
       </Text>
       <Input
         unstyled
+        className="movement-amount"
         width={width}
         height={56}
         padding={0}
@@ -299,6 +301,7 @@ export function InlineDateField({
   onChange: (value: string) => void
   editable: boolean
 }) {
+  const touch = useTouchInput()
   const nativeRef = useRef<HTMLInputElement | null>(null)
 
   const openPicker = () => {
@@ -310,6 +313,13 @@ export function InlineDateField({
     } catch {
       input.click()
     }
+  }
+
+  if (touch && editable) {
+    return (
+      <input type="date" className="native-date" value={value} aria-label="Fecha"
+        onChange={(event) => onChange(event.currentTarget.value)} />
+    )
   }
 
   return (

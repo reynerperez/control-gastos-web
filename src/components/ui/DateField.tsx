@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Input, XStack } from 'tamagui'
 
+import { useTouchInput } from '@/hooks/useTouchInput'
 import { AppIcon } from '@/components/ui/Icon'
 import { CONTROL_HEIGHT, focusRing, CSS_TRANSITION } from '@/constants/ui'
 import { toISODate } from '@/utils/format'
@@ -59,6 +60,7 @@ export function DateField({
   min,
   max,
 }: Props) {
+  const touch = useTouchInput()
   const [text, setText] = useState(() => formatDisplay(value))
   const [invalid, setInvalid] = useState(false)
   const nativeRef = useRef<HTMLInputElement | null>(null)
@@ -117,86 +119,102 @@ export function DateField({
           ? { ...focusRing, borderColor: '$expense' }
           : focusRing
       }>
-      <Input
-        unstyled
-        flex={1}
-        height={CONTROL_HEIGHT - 2}
-        padding={0}
-        fontSize={14}
-        fontWeight="500"
-        color="$text"
-        placeholderTextColor="$tabIconDefault"
-        placeholder="DD/MM/AAAA"
-        value={text}
-        onChangeText={(raw) => {
-          // Pegar una fecha ISO directamente
-          if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-            const iso = raw
-            setText(formatDisplay(iso))
-            setInvalid(false)
-            onChange(iso)
-            return
-          }
-          commit(maskDisplay(raw))
-        }}
-        onBlur={() => {
-          if (text.replace(/\D/g, '').length > 0 && !parseDisplay(text)) setInvalid(true)
-        }}
-        disabled={disabled}
-        aria-label={ariaLabel}
-        inputMode="numeric"
-        autoComplete="off"
-      />
+      {touch ? (
+        <input
+          className="native-date"
+          type="date"
+          value={value}
+          min={min}
+          max={max}
+          disabled={disabled}
+          aria-label={ariaLabel}
+          aria-invalid={error}
+          onChange={(event) => onChange(event.currentTarget.value)}
+        />
+      ) : (
+        <>
+          <Input
+            unstyled
+            flex={1}
+            height={CONTROL_HEIGHT - 2}
+            padding={0}
+            fontSize={14}
+            fontWeight="500"
+            color="$text"
+            placeholderTextColor="$tabIconDefault"
+            placeholder="DD/MM/AAAA"
+            value={text}
+            onChangeText={(raw) => {
+              // Pegar una fecha ISO directamente
+              if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+                const iso = raw
+                setText(formatDisplay(iso))
+                setInvalid(false)
+                onChange(iso)
+                return
+              }
+              commit(maskDisplay(raw))
+            }}
+            onBlur={() => {
+              if (text.replace(/\D/g, '').length > 0 && !parseDisplay(text)) setInvalid(true)
+            }}
+            disabled={disabled}
+            aria-label={ariaLabel}
+            inputMode="numeric"
+            autoComplete="off"
+          />
 
-      <XStack
-        width={28}
-        height={28}
-        alignItems="center"
-        justifyContent="center"
-        borderRadius="$sm"
-        cursor={disabled ? 'not-allowed' : 'pointer'}
-        style={{ transition: CSS_TRANSITION }}
-        hoverStyle={disabled ? undefined : { backgroundColor: '$surfaceHover' }}
-        pressStyle={disabled ? undefined : { opacity: 0.6 }}
-        onPress={openNativePicker}
-        onKeyDown={(event) => {
-          const key = (event as unknown as { key?: string }).key
-          if (key === 'Enter' || key === ' ') {
-            event.preventDefault()
-            openNativePicker()
-          }
-        }}
-        tabIndex={disabled ? -1 : 0}
-        role="button"
-        aria-label={`Abrir calendario de ${ariaLabel}`}>
-        <AppIcon name="calendar-outline" size={18} color="#8A8A8A" />
-      </XStack>
+          <XStack
+            width={28}
+            height={28}
+            alignItems="center"
+            justifyContent="center"
+            borderRadius="$sm"
+            cursor={disabled ? 'not-allowed' : 'pointer'}
+            style={{ transition: CSS_TRANSITION }}
+            hoverStyle={disabled ? undefined : { backgroundColor: '$surfaceHover' }}
+            pressStyle={disabled ? undefined : { opacity: 0.6 }}
+            onPress={openNativePicker}
+            onKeyDown={(event) => {
+              const key = (event as unknown as { key?: string }).key
+              if (key === 'Enter' || key === ' ') {
+                event.preventDefault()
+                openNativePicker()
+              }
+            }}
+            tabIndex={disabled ? -1 : 0}
+            role="button"
+            aria-label={`Abrir calendario de ${ariaLabel}`}>
+            <AppIcon name="calendar-outline" size={18} color="#8A8A8A" />
+          </XStack>
 
-      {/* Input nativo oculto: abre el calendario del navegador */}
-      <input
-        ref={nativeRef}
-        type="date"
-        value={value}
-        min={min}
-        max={max}
-        onChange={(event) => {
-          const iso = event.target.value
-          setText(formatDisplay(iso))
-          setInvalid(false)
-          onChange(iso)
-        }}
-        tabIndex={-1}
-        aria-hidden
-        style={{
-          position: 'absolute',
-          width: 1,
-          height: 1,
-          opacity: 0,
-          pointerEvents: 'none',
-          border: 0,
-          padding: 0,
-        }}
-      />
+          {/* Input nativo oculto: abre el calendario del navegador */}
+          <input
+            ref={nativeRef}
+            type="date"
+            value={value}
+            min={min}
+            max={max}
+            onChange={(event) => {
+              const iso = event.target.value
+              setText(formatDisplay(iso))
+              setInvalid(false)
+              onChange(iso)
+            }}
+            tabIndex={-1}
+            aria-hidden
+            style={{
+              position: 'absolute',
+              width: 1,
+              height: 1,
+              opacity: 0,
+              pointerEvents: 'none',
+              border: 0,
+              padding: 0,
+            }}
+          />
+        </>
+      )}
     </XStack>
   )
 }

@@ -1,10 +1,9 @@
 import { useMemo } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { getPaymentMethodColor, getPaymentMethodLabel, getPaymentMethodIcon } from '@/utils/paymentMethod'
+import { FilterDialog, PaymentMethodFilter } from '@/components/filters/FilterControls'
 import { BorderedChip } from '@/components/ui/BorderedStack'
 import { AppIcon } from '@/components/ui/Icon'
-import { Modal } from '@/components/ui/Modal'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
 import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
@@ -16,10 +15,6 @@ const TYPE_OPTIONS: { value: TypeFilter; label: string }[] = [
   { value: 'expense', label: 'Gastos' },
   { value: 'income', label: 'Ingresos' },
 ]
-
-const paymentMethodColor = getPaymentMethodColor
-
-const paymentMethodLabel = getPaymentMethodLabel
 
 /**
  * Filtros de movimientos — igual que el sheet del móvil, aplicando los
@@ -54,18 +49,6 @@ export function FiltersModal({ open, onClose }: { open: boolean; onClose: () => 
     [visibleCategories]
   )
 
-  const paymentOptions = useMemo<SelectOption[]>(
-    () =>
-      paymentMethods.map((method) => ({
-        id: method.id,
-        label: method.name,
-        icon: getPaymentMethodIcon(method.type),
-        color: paymentMethodColor(method.type),
-        hint: paymentMethodLabel(method.type),
-      })),
-    [paymentMethods]
-  )
-
   /** El contexto solo expone toggle; aplicamos la diferencia del multi-select */
   const syncSelection = (
     next: string[],
@@ -77,29 +60,7 @@ export function FiltersModal({ open, onClose }: { open: boolean; onClose: () => 
   }
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Filtros"
-      subtitle="Los cambios se aplican al instante"
-      width={640}
-      footer={
-        <XStack gap="$md" alignItems="center">
-          <XStack
-            flex={1}
-            alignItems="center"
-            justifyContent="center"
-            cursor="pointer"
-            pressStyle={{ opacity: 0.7 }}
-            onPress={clearFilters}
-            role="button"
-            aria-label="Limpiar filtros">
-            <Text fontSize={14} fontWeight="700" color="$primary">
-              Limpiar filtros
-            </Text>
-          </XStack>
-        </XStack>
-      }>
+    <FilterDialog open={open} onClose={onClose} onClear={clearFilters}>
       {/* Tipo */}
       <YStack gap="$sm">
         <Text fontSize={14} fontWeight="700" color="$text">
@@ -166,23 +127,11 @@ export function FiltersModal({ open, onClose }: { open: boolean; onClose: () => 
         </YStack>
       )}
 
-      {/* Métodos de pago */}
-      <YStack gap="$sm">
-        <Text fontSize={14} fontWeight="700" color="$text">
-          Método de pago
-        </Text>
-        <SearchSelect
-          multiple
-          ariaLabel="Método de pago"
-          leadingIcon="card-outline"
-          placeholder="Todos"
-          searchPlaceholder="Buscar método…"
-          emptyMessage="Sin métodos de pago todavía."
-          options={paymentOptions}
-          value={selectedPaymentMethods}
-          onChange={(next) => syncSelection(next, selectedPaymentMethods, togglePaymentMethod)}
-        />
-      </YStack>
+      <PaymentMethodFilter
+        methods={paymentMethods}
+        value={selectedPaymentMethods}
+        onChange={(next) => syncSelection(next, selectedPaymentMethods, togglePaymentMethod)}
+      />
 
       {/* Categorías */}
       <YStack gap="$sm">
@@ -201,6 +150,6 @@ export function FiltersModal({ open, onClose }: { open: boolean; onClose: () => 
           onChange={(next) => syncSelection(next, selectedCategories, toggleCategory)}
         />
       </YStack>
-    </Modal>
+    </FilterDialog>
   )
 }

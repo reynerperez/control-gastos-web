@@ -262,20 +262,6 @@ export function TransactionDetailBody({
           />
         </InlineRow>
 
-        <InlineRow
-          icon="storefront-outline"
-          label={type === 'income' ? 'Origen del ingreso' : 'Comercio'}
-          editable={edit.unlocked}
-          cursor="text">
-          <InlineTextField
-            value={edit.draft.merchant}
-            onChange={(value) => edit.setField('merchant', value)}
-            placeholder="Sin comercio"
-            ariaLabel="Comercio"
-            editable={edit.unlocked}
-          />
-        </InlineRow>
-
         {edit.fields.description || primary?.description ? (
           <InlineRow
             icon="text-outline"
@@ -291,6 +277,20 @@ export function TransactionDetailBody({
             />
           </InlineRow>
         ) : null}
+
+        <InlineRow
+          icon="storefront-outline"
+          label={type === 'income' ? 'Origen del ingreso' : 'Comercio'}
+          editable={edit.unlocked}
+          cursor="text">
+          <InlineTextField
+            value={edit.draft.merchant}
+            onChange={(value) => edit.setField('merchant', value)}
+            placeholder="Sin comercio"
+            ariaLabel="Comercio"
+            editable={edit.unlocked}
+          />
+        </InlineRow>
 
         <InlineRow
           icon={getPaymentMethodIcon(selectedMethod?.type ?? 'cash')}

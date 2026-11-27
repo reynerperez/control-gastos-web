@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
+import { CommitmentFiltersControl } from '@/components/commitments/CommitmentFiltersControl'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
+import { CollapsibleGroup } from '@/components/ui/CollapsibleGroup'
 import { AppIcon } from '@/components/ui/Icon'
 import { ProgressBar } from '@/components/ui/ProgressBar'
 import { TransactionLink } from '@/components/ui/TransactionLink'
@@ -13,10 +15,14 @@ import { CSS_TRANSITION, TYPO } from '@/constants/ui'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { useModals } from '@/contexts/ModalsContext'
 import { useData } from '@/hooks/useData'
-import { PaymentMethod, Transaction } from '@/types'
+import { PaymentMethod, RecurringCharge, Transaction } from '@/types'
+import { DEFAULT_COMMITMENT_ORDER, getVisibleCommitments, type CommitmentOrder } from '@/utils/commitmentFilters'
+import { getMonthlyInstallmentSummary } from '@/utils/commitmentSummary'
 import {
   formatCurrency,
   formatDateLabel,
+  formatMonthLabel,
+  startOfMonth,
   toISODate,
 } from '@/utils/format'
 import {
@@ -28,6 +34,7 @@ import {
   getNextRecurringOccurrence,
   getRecurringMonthlyTotal,
 } from '@/utils/recurringCharges'
+import { getTransactionLabel } from '@/utils/text'
 
 type Tab = 'msi' | 'recurring'
 
@@ -55,6 +62,8 @@ export default function CommitmentsScreen() {
   const { holidays } = useHolidays()
   const { openTransactionForm, openRecurringCharge } = useModals()
   const [tab, setTab] = useState<Tab>('msi')
+  const [cardIds, setCardIds] = useState<string[]>([])
+  const [order, setOrder] = useState<CommitmentOrder>(DEFAULT_COMMITMENT_ORDER)
 
   const plans = useMemo<InstallmentPlan[]>(() => {
     return transactions
@@ -68,16 +77,24 @@ export default function CommitmentsScreen() {
         )
       )
       .filter((plan): plan is InstallmentPlan => !!plan)
-      .sort((a, b) => {
-        if (a.settled !== b.settled) return a.settled ? 1 : -1
-        const aDue = a.nextInstallment?.dueDate.getTime() ?? Number.MAX_SAFE_INTEGER
-        const bDue = b.nextInstallment?.dueDate.getTime() ?? Number.MAX_SAFE_INTEGER
-        return aDue - bDue
-      })
   }, [transactions, paymentMethods, holidays])
 
-  const activePlans = plans.filter((plan) => !plan.settled)
+  const { activePlans, previousPlans } = useMemo(() => {
+    const activePlans: InstallmentPlan[] = []
+    const previousPlans: InstallmentPlan[] = []
+    for (const plan of plans) {
+      const group = plan.settled || plan.paidCount >= plan.count ? previousPlans : activePlans
+      group.push(plan)
+    }
+    return { activePlans, previousPlans }
+  }, [plans])
   const activeRecurring = recurringCharges.filter((charge) => charge.active)
+  const visible = useMemo(
+    () => getVisibleCommitments({ activePlans, previousPlans, recurringCharges }, cardIds, order),
+    [activePlans, previousPlans, recurringCharges, cardIds, order]
+  )
+  const hasCardFilter = cardIds.length > 0
+  const visibleActiveRecurringCount = visible.recurringCharges.filter((charge) => charge.active).length
 
   const totalDebt = useMemo(
     () =>
@@ -92,35 +109,16 @@ export default function CommitmentsScreen() {
     [recurringCharges]
   )
 
-  const nextPayment = useMemo(() => {
-    const candidates: { date: Date; label: string; amount: number }[] = []
-    for (const plan of activePlans) {
-      if (!plan.nextInstallment) continue
-      candidates.push({
-        date: plan.nextInstallment.dueDate,
-        label:
-          plan.transaction.merchant ||
-          plan.transaction.details?.[0]?.description ||
-          'Compra a MSI',
-        amount: plan.nextInstallment.amount,
-      })
-    }
-    for (const charge of activeRecurring) {
-      const method =
-        charge.payment_method ??
-        paymentMethods.find((entry) => entry.id === charge.payment_method_id) ??
-        null
-      const occurrence = getNextRecurringOccurrence(charge, method, new Date(), holidays)
-      if (!occurrence) continue
-      candidates.push({
-        date: occurrence.dueDate,
-        label: charge.name,
-        amount: occurrence.amount,
-      })
-    }
-    candidates.sort((a, b) => a.date.getTime() - b.date.getTime())
-    return candidates[0] ?? null
-  }, [activePlans, activeRecurring, paymentMethods, holidays])
+  const currentMonth = startOfMonth(new Date())
+  const monthStart = currentMonth.getTime()
+  const monthlyInstallments = useMemo(
+    () => getMonthlyInstallmentSummary(plans, new Date(monthStart)),
+    [plans, monthStart]
+  )
+  const monthLabel = formatMonthLabel(currentMonth)
+  const installmentCountLabel = monthlyInstallments.count === 1
+    ? '1 parcialidad'
+    : `${monthlyInstallments.count} parcialidades`
 
   return (
     <YStack gap="$lg">
@@ -169,50 +167,52 @@ export default function CommitmentsScreen() {
         <SummaryCard
           flex={1}
           minWidth={210}
-          label="Próximo pago"
-          value={nextPayment ? formatCurrency(nextPayment.amount) : '—'}
-          hint={
-            nextPayment
-              ? `${nextPayment.label} · ${formatDateLabel(toISODate(nextPayment.date))}`
-              : 'Sin pagos proyectados'
-          }
+          label="MSI con vencimiento este mes"
+          value={loading ? '—' : formatCurrency(monthlyInstallments.amount)}
+          hint={loading ? monthLabel : `${monthLabel} · ${installmentCountLabel}`}
           color={palette.primary}
           icon="calendar-outline"
         />
       </XStack>
 
-      {/* Pestañas */}
-      <XStack gap={2} padding={3} borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background" alignSelf="flex-start">
-        {(
-          [
-            { key: 'msi' as const, label: `MSI (${activePlans.length})` },
-            { key: 'recurring' as const, label: `Recurrentes (${activeRecurring.length})` },
-          ]
-        ).map((option) => {
-          const active = tab === option.key
-          return (
-            <XStack
-              key={option.key}
-              height={34}
-              paddingHorizontal="$md"
-              borderRadius="$sm"
-              alignItems="center"
-              justifyContent="center"
-              cursor="pointer"
-              style={{ transition: CSS_TRANSITION }}
-              backgroundColor={active ? '$primaryLight' : 'transparent'}
-              pressStyle={{ opacity: 0.8 }}
-              onPress={() => setTab(option.key)}
-              role="button"
-              aria-pressed={active}
-              aria-label={option.label}>
-              <Text fontSize={12} fontWeight="700" color={active ? '$primary' : '$tabIconDefault'}>
-                {option.label}
-              </Text>
-            </XStack>
-          )
-        })}
-      </XStack>
+      <CommitmentFiltersControl
+        paymentMethods={paymentMethods}
+        cardIds={cardIds}
+        order={order}
+        onOrderChange={setOrder}
+        onChange={setCardIds}>
+        <XStack gap={2} padding={3} borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background">
+          {(
+            [
+              { key: 'msi' as const, label: `MSI (${visible.activePlans.length})` },
+              { key: 'recurring' as const, label: `Recurrentes (${visibleActiveRecurringCount})` },
+            ]
+          ).map((option) => {
+            const active = tab === option.key
+            return (
+              <XStack
+                key={option.key}
+                height={34}
+                paddingHorizontal="$md"
+                borderRadius="$sm"
+                alignItems="center"
+                justifyContent="center"
+                cursor="pointer"
+                style={{ transition: CSS_TRANSITION }}
+                backgroundColor={active ? '$primaryLight' : 'transparent'}
+                pressStyle={{ opacity: 0.8 }}
+                onPress={() => setTab(option.key)}
+                role="button"
+                aria-pressed={active}
+                aria-label={option.label}>
+                <Text fontSize={12} fontWeight="700" color={active ? '$primary' : '$tabIconDefault'}>
+                  {option.label}
+                </Text>
+              </XStack>
+            )
+          })}
+        </XStack>
+      </CommitmentFiltersControl>
 
       {loading ? (
         <Text fontSize={14} color="$tabIconDefault">
@@ -220,11 +220,15 @@ export default function CommitmentsScreen() {
         </Text>
       ) : tab === 'msi' ? (
         <MsiSection
-          plans={plans}
+          activePlans={visible.activePlans}
+          previousPlans={visible.previousPlans}
+          hasCardFilter={hasCardFilter}
           onCreate={() => openTransactionForm()}
         />
       ) : (
         <RecurringSection
+          recurringCharges={visible.recurringCharges}
+          hasCardFilter={hasCardFilter}
           onEdit={(id) => openRecurringCharge(id)}
           onCreate={() => openRecurringCharge()}
         />
@@ -262,7 +266,7 @@ function SummaryCard({
           backgroundColor={color + '1F'}>
           <AppIcon name={icon} size={15} color={color} />
         </YStack>
-        <Text {...TYPO.label} color="$tabIconDefault" flex={1} numberOfLines={1}>
+        <Text {...TYPO.label} color="$tabIconDefault" flex={1} numberOfLines={2}>
           {label}
         </Text>
       </XStack>
@@ -277,15 +281,22 @@ function SummaryCard({
 }
 
 function MsiSection({
-  plans,
+  activePlans,
+  previousPlans,
+  hasCardFilter,
   onCreate,
 }: {
-  plans: InstallmentPlan[]
+  activePlans: InstallmentPlan[]
+  previousPlans: InstallmentPlan[]
+  hasCardFilter: boolean
   onCreate: () => void
 }) {
   const { settleInstallmentPlan } = useData()
+  const [activeExpanded, setActiveExpanded] = useState(true)
+  const [previousExpanded, setPreviousExpanded] = useState(false)
 
-  if (plans.length === 0) {
+  if (activePlans.length === 0 && previousPlans.length === 0) {
+    if (hasCardFilter) return <NoCardMatches />
     return (
       <Card>
         <YStack alignItems="center" gap="$md" padding="$xl">
@@ -305,143 +316,201 @@ function MsiSection({
       <Text {...TYPO.section} color="$text">
         Planes de Meses Sin Intereses
       </Text>
-      {plans.map((plan) => {
-        const detail = plan.transaction.details?.[0]
-        const title =
-          plan.transaction.merchant || detail?.description || 'Compra a MSI'
-        const progress = plan.count > 0 ? plan.paidCount / plan.count : 0
-        const status = plan.settled
-          ? 'Liquidado'
-          : plan.paidCount >= plan.count
-            ? 'Concluido'
-            : `${plan.count - plan.paidCount} restantes`
-        const statusColor = plan.settled
-          ? palette.income
-          : plan.paidCount >= plan.count
-            ? palette.income
-            : palette.warning
-
-        return (
-          <Card key={plan.transaction.id} gap="$md" opacity={plan.settled ? 0.75 : 1}>
-            <XStack alignItems="flex-start" gap="$md">
-              <CategoryIcon
-                icon={detail?.category?.icon ?? 'card'}
-                color={detail?.category?.color ?? palette.primary}
-                size={44}
-              />
-              <YStack flex={1} minWidth={0} gap={3}>
-                <Text {...TYPO.cardTitle} color="$text" numberOfLines={1}>
-                  {title}
-                </Text>
-                <Text fontSize={12} color="$tabIconDefault" numberOfLines={1}>
-                  {plan.method.name} · {plan.count} parcialidades ·{' '}
-                  {detail?.category?.name ?? 'Sin categoría'}
-                </Text>
-                <XStack alignItems="center" gap="$xs">
-                  <Text fontSize={10} fontWeight="800" color={statusColor} textTransform="uppercase" letterSpacing={0.4}>
-                    {status}
-                  </Text>
-                  <Text fontSize={11} color="$tabIconDefault">
-                    · {plan.transaction.date}
-                  </Text>
-                </XStack>
-              </YStack>
-              <YStack alignItems="flex-end" gap={2}>
-                <Text fontSize={11} color="$tabIconDefault">
-                  Parcialidad
-                </Text>
-                <Text fontSize={16} fontWeight="800" color="$text">
-                  {formatCurrency(plan.installments[0]?.amount ?? 0)}
-                </Text>
-                <Text fontSize={11} color="$tabIconDefault">
-                  /mes
-                </Text>
-              </YStack>
-            </XStack>
-
-            <YStack gap="$xs">
-              <ProgressBar progress={Math.min(1, progress)} color={statusColor} />
-              <XStack justifyContent="space-between" gap="$md">
-                <Text fontSize={11} color="$tabIconDefault">
-                  {plan.paidCount} de {plan.count} pagadas · {Math.round(progress * 100)}%
-                </Text>
-                <Text fontSize={11} fontWeight="700" color={plan.remainingAmount > 0 ? '$expense' : '$income'}>
-                  Saldo: {formatCurrency(plan.remainingAmount)}
-                </Text>
-              </XStack>
-            </YStack>
-
-            <XStack alignItems="center" gap="$sm" flexWrap="wrap">
-              <TransactionLink
-                transactionId={plan.transaction.id}
-                ariaLabel={`Ver movimiento ${title}`}
-                style={{ display: 'inline-flex' }}>
-                <XStack
-                  alignItems="center"
-                  gap={4}
-                  cursor="pointer"
-                  pressStyle={{ opacity: 0.7 }}>
-                  <AppIcon name="receipt-outline" size={14} color={palette.primary} />
-                  <Text fontSize={12} fontWeight="700" color="$primary">
-                    Ver movimiento
-                  </Text>
-                </XStack>
-              </TransactionLink>
-              <YStack flex={1} />
-              {plan.nextInstallment ? (
-                <Text fontSize={11} color="$tabIconDefault">
-                  Próximo pago {formatDateLabel(toISODate(plan.nextInstallment.dueDate))}
-                </Text>
-              ) : null}
-              {!plan.settled && plan.remainingAmount > 0 ? (
-                <XStack
-                  height={30}
-                  alignItems="center"
-                  gap="$xs"
-                  paddingHorizontal="$md"
-                  borderRadius="$md"
-                  borderWidth={1}
-                  borderColor={palette.expense + '55'}
-                  backgroundColor={palette.expense + '12'}
-                  cursor="pointer"
-                  hoverStyle={{ borderColor: palette.expense }}
-                  pressStyle={{ opacity: 0.7 }}
-                  onPress={() => {
-                    if (
-                      window.confirm(
-                        `¿Liquidar anticipadamente «${title}»? Se dejarán de proyectar las ${plan.count - plan.paidCount} parcialidades restantes. Registra el pago real como movimiento.`
-                      )
-                    ) {
-                      void settleInstallmentPlan(plan.transaction.id)
-                    }
-                  }}
-                  role="button"
-                  aria-label={`Liquidar ${title}`}>
-                  <AppIcon name="checkmark-circle" size={14} color={palette.expense} />
-                  <Text fontSize={12} fontWeight="700" color="$expense">
-                    Liquidar
-                  </Text>
-                </XStack>
-              ) : null}
-            </XStack>
-          </Card>
-        )
-      })}
+      {[
+        { title: 'Activos', plans: activePlans, expanded: activeExpanded, setExpanded: setActiveExpanded },
+        { title: 'Anteriores', plans: previousPlans, expanded: previousExpanded, setExpanded: setPreviousExpanded },
+      ].map(({ title, plans, expanded, setExpanded }) => (
+        <CollapsibleGroup
+          key={title}
+          title={title}
+          countLabel={`${plans.length} ${plans.length === 1 ? 'plan' : 'planes'}`}
+          expanded={expanded}
+          onToggle={() => setExpanded((wasExpanded) => !wasExpanded)}>
+          <YStack gap="$md" padding="$md" borderTopWidth={1} borderTopColor="$border">
+            {plans.length === 0 ? (
+              <Text fontSize={12} color="$tabIconDefault">
+                No hay planes {title.toLocaleLowerCase('es-MX')}.
+              </Text>
+            ) : (
+              plans.map((plan) => (
+                <MsiPlanCard
+                  key={plan.transaction.id}
+                  plan={plan}
+                  onSettle={settleInstallmentPlan}
+                />
+              ))
+            )}
+          </YStack>
+        </CollapsibleGroup>
+      ))}
     </YStack>
   )
 }
 
+function MsiPlanCard({ plan, onSettle }: {
+  plan: InstallmentPlan
+  onSettle: (id: string) => void
+}) {
+  const detail = plan.transaction.details?.[0]
+  const { title, secondary, label } = getTransactionLabel(plan.transaction, 'Compra a MSI')
+  const progress = plan.count > 0 ? plan.paidCount / plan.count : 0
+  const status = plan.settled
+    ? 'Liquidado'
+    : plan.paidCount >= plan.count
+      ? 'Concluido'
+      : `${plan.count - plan.paidCount} restantes`
+  const statusColor = plan.settled
+    ? palette.income
+    : plan.paidCount >= plan.count
+      ? palette.income
+      : palette.warning
+
+  return (
+    <Card gap="$md" opacity={plan.settled ? 0.75 : 1}>
+      <XStack alignItems="flex-start" gap="$md">
+        <CategoryIcon
+          icon={detail?.category?.icon ?? 'card'}
+          color={detail?.category?.color ?? palette.primary}
+          size={44}
+        />
+        <YStack flex={1} minWidth={0} gap={3}>
+          <XStack alignItems="baseline" gap="$xs" minWidth={0}>
+            <Text {...TYPO.cardTitle} color="$text" numberOfLines={1} flexShrink={1}>
+              {title}
+            </Text>
+            {secondary ? (
+              <Text
+                fontSize={13}
+                fontWeight="600"
+                color="$textSecondary"
+                numberOfLines={1}
+                flexShrink={4}
+                minWidth={0}>
+                · {secondary}
+              </Text>
+            ) : null}
+          </XStack>
+          <Text fontSize={12} color="$tabIconDefault" numberOfLines={1}>
+            {plan.method.name} · {plan.count} parcialidades ·{' '}
+            {detail?.category?.name ?? 'Sin categoría'}
+          </Text>
+          <XStack alignItems="center" gap="$xs">
+            <Text fontSize={10} fontWeight="800" color={statusColor} textTransform="uppercase" letterSpacing={0.4}>
+              {status}
+            </Text>
+            <Text fontSize={11} color="$tabIconDefault">
+              · {plan.transaction.date}
+            </Text>
+          </XStack>
+        </YStack>
+        <YStack alignItems="flex-end" gap={2}>
+          <Text fontSize={11} color="$tabIconDefault">
+            Parcialidad
+          </Text>
+          <Text fontSize={16} fontWeight="800" color="$text">
+            {formatCurrency(plan.installments[0]?.amount ?? 0)}
+          </Text>
+          <Text fontSize={11} color="$tabIconDefault">
+            /mes
+          </Text>
+        </YStack>
+      </XStack>
+
+      <YStack gap="$xs">
+        <ProgressBar progress={Math.min(1, progress)} color={statusColor} />
+        <XStack justifyContent="space-between" gap="$md">
+          <Text fontSize={11} color="$tabIconDefault">
+            {plan.paidCount} de {plan.count} pagadas · {Math.round(progress * 100)}%
+          </Text>
+          <Text fontSize={11} fontWeight="700" color={plan.remainingAmount > 0 ? '$expense' : '$income'}>
+            Saldo: {formatCurrency(plan.remainingAmount)}
+          </Text>
+        </XStack>
+      </YStack>
+
+      <XStack alignItems="center" gap="$sm" flexWrap="wrap">
+        <TransactionLink
+          transactionId={plan.transaction.id}
+          ariaLabel={`Ver movimiento ${label}`}
+          style={{ display: 'inline-flex' }}>
+          <XStack
+            alignItems="center"
+            gap={4}
+            cursor="pointer"
+            pressStyle={{ opacity: 0.7 }}>
+            <AppIcon name="receipt-outline" size={14} color={palette.primary} />
+            <Text fontSize={12} fontWeight="700" color="$primary">
+              Ver movimiento
+            </Text>
+          </XStack>
+        </TransactionLink>
+        <YStack flex={1} />
+        {plan.nextInstallment ? (
+          <Text fontSize={11} color="$tabIconDefault">
+            Próximo pago {formatDateLabel(toISODate(plan.nextInstallment.dueDate))}
+          </Text>
+        ) : null}
+        {!plan.settled && plan.remainingAmount > 0 ? (
+          <XStack
+            height={30}
+            alignItems="center"
+            gap="$xs"
+            paddingHorizontal="$md"
+            borderRadius="$md"
+            borderWidth={1}
+            borderColor={palette.expense + '55'}
+            backgroundColor={palette.expense + '12'}
+            cursor="pointer"
+            hoverStyle={{ borderColor: palette.expense }}
+            pressStyle={{ opacity: 0.7 }}
+            onPress={() => {
+              if (
+                window.confirm(
+                  `¿Liquidar anticipadamente «${label}»? Se dejarán de proyectar las ${plan.count - plan.paidCount} parcialidades restantes. Registra el pago real como movimiento.`
+                )
+              ) {
+                onSettle(plan.transaction.id)
+              }
+            }}
+            role="button"
+            aria-label={`Liquidar ${label}`}>
+            <AppIcon name="checkmark-circle" size={14} color={palette.expense} />
+            <Text fontSize={12} fontWeight="700" color="$expense">
+              Liquidar
+            </Text>
+          </XStack>
+        ) : null}
+      </XStack>
+    </Card>
+  )
+}
+
+function NoCardMatches() {
+  return (
+    <Card>
+      <Text fontSize={14} color="$tabIconDefault" textAlign="center">
+        No hay compromisos con las tarjetas seleccionadas.
+      </Text>
+    </Card>
+  )
+}
+
 function RecurringSection({
+  recurringCharges,
+  hasCardFilter,
   onEdit,
   onCreate,
 }: {
+  recurringCharges: RecurringCharge[]
+  hasCardFilter: boolean
   onEdit: (id: string) => void
   onCreate: () => void
 }) {
-  const { recurringCharges, paymentMethods, updateRecurringCharge } = useData()
+  const { paymentMethods, updateRecurringCharge } = useData()
   const { holidays } = useHolidays()
 
   if (recurringCharges.length === 0) {
+    if (hasCardFilter) return <NoCardMatches />
     return (
       <Card>
         <YStack alignItems="center" gap="$md" padding="$xl">

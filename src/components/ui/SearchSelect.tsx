@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Input, Popover, Text, View, XStack, YStack } from 'tamagui'
 
+import { useTouchInput } from '@/hooks/useTouchInput'
 import { AppIcon } from '@/components/ui/Icon'
 import { CONTROL_HEIGHT, shadow, CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import { palette } from '@/constants/theme'
+import { revealInScrollArea } from '@/utils/revealInScrollArea'
 
 /**
  * SearchSelect — combobox web con búsqueda (escribir para filtrar).
@@ -235,6 +237,7 @@ export function SearchSelect(props: SearchSelectProps) {
     showLeadingIcon = true,
     onOpenChange,
   } = props
+  const touch = useTouchInput()
   const multiple = props.multiple === true
   const inline = variant === 'inline'
   const interactive = !disabled && !readOnly
@@ -246,6 +249,7 @@ export function SearchSelect(props: SearchSelectProps) {
   const selectedOptions = options.filter((option) => selectedIds.includes(option.id))
 
   const [open, setOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
   const [query, setQuery] = useState('')
   const [highlight, setHighlight] = useState(0)
   const [width, setWidth] = useState<number | undefined>(undefined)
@@ -253,13 +257,62 @@ export function SearchSelect(props: SearchSelectProps) {
   const listRef = useRef<HTMLElement | null>(null)
   const inputRef = useRef<any>(null)
   const openRef = useRef(false)
+  const closeTimer = useRef<number | undefined>(undefined)
 
   const changeOpen = (next: boolean) => {
     if (openRef.current === next) return
-    openRef.current = next
-    setOpen(next)
-    onOpenChange?.(next)
+    const commit = () => {
+      openRef.current = next
+      setOpen(next)
+      setClosing(false)
+      closeTimer.current = undefined
+      onOpenChange?.(next)
+    }
+    if (!next && touch && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (closeTimer.current !== undefined) return
+      setClosing(true)
+      closeTimer.current = window.setTimeout(commit, 180)
+    } else {
+      commit()
+    }
   }
+
+  useEffect(() => () => window.clearTimeout(closeTimer.current), [])
+
+  const dismissFromBackdrop = useEffectEvent(() => changeOpen(false))
+
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const frame = listRef.current?.closest('.search-select-centered')?.parentElement
+    if (!touch || !open || !frame) return
+    const sync = () => {
+      if (!viewport) return
+      frame.style.setProperty('--search-viewport-top', viewport.offsetTop + 'px')
+      frame.style.setProperty('--search-viewport-height', viewport.height + 'px')
+    }
+    const blockBackdropFocus = (event: PointerEvent) => {
+      if (event.target === frame) event.preventDefault()
+    }
+    const closeFromBackdrop = (event: MouseEvent) => {
+      if (event.target !== frame) return
+      event.preventDefault()
+      event.stopPropagation()
+      dismissFromBackdrop()
+    }
+    sync()
+    viewport?.addEventListener('resize', sync)
+    viewport?.addEventListener('scroll', sync)
+    frame.addEventListener('pointerdown', blockBackdropFocus)
+    frame.addEventListener('click', closeFromBackdrop)
+    return () => {
+      viewport?.removeEventListener('resize', sync)
+      viewport?.removeEventListener('scroll', sync)
+      frame.removeEventListener('pointerdown', blockBackdropFocus)
+      frame.removeEventListener('click', closeFromBackdrop)
+      frame.style.removeProperty('--search-viewport-top')
+      frame.style.removeProperty('--search-viewport-height')
+    }
+  }, [open, touch])
 
   /** Al cerrar desde el propio selector, la fila recupera el foco. */
   const restoreTriggerFocus = () => {
@@ -277,9 +330,10 @@ export function SearchSelect(props: SearchSelectProps) {
     }
     const rect = triggerRef.current?.getBoundingClientRect()
     if (rect) setWidth(rect.width)
+    if (touch) return
     const timer = setTimeout(() => inputRef.current?.focus?.(), 30)
     return () => clearTimeout(timer)
-  }, [open])
+  }, [open, touch])
 
   useEffect(() => {
     setHighlight(0)
@@ -288,12 +342,13 @@ export function SearchSelect(props: SearchSelectProps) {
   // Mantener visible la opción resaltada con el teclado
   useEffect(() => {
     if (!open) return
-    const node = listRef.current?.querySelector?.(`[data-option-index="${highlight}"]`) as HTMLElement | null
-    node?.scrollIntoView?.({ block: 'nearest' })
+    const list = listRef.current
+    const option = list?.querySelector(`[data-option-index="${highlight}"]`)
+    if (list && option) revealInScrollArea(list, option)
   }, [highlight, open])
 
   const choose = (id: string) => {
-    if (!interactive) return
+    if (!interactive || closeTimer.current !== undefined) return
     if (props.multiple) {
       const next = selectedIds.includes(id)
         ? selectedIds.filter((value) => value !== id)
@@ -451,6 +506,8 @@ export function SearchSelect(props: SearchSelectProps) {
       </Popover.Trigger>
 
       <Popover.Content
+        className={touch ? (closing ? 'search-select-centered is-closing' : 'search-select-centered') : undefined}
+        onOpenAutoFocus={touch ? (event) => event.preventDefault() : undefined}
         width={width}
         minWidth={240}
         padding={0}
@@ -460,7 +517,7 @@ export function SearchSelect(props: SearchSelectProps) {
         backgroundColor="$card"
         overflow="hidden"
         {...shadow.raised}>
-        <YStack width="100%" style={{ animation: 'popover-in 120ms ease-out' }}>
+        <YStack width="100%" style={touch ? undefined : { animation: 'popover-in 120ms ease-out' }}>
           <XStack
             alignItems="center"
             gap="$sm"
@@ -500,6 +557,7 @@ export function SearchSelect(props: SearchSelectProps) {
 
           <YStack
             ref={listRef as never}
+            className="search-select-options"
             role={'listbox' as never}
             aria-label={ariaLabel}
             maxHeight={260}

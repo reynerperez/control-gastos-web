@@ -27,6 +27,7 @@ import {
   OperationPayment,
   SplitPayment,
 } from '@/types';
+import { createUuid } from '@/utils/createUuid';
 import { toMonthKey } from '@/utils/format';
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown';
 import { isInstallmentTransaction } from '@/utils/installments';
@@ -431,7 +432,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           installments_start_date: input.installments_start_date,
         }];
         // El alta rápida guarda un concepto general. Los productos se capturan al desglosar.
-        await persistOperation(requestId ?? crypto.randomUUID(), {
+        await persistOperation(requestId ?? createUuid(), {
           ...input, breakdown_status: input.breakdown_status === 'pending' ? 'pending' : 'not_required',
         }, charges);
       },
@@ -586,10 +587,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           throw new Error('Corrige el total y el reparto desde la operación antes de finalizar el desglose.');
         }
         const details = items.length > 0 ? items.map((item) => ({
-          id: crypto.randomUUID(), operation_id: operation.id, category_id: item.category_id,
+          id: createUuid(), operation_id: operation.id, category_id: item.category_id,
           description: item.description, quantity: 1, unit_price: item.amount, created_at: '',
         })) : fallback ? [{
-          id: crypto.randomUUID(), operation_id: operation.id, category_id: fallback.category_id,
+          id: createUuid(), operation_id: operation.id, category_id: fallback.category_id,
           description: fallback.description, quantity: 1, unit_price: fallback.amount, created_at: '',
         }] : [];
         await persistOperation(operation.id, {

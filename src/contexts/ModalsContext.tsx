@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { flushSync } from 'react-dom'
 
 import { BreakdownModal } from '@/components/modals/BreakdownModal'
 import { FiltersModal } from '@/components/modals/FiltersModal'
@@ -61,7 +62,10 @@ export function ModalsProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ModalsContextValue>(
     () => ({
-      openTransactionForm: (id?: string) => setModal({ kind: 'transaction', id }),
+      openTransactionForm: (id?: string) => {
+        // Safari necesita enfocar el importe dentro del mismo gesto que abre el formulario.
+        flushSync(() => setModal({ kind: 'transaction', id }))
+      },
       openBreakdown: (id: string) => setModal({ kind: 'breakdown', id }),
       openFilters: () => setModal({ kind: 'filters' }),
       openPeriodPicker: () => setModal({ kind: 'period' }),

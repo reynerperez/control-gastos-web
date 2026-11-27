@@ -6,6 +6,7 @@ import { SectionLabel, TextInput } from '@/components/ui/Field'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
 import { AppIcon } from '@/components/ui/Icon'
 import type { PaymentMethod, SplitPayment } from '@/types'
+import { createUuid } from '@/utils/createUuid'
 import { formatCurrency } from '@/utils/format'
 import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
 import { splitAmount } from '@/utils/installments'
@@ -56,7 +57,7 @@ export function OperationPaymentsEditor({ rows, onChange, total, options, method
 
   const addPayment = () => {
     const drafts = rows.map((row, index) => ({ ...row, financed: false, amount: index === rows.length - 1 ? '' : row.amount }))
-    onChange([...drafts, { key: crypto.randomUUID(), methodId: null, amount: '', financed: false, installments: '3' }])
+    onChange([...drafts, { key: createUuid(), methodId: null, amount: '', financed: false, installments: '3' }])
   }
 
   const row = rows[0]

@@ -84,7 +84,7 @@ export function AuthLayout({
   children: React.ReactNode
 }) {
   return (
-    <YStack flex={1} minHeight="100vh" alignItems="center" justifyContent="center" backgroundColor="$background" padding="$lg">
+    <YStack className="auth-layout" flex={1} minHeight="100dvh" alignItems="center" justifyContent="center" backgroundColor="$background" padding="$lg">
       <YStack
         width={420}
         maxWidth="100%"

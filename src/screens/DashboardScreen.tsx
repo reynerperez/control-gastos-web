@@ -29,7 +29,7 @@ import {
   groupOperationEntries,
   getEntryCategoryAmounts,
 } from '@/utils/movementLedger'
-import { capitalizeLabel } from '@/utils/text'
+import { getTransactionLabel } from '@/utils/text'
 import {
   getUpcomingCardPayments,
   type UpcomingCardPayment,
@@ -313,16 +313,7 @@ export default function DashboardScreen() {
                 const categoryName = detail?.category?.name ?? (isIncome ? 'Ingreso' : 'Gasto')
                 const categoryColor =
                   detail?.category?.color ?? (isIncome ? palette.income : palette.expense)
-                const rawMerchant = transaction.merchant?.trim() || null
-                const rawConcept = detail?.description?.trim() || null
-                const merchant = rawMerchant ? capitalizeLabel(rawMerchant) : null
-                const concept = rawConcept ? capitalizeLabel(rawConcept) : null
-                const title = merchant || concept || categoryName
-                const showConcept =
-                  !!concept &&
-                  (!merchant ||
-                    concept.toLocaleLowerCase('es-MX') !==
-                      merchant.toLocaleLowerCase('es-MX'))
+                const { title, secondary } = getTransactionLabel(transaction, categoryName)
 
                 return (
                   <TransactionLink
@@ -356,7 +347,7 @@ export default function DashboardScreen() {
                           flexShrink={1}>
                           {title}
                         </Text>
-                        {showConcept ? (
+                        {secondary ? (
                           <Text
                             fontSize={13}
                             fontWeight="600"
@@ -364,7 +355,7 @@ export default function DashboardScreen() {
                             numberOfLines={1}
                             flexShrink={4}
                             minWidth={0}>
-                            · {concept}
+                            · {secondary}
                           </Text>
                         ) : null}
                       </XStack>

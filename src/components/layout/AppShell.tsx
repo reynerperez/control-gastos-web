@@ -62,7 +62,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const page = PAGE_TITLES.find((item) => item.match(location.pathname)) ?? PAGE_TITLES[0]
 
   return (
-    <YStack height="100vh" backgroundColor="$background" flexDirection="column" $gtSm={{ flexDirection: 'row' }}>
+    <YStack className="app-shell" height="100vh" backgroundColor="$background" flexDirection="column" $gtSm={{ flexDirection: 'row' }}>
       {/* ═══════ Sidebar / barra superior en mobile ═══════ */}
       <YStack
         width="100%"
@@ -97,7 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </XStack>
 
         {/* Navegación */}
-        <XStack gap="$xs" paddingHorizontal="$md" paddingBottom="$md" $gtSm={{ flexDirection: 'column', paddingBottom: 0 }}>
+        <XStack className="primary-nav" gap="$xs" paddingHorizontal="$md" paddingBottom="$md" $gtSm={{ flexDirection: 'column', paddingBottom: 0 }}>
           {NAV_ITEMS.map((item) => {
             const active =
               item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
@@ -122,6 +122,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 pressStyle={{ opacity: 0.7 }}
                 onPress={() => navigate(item.to)}
                 role="link"
+                aria-current={active ? 'page' : undefined}
                 aria-label={item.label}>
                 <AppIcon name={item.icon} size={18} color={active ? palette.primary : '#8A8A8A'} />
                 {/* En pantallas chicas la barra superior muestra solo iconos
@@ -191,7 +192,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </YStack>
 
       {/* ═══════ Contenido ═══════ */}
-      <YStack flex={1} minWidth={0} height="100%">
+      <YStack flex={1} minWidth={0} minHeight={0}>
         {/* Cabecera */}
         <XStack
           alignItems="center"
@@ -218,15 +219,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ) : null}
           </YStack>
 
+          <div className="movement-launcher">
           <Button
             title={loading ? 'Cargando…' : '+ Nuevo movimiento'}
             onPress={() => openTransactionForm()}
             disabled={loading}
           />
+          <span aria-hidden="true"><AppIcon name="add" size={26} color={palette.white} /></span>
+          </div>
         </XStack>
 
         <ScrollView flex={1} minHeight={0} backgroundColor="$background">
-          <YStack padding="$lg" paddingBottom="$xxl" gap="$lg" maxWidth={1200} width="100%" alignSelf="center">
+          <YStack className="screen-content" padding="$lg" paddingBottom="$xxl" gap="$lg" maxWidth={1200} width="100%" alignSelf="center">
             {children}
           </YStack>
         </ScrollView>

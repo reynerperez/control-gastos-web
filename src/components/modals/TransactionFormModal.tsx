@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Switch, Text, XStack, YStack } from 'tamagui'
 
 import { Button } from '@/components/ui/Button'
@@ -8,14 +8,17 @@ import { Modal } from '@/components/ui/Modal'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
 import { palette } from '@/constants/theme'
 import { CSS_TRANSITION, focusOutline } from '@/constants/ui'
+import { useTouchInput } from '@/hooks/useTouchInput'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { useData } from '@/hooks/useData'
 import type { AddTransactionInput, TransactionType } from '@/types'
+import { createUuid } from '@/utils/createUuid'
 import { getBestCreditCard, getStatementPeriod } from '@/utils/creditCardRecommendation'
 import { formatCurrency, toISODate } from '@/utils/format'
 import { getPaymentMethodColor, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
 import { getCurrentCoords } from '@/utils/location'
+import { revealInScrollArea } from '@/utils/revealInScrollArea'
 import { OperationPaymentsEditor, amountInCents, resolvePaymentDrafts, type PaymentDraft } from './OperationPaymentsEditor'
 
 type Props = {
@@ -30,13 +33,123 @@ export function TransactionFormModal({ open, ...props }: Props) {
   return <TransactionFormDialog key={props.transactionId ?? 'nuevo'} {...props} />
 }
 
-function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit<Props, 'open'>) {
+const mobileSheetQuery = '(max-width: 767px), (pointer: coarse) and (max-height: 500px)'
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
+
+function TransactionFormDialog({ transactionId, onClose: finishClose, onOpenBreakdown }: Omit<Props, 'open'>) {
+  const formRef = useRef<HTMLFormElement>(null)
+  const closing = useRef(false)
+  const entrance = useRef<Animation | null>(null)
+  const touch = useTouchInput()
+
+  useLayoutEffect(() => {
+    const shell = document.querySelector<HTMLElement>('.app-shell')
+    if (!touch || !shell) return
+
+    const previous = shell.inert
+    const bounds = shell.getBoundingClientRect()
+    shell.style.setProperty('--frozen-shell-height', bounds.height + 'px')
+    shell.style.setProperty('--frozen-shell-top', bounds.top + 'px')
+    shell.setAttribute('data-movement-open', '')
+    shell.inert = true
+
+    return () => {
+      shell.inert = previous
+      shell.removeAttribute('data-movement-open')
+      shell.style.removeProperty('--frozen-shell-height')
+      shell.style.removeProperty('--frozen-shell-top')
+    }
+  }, [touch])
+
+  useLayoutEffect(() => {
+    const form = formRef.current
+    const amountInput = form?.querySelector<HTMLInputElement>('.movement-amount')
+    amountInput?.focus({ preventScroll: true })
+    const panel = form?.closest<HTMLElement>('.modal-panel')
+    if (!panel || !window.matchMedia(mobileSheetQuery).matches ||
+        window.matchMedia(reducedMotionQuery).matches) return
+    const opensKeyboard = Boolean(amountInput) && window.matchMedia('(pointer: coarse)').matches
+    const play = () => {
+      if (!closing.current) {
+        entrance.current = panel.animate([
+          { transform: 'translateY(100%)' },
+          { transform: 'translateY(0)' },
+        ], { duration: 440, easing: 'cubic-bezier(0.22, 0.55, 0.38, 1)', fill: 'backwards' })
+      }
+      panel.removeAttribute('data-entrance-pending')
+    }
+    const viewport = window.visualViewport
+    if (!opensKeyboard || !viewport) {
+      play()
+      return () => entrance.current?.cancel()
+    }
+
+    // Creamos la animación cuando el teclado ya dejó de redimensionar el área visible.
+    panel.setAttribute('data-entrance-pending', '')
+    let frame = 0
+    const start = () => {
+      window.clearTimeout(settleTimer)
+      window.clearTimeout(deadline)
+      viewport.removeEventListener('resize', schedule)
+      frame = window.requestAnimationFrame(() => {
+        frame = window.requestAnimationFrame(play)
+      })
+    }
+    const schedule = () => {
+      if (document.documentElement.clientHeight - viewport.height <= 100) return
+      window.clearTimeout(settleTimer)
+      settleTimer = window.setTimeout(start, 120)
+    }
+    let settleTimer: number | undefined
+    const deadline = window.setTimeout(start, 500)
+    viewport.addEventListener('resize', schedule)
+    schedule()
+    return () => {
+      window.clearTimeout(settleTimer)
+      window.clearTimeout(deadline)
+      window.cancelAnimationFrame(frame)
+      viewport.removeEventListener('resize', schedule)
+      panel.removeAttribute('data-entrance-pending')
+      entrance.current?.cancel()
+    }
+  }, [])
+
+  const onClose = () => {
+    if (closing.current) return
+    const panel = formRef.current?.closest<HTMLElement>('.modal-panel')
+    const overlay = panel?.closest<HTMLElement>('.modal-overlay')
+    if (!panel || !overlay || !window.matchMedia(mobileSheetQuery).matches ||
+        window.matchMedia(reducedMotionQuery).matches) return finishClose()
+    closing.current = true
+    const focused = document.activeElement
+    if (panel.hasAttribute('data-entrance-pending')) {
+      if (focused instanceof HTMLElement && panel.contains(focused)) focused.blur()
+      return finishClose()
+    }
+
+    const start = getComputedStyle(panel).transform
+    const panelHeight = panel.offsetHeight
+    const bounds = overlay.getBoundingClientRect()
+    const viewportBottom = Math.max(document.documentElement.clientHeight, bounds.bottom)
+    const distance = panelHeight + viewportBottom - bounds.bottom
+    // Conservamos la posición y altura de la hoja mientras se retira el teclado.
+    overlay.style.setProperty('--visible-top', bounds.top + 'px')
+    overlay.style.setProperty('--visible-height', bounds.height + 'px')
+    overlay.setAttribute('data-exiting', '')
+    entrance.current?.cancel()
+    const animation = panel.animate(
+      [{ transform: start }, { transform: `translateY(${distance}px)` }],
+      { duration: 380, easing: 'cubic-bezier(0.42, 0, 0.72, 1)', fill: 'forwards' }
+    )
+    if (focused instanceof HTMLElement && panel.contains(focused)) focused.blur()
+    animation.onfinish = finishClose
+  }
   const { transactions, categories, paymentMethods, addTransaction, updateOperation, deleteTransaction } = useData()
   const { holidays } = useHolidays()
   const editing = transactions.find((item) => item.id === transactionId)
   const operation = editing?.operation
   const expectedVersion = useRef(operation?.version)
-  const requestId = useRef(crypto.randomUUID())
+  const [requestId] = useState(createUuid)
   const [type, setType] = useState<TransactionType>(editing?.type ?? 'expense')
   const [amount, setAmount] = useState(String(operation?.amount ?? editing?.amount ?? ''))
   const [merchant, setMerchant] = useState(editing?.merchant ?? '')
@@ -55,7 +168,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         amount: String(payment.amount), financed: payment.purchase_type === 'installments',
         installments: String(payment.installments_count ?? 3),
       }))
-    : [{ key: crypto.randomUUID(), methodId: bestMethod, amount: '', financed: false, installments: '3' }])
+    : [{ key: createUuid(), methodId: bestMethod, amount: '', financed: false, installments: '3' }])
   useEffect(() => {
     if (!operation && bestMethod) setPayments((rows) => rows.map((row, index) =>
       index === 0 && !row.methodId ? { ...row, methodId: bestMethod } : row))
@@ -77,7 +190,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
     Number.isFinite(payment.amount) && payment.amount > 0 &&
     (payment.purchase_type !== 'installments' || (Number.isInteger(payment.installments_count) &&
       payment.installments_count! >= 2 && payment.installments_count! <= 60)))
-  const canSave = Number.isFinite(total) && total > 0 && paymentReady &&
+  const canSave = !!date && Number.isFinite(total) && total > 0 && paymentReady &&
     (merchant.trim().length > 0 || concept.trim().length > 0)
 
   const handleTypeChange = (nextType: TransactionType) => {
@@ -114,7 +227,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         longitude: operation?.longitude ?? coords?.longitude ?? null,
       }
       if (operation) await updateOperation(operation.id, payload, charges, expectedVersion.current)
-      else await addTransaction(payload, charges, requestId.current)
+      else await addTransaction(payload, charges, requestId)
       onClose()
     } catch (cause) {
       setError((cause as Error).message)
@@ -158,7 +271,30 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
           )}
         </YStack>
       }>
-      <FormSection title="Importe" first>
+      <form ref={formRef} className="movement-form" onSubmit={event => event.preventDefault()}
+        onKeyDownCapture={event => {
+          if (!touch || event.key !== 'Enter' || event.nativeEvent.isComposing ||
+              !(event.target instanceof HTMLInputElement) || event.target.type !== 'text') return
+          if (event.target.enterKeyHint === 'done') {
+            event.preventDefault()
+            event.stopPropagation()
+            event.target.blur()
+            return
+          }
+          const fields = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+            'input:not([disabled]):not([readonly]), textarea:not([disabled]):not([readonly])'
+          )).filter(field => field.tabIndex >= 0 && field.offsetHeight > 0 &&
+            (field instanceof HTMLTextAreaElement || ['text', 'date', 'number'].includes(field.type)))
+          const next = fields[fields.indexOf(event.target) + 1]
+          if (next) {
+            event.preventDefault()
+            event.stopPropagation()
+            const scrollArea = next.closest<HTMLElement>('.modal-body')
+            if (scrollArea) revealInScrollArea(scrollArea, next)
+            next.focus({ preventScroll: true })
+          }
+        }}>
+      <FormSection title="Datos del movimiento" first>
         {!editing ? (
           <XStack gap="$xs" padding={3} borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background"
             role="radiogroup" aria-label="Tipo de movimiento">
@@ -195,10 +331,22 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
           <SectionLabel>{payments.length > 1 ? 'Total de la operación' : 'Monto'}</SectionLabel>
           {detailed || existingPlan ? <Text fontSize={32} fontWeight="800" color="$text">{formatCurrency(total / 100)}</Text> : (
             <TextInput value={amount} onChangeText={setAmount} placeholder="0.00" inputMode="decimal"
-              textAlign="center" fontSize={34} fontWeight="800" height={56} width={220} aria-label="Monto" autoFocus={!editing} />
+              textAlign="center" fontSize={34} fontWeight="800" height={56} width={220} aria-label="Monto" className="movement-amount" enterKeyHint={touch ? "next" : "done"} />
           )}
           {detailed && editing ? <Button title="Editar desglose" variant="secondary" onPress={() => onOpenBreakdown(editing.id)} /> : null}
         </YStack>
+        <XStack gap="$md" flexWrap="wrap">
+          <YStack flex={1} minWidth={200} gap="$sm">
+            <SectionLabel>{type === 'expense' ? 'Comercio' : 'Origen del ingreso'}</SectionLabel>
+            <TextInput enterKeyHint={touch ? (detailed ? 'done' : 'next') : undefined} autoCapitalize="words" value={merchant} onChangeText={setMerchant} placeholder={type === 'expense' ? 'Ej. Supermercado' : 'Ej. Mi empresa'} aria-label="Comercio" />
+          </YStack>
+          {!detailed ? (
+            <YStack flex={1} minWidth={200} gap="$sm">
+              <SectionLabel>Concepto</SectionLabel>
+              <TextInput enterKeyHint={touch ? "done" : undefined} autoCapitalize="sentences" value={concept} onChangeText={setConcept} placeholder={type === 'expense' ? 'Ej. Despensa' : 'Ej. Sueldo y bono'} aria-label="Concepto" />
+            </YStack>
+          ) : null}
+        </XStack>
       </FormSection>
       <FormSection title="Detalles">
         <OperationPaymentsEditor
@@ -231,18 +379,6 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
             </YStack>
           ) : null}
         />
-        <XStack gap="$md" flexWrap="wrap">
-          <YStack flex={1} minWidth={200} gap="$sm">
-            <SectionLabel>{type === 'expense' ? 'Comercio' : 'Origen del ingreso'}</SectionLabel>
-            <TextInput value={merchant} onChangeText={setMerchant} placeholder={type === 'expense' ? 'Ej. Supermercado' : 'Ej. Mi empresa'} aria-label="Comercio" />
-          </YStack>
-          {!detailed ? (
-            <YStack flex={1} minWidth={200} gap="$sm">
-              <SectionLabel>Concepto</SectionLabel>
-              <TextInput value={concept} onChangeText={setConcept} placeholder={type === 'expense' ? 'Ej. Despensa' : 'Ej. Sueldo y bono'} aria-label="Concepto" />
-            </YStack>
-          ) : null}
-        </XStack>
         <YStack gap="$sm">
           <SectionLabel>Fecha</SectionLabel>
           {existingPlan ? <Text color="$text">{date.split('-').reverse().join('/')}</Text> : <DateField value={date} onChange={setDate} ariaLabel="Fecha" />}
@@ -253,6 +389,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         </YStack>
 
       </FormSection>
+      </form>
     </Modal>
   )
 }

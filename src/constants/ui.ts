@@ -8,6 +8,7 @@
 
 /** Altura estándar de inputs, selects y botones */
 export const CONTROL_HEIGHT = 44
+export const COMPACT_CONTROL_HEIGHT = 32
 
 /** Escala única de radios (coincide con los tokens de Tamagui) */
 export const RADIUS = { xs: 4, sm: 6, md: 8, lg: 12, xl: 16, full: 999 } as const
