@@ -46,6 +46,7 @@ const PAGE_TITLES: { match: (path: string) => boolean; title: string; subtitle?:
   { match: (p) => p === '/ajustes/categorias', title: 'Categorías', subtitle: 'Organiza tus categorías de gastos e ingresos' },
   { match: (p) => p === '/ajustes/metodos-de-pago', title: 'Métodos de pago', subtitle: 'Efectivo, tarjetas y sus fechas de corte' },
   { match: (p) => p === '/ajustes/espacio', title: 'Espacio compartido', subtitle: 'Invita a otra persona y compartan todos sus datos' },
+  { match: (p) => p === '/ajustes/devtools', title: 'DevTools', subtitle: 'Playground de notificaciones web push' },
   { match: (p) => p === '/ajustes', title: 'Ajustes', subtitle: 'Cuenta y configuración' },
 ]
 
@@ -65,6 +66,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <YStack className="app-shell" height="100vh" backgroundColor="$background" flexDirection="column" $gtSm={{ flexDirection: 'row' }}>
       {/* ═══════ Sidebar / barra superior en mobile ═══════ */}
       <YStack
+        className="app-sidebar"
         width="100%"
         flexShrink={0}
         backgroundColor="$card"
@@ -78,7 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           borderRightColor: '$border',
         }}>
         {/* Marca */}
-        <XStack alignItems="center" gap="$md" padding="$lg">
+        <XStack className="app-brand" alignItems="center" gap="$md" padding="$lg">
           <YStack
             width={38}
             height={38}
@@ -144,6 +146,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <YStack flex={1} />
 
         <YStack
+          className="app-user"
           display="none"
           $gtSm={{ display: 'flex' }}
           gap="$sm"
@@ -195,6 +198,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <YStack flex={1} minWidth={0} minHeight={0}>
         {/* Cabecera */}
         <XStack
+          className="app-header"
           alignItems="center"
           justifyContent="space-between"
           gap="$md"

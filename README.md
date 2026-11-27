@@ -27,6 +27,7 @@ Versión **web** del control de gastos personal. Se conecta a la **misma base de
 | Ajustes: perfil y accesos | `/ajustes` |
 | Categorías (CRUD propio) | `/ajustes/categorias` |
 | Métodos de pago (CRUD propio) | `/ajustes/metodos-de-pago` |
+| — (solo web) | DevTools: playground de notificaciones web push en `/ajustes/devtools` |
 | Selector de periodo (mes, rango, todo el historial) | Modal de periodo, compartido entre pantallas |
 
 Diferencias propias de la web: layout con barra lateral (iconos en pantallas chicas), diálogos en lugar de pantallas modales, inputs de fecha nativos, geolocalización del navegador (best-effort, solo al crear), detalle en side peek (página completa al abrir en otra pestaña; con animación de entrada y salida), edición inline del detalle (bloqueada por defecto; se guarda o descarta en lote; toda la fila acepta el clic, el tipo de movimiento es fijo y el foco resalta la fila completa con caret visible) y refresco automático al volver a la pestaña.
@@ -138,6 +139,27 @@ supabase db push        # aplica las migraciones al proyecto vinculado
 > `npm run dev` usa el proyecto Supabase de `.env.development`; `npm run build` usa el de
 > `.env.production`. Si un cambio no aparece en desarrollo, verifica contra qué proyecto
 > está vinculada la CLI con `supabase migration list`.
+
+### Notificaciones web push (DevTools)
+
+**Ajustes → DevTools** (`/ajustes/devtools`) es un playground para probar notificaciones:
+
+- Solicita permiso, registra `/sw.js` y muestra si el contexto es seguro (HTTPS o localhost).
+- Permite editar todos los parámetros de `NotificationOptions` (título, cuerpo, icono,
+  badge, imagen, `dir`, `lang`, `tag`, `renotify`, `requireInteraction`, `silent`,
+  `vibrate`, `timestamp`, `actions` y `data`) y ver el payload antes de enviarlo.
+- «Simular push» manda el payload por `postMessage` al mismo manejador `push` del service
+  worker que usaría un servidor real; «showNotification» aísla el service worker.
+- Administra la suscripción `PushManager` (clave VAPID, endpoint y claves `p256dh`/`auth`) y
+  puede generar un par VAPID de prueba en el navegador. La clave privada solo se muestra una
+  vez y es para un servidor de pruebas.
+- El registro de eventos muestra `push`, clic, cierre y errores; `data.url` abre o enfoca una
+  ruta al hacer clic y `data.actionUrls` permite una URL por acción.
+
+Esto no envía tráfico a un servicio push: para una entrega real hace falta un backend que
+firme con la clave privada VAPID y cifre el payload (por ejemplo con `web-push`). En iOS las
+notificaciones web solo funcionan desde la PWA instalada. `VITE_VAPID_PUBLIC_KEY` es opcional
+y sirve para prerrellenar la clave pública en el playground.
 
 ## Sistema de diseño
 

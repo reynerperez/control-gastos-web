@@ -15,6 +15,7 @@ import BudgetsScreen from '@/screens/BudgetsScreen'
 import CategoriesScreen from '@/screens/CategoriesScreen'
 import CommitmentsScreen from '@/screens/CommitmentsScreen'
 import DashboardScreen from '@/screens/DashboardScreen'
+import DevToolsScreen from '@/screens/DevToolsScreen'
 import LoginScreen from '@/screens/LoginScreen'
 import PaymentMethodsScreen from '@/screens/PaymentMethodsScreen'
 import SettingsScreen from '@/screens/SettingsScreen'
@@ -51,6 +52,7 @@ export default function App() {
                       <Route path="/ajustes/categorias" element={<CategoriesScreen />} />
                       <Route path="/ajustes/metodos-de-pago" element={<PaymentMethodsScreen />} />
                       <Route path="/ajustes/espacio" element={<SharedSpaceScreen />} />
+                      <Route path="/ajustes/devtools" element={<DevToolsScreen />} />
                     </Route>
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>

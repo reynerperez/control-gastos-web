@@ -18,7 +18,6 @@ import { formatCurrency, toISODate } from '@/utils/format'
 import { getPaymentMethodColor, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
 import { getCurrentCoords } from '@/utils/location'
-import { revealInScrollArea } from '@/utils/revealInScrollArea'
 import { OperationPaymentsEditor, amountInCents, resolvePaymentDrafts, type PaymentDraft } from './OperationPaymentsEditor'
 
 type Props = {
@@ -289,8 +288,8 @@ function TransactionFormDialog({ transactionId, onClose: finishClose, onOpenBrea
           if (next) {
             event.preventDefault()
             event.stopPropagation()
-            const scrollArea = next.closest<HTMLElement>('.modal-body')
-            if (scrollArea) revealInScrollArea(scrollArea, next)
+            // El revelado lo hace el modal dentro de su propio scroller, con
+            // desplazamiento animado; aquí solo evitamos el scroll de Safari.
             next.focus({ preventScroll: true })
           }
         }}>

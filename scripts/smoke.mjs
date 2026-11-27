@@ -353,7 +353,7 @@ try {
   // ── 7. Ajustes ─────────────────────────────────────────────────
   await send('Page.navigate', { url: `${BASE}/ajustes` })
   await waitFor('pantalla de ajustes', `document.body.innerText.includes('Configuración')`)
-  check('Ajustes: perfil y accesos a secciones', await hasText('smoke@test.local', 'Cerrar sesión', 'Categorías', 'Métodos de pago', 'Espacio compartido'))
+  check('Ajustes: perfil y accesos a secciones', await hasText('smoke@test.local', 'Cerrar sesión', 'Categorías', 'Métodos de pago', 'Espacio compartido', 'DevTools'))
 
   check(
     'Versión: etiquetas consistentes en título y Ajustes',
@@ -361,7 +361,52 @@ try {
   )
   check('Versión: detalles de compilación disponibles', await hasText('Acerca de la app', 'Compilación', 'Generada', 'Entorno', 'Commit', buildInfo.shortId))
 
+  // DevTools: playground de notificaciones web push
+  check('Ajustes: abre DevTools', await clickElement(byAriaLabel('DevTools')))
+  await waitFor(
+    'pantalla de devtools',
+    `document.body.innerText.includes('Playground de notificaciones web push')`
+  )
+  check(
+    'DevTools: estado, composición y entrega',
+    await hasText(
+      'Estado del entorno',
+      'Contexto seguro',
+      'Composición',
+      'Presets',
+      'Entrega',
+      'Suscripción push',
+      'Registro de eventos'
+    )
+  )
+  check(
+    'DevTools: todos los parámetros de NotificationOptions',
+    await hasText(
+      'Título',
+      'Cuerpo',
+      'Icono',
+      'Badge',
+      'Imagen',
+      'Dirección',
+      'Idioma',
+      'Tag',
+      'Timestamp',
+      'Renotify',
+      'Require interaction',
+      'Silenciosa',
+      'Vibración',
+      'Acciones',
+      'Datos (data)'
+    )
+  )
+  check(
+    'DevTools: vista previa del payload',
+    await evaluate(`document.body.innerText.includes('"title"') && document.body.innerText.includes('showNotification(title, options)')`)
+  )
+
   // Espacio compartido (con sesión simulada no hay hogar: muestra el aviso)
+  await send('Page.navigate', { url: `${BASE}/ajustes` })
+  await waitFor('pantalla de ajustes', `document.body.innerText.includes('Configuración')`)
   check('Ajustes: abre Espacio compartido', await clickElement(byAriaLabel('Espacio compartido')))
   await waitFor('pantalla de espacio compartido', `document.body.innerText.includes('Espacio compartido')`)
   await waitFor('estado del hogar cargado', `document.body.innerText.includes('No encontramos tu espacio compartido')`)
@@ -465,7 +510,7 @@ try {
 
   // ── 9. Layout móvil ────────────────────────────────────────────
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
-  for (const path of ['/', '/movimientos', '/compromisos', '/presupuestos', '/ajustes', '/ajustes/espacio']) {
+  for (const path of ['/', '/movimientos', '/compromisos', '/presupuestos', '/ajustes', '/ajustes/espacio', '/ajustes/devtools']) {
     await send('Page.navigate', { url: `${BASE}${path}` })
     await sleep(1800)
     check(`Mobile: sin desbordes en ${path}`, await evaluate('document.documentElement.scrollWidth <= 391'))
@@ -476,6 +521,70 @@ try {
       const el = [...document.querySelectorAll('[aria-label]')].find((n) => n.getAttribute('aria-label') === label)
       return !!el && el.getBoundingClientRect().height > 20
     })`)
+  )
+  check(
+    'Móvil: barra flotante con medidas Liquid Glass',
+    await evaluate(`(() => {
+      const nav = document.querySelector('.primary-nav')
+      const rect = nav.getBoundingClientRect()
+      const style = getComputedStyle(nav)
+      const icon = nav.querySelector('svg')
+      return Math.round(rect.height) === 64 && Math.round(rect.left) === 16 &&
+        Math.round(innerWidth - rect.right) === 16 && Math.round(innerHeight - rect.bottom) === 8 &&
+        style.borderRadius === '32px' && style.backdropFilter.includes('blur') &&
+        Math.round(icon.getBoundingClientRect().width) === 24
+    })()`)
+  )
+  check(
+    'Móvil: el contenido reserva espacio para la barra y el FAB',
+    await evaluate(`(() => {
+      const shell = document.querySelector('.app-shell')
+      const content = document.querySelector('.screen-content')
+      const nav = document.querySelector('.primary-nav').getBoundingClientRect()
+      const fab = document.querySelector('.movement-launcher').getBoundingClientRect()
+      const padding = parseFloat(getComputedStyle(content).paddingBottom)
+      const clearance = Math.max(innerHeight - nav.top, innerHeight - fab.top) + 8
+      return getComputedStyle(shell).paddingBottom === '0px' && padding >= clearance
+    })()`)
+  )
+  check(
+    'Móvil: sin cabecera de marca en el top',
+    await evaluate(`(() => {
+      const brand = document.querySelector('.app-brand')
+      const sidebar = document.querySelector('.app-sidebar')
+      return getComputedStyle(brand).display === 'none' &&
+        Math.round(sidebar.getBoundingClientRect().height) === 0
+    })()`)
+  )
+  // En landscape el ancho cruza el breakpoint de escritorio ($gtSm); la barra
+  // inferior debe seguir siendo móvil y no debe aparecer el sidebar vacío.
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+  await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true })
+  await send('Page.navigate', { url: `${BASE}/` })
+  await sleep(1800)
+  const landscape = await evaluate(`(() => {
+    const shell = document.querySelector('.app-shell')
+    const sidebar = document.querySelector('.app-sidebar')
+    const user = document.querySelector('.app-user')
+    const nav = document.querySelector('.primary-nav').getBoundingClientRect()
+    const sidebarRect = sidebar.getBoundingClientRect()
+    return {
+      innerWidth,
+      innerHeight,
+      flexDirection: getComputedStyle(shell).flexDirection,
+      sidebarWidth: Math.round(sidebarRect.width),
+      sidebarHeight: Math.round(sidebarRect.height),
+      userDisplay: getComputedStyle(user).display,
+      navTop: Math.round(nav.top),
+      navBottom: Math.round(nav.bottom),
+    }
+  })()`)
+  check(
+    'Móvil landscape: sin sidebar de escritorio y con barra inferior',
+    landscape.flexDirection === 'column' && landscape.sidebarWidth === 844 &&
+      landscape.sidebarHeight < 200 && landscape.userDisplay === 'none' &&
+      landscape.navTop > 195 && landscape.navBottom <= 390,
+    JSON.stringify(landscape)
   )
 
   // ── 9b. Regresión: modal en viewport bajo ──────────────────────
@@ -518,6 +627,44 @@ try {
     return date?.offsetWidth > 100 && document.activeElement?.getAttribute('aria-label') === 'Monto' &&
       parseFloat(getComputedStyle(document.querySelector('input[aria-label="Concepto"]')).fontSize) >= 16
   })()`))
+  const accessoryNudge = await evaluate(`(async () => {
+    // El accessory bar de iOS solo navega a campos visibles en el scroller.
+    const viewport = window.visualViewport
+    const body = document.querySelector('.modal-body')
+    const amount = body.querySelector('input[aria-label="Monto"]')
+    const merchant = body.querySelector('input[aria-label="Comercio"]')
+    body.scrollTop = 0
+    amount.focus({ preventScroll: true })
+    const height = viewport.height
+    let result
+    try {
+      Object.defineProperty(viewport, 'height', { configurable: true, value: height - 300 })
+      Object.defineProperty(viewport, 'offsetTop', { configurable: true, value: 30 })
+      viewport.dispatchEvent(new Event('resize'))
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      const field = merchant.getBoundingClientRect()
+      const visible = body.getBoundingClientRect()
+      result = {
+        scrollTop: body.scrollTop,
+        bodyHeight: body.clientHeight,
+        fieldTop: Math.round(field.top - visible.top),
+        fieldOverflow: Math.round(field.bottom - visible.bottom),
+        active: document.activeElement?.getAttribute('aria-label'),
+      }
+    } finally {
+      delete viewport.height
+      delete viewport.offsetTop
+      viewport.dispatchEvent(new Event('resize'))
+      await new Promise(requestAnimationFrame)
+    }
+    return result
+  })()`)
+  check(
+    'Móvil: con el teclado abierto el siguiente campo queda a la vista',
+    accessoryNudge.scrollTop > 0 && accessoryNudge.fieldTop >= -1 && accessoryNudge.fieldOverflow <= 1,
+    JSON.stringify(accessoryNudge)
+  )
   await clickElement(byAriaLabel('Categoría'))
   await waitFor('selector móvil abierto', `!!document.querySelector('.search-select-centered')`)
   await evaluate("Promise.all(document.querySelector('.search-select-centered').getAnimations().map(animation => animation.finished))")
@@ -586,8 +733,16 @@ try {
       body.scrollTop = body.scrollHeight
       const outside = merchant.getBoundingClientRect().bottom < body.getBoundingClientRect().top
       amount.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-      const field = merchant.getBoundingClientRect()
-      const visible = body.getBoundingClientRect()
+      // El modal revela el campo con scroll animado dentro de su propio cuerpo.
+      const deadline = performance.now() + 1200
+      let field = merchant.getBoundingClientRect()
+      let visible = body.getBoundingClientRect()
+      while (!(field.top >= visible.top - 1 && field.bottom <= visible.bottom + 1) &&
+             performance.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        field = merchant.getBoundingClientRect()
+        visible = body.getBoundingClientRect()
+      }
       revealedNext = outside && document.activeElement === merchant && field.top >= visible.top - 1 &&
         field.bottom <= visible.bottom + 1
     } finally {
@@ -605,6 +760,17 @@ try {
     document.activeElement.blur()
     return padding > 0 && visibleOnFocus && hiddenWithKeyboard && revealedNext && restored && keptFocus &&
       steadyBackdrop && continuousSurface && fixedBackground
+  })()`))
+  check('Móvil: el foco no desplaza el documento detrás del modal', await evaluate(`(() => {
+    // iOS Safari hace scrolleable el documento al enfocar un input; el modal lo
+    // fija y lo devuelve a su sitio en el mismo evento (WebKit #191204/#299084).
+    const locked = document.body.classList.contains('modal-scroll-locked') &&
+      getComputedStyle(document.body).position === 'fixed'
+    window.scrollTo(0, 120)
+    const documentStill = window.scrollY === 0
+    const concept = document.querySelector('input[aria-label="Concepto"]')
+    concept.focus({ preventScroll: true })
+    return locked && documentStill && window.scrollY === 0
   })()`))
   const grip = await evaluate(`(() => {
     document.querySelector('input[aria-label="Monto"]').focus({ preventScroll: true })

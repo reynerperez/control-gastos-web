@@ -255,6 +255,23 @@ html:has(.app-shell[data-movement-open]) {
   z-index: 10000;
 }
 
+/* El documento nunca debe moverse con un modal abierto: en iOS Safari el foco
+ * de un input lo hace scrollable aunque la capa sea fija y el fondo “salta”. */
+html:has(.modal-layer) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body.modal-scroll-locked {
+  position: fixed;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .modal-backdrop { animation: backdrop-in 140ms ease-out both; }
 .modal-layer:has(> .modal-overlay[data-exiting]) > .modal-backdrop {
   animation: backdrop-out 320ms ease-out both;
@@ -309,27 +326,57 @@ html:has(.app-shell[data-movement-open]) {
 @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
   .primary-nav {
     position: fixed !important;
-    inset: auto 0 0;
+    top: auto !important;
+    left: max(env(safe-area-inset-left), 16px) !important;
+    right: max(env(safe-area-inset-right), 16px) !important;
+    bottom: max(8px, calc(env(safe-area-inset-bottom) - 8px)) !important;
+    height: 64px !important;
     z-index: 20;
     display: flex;
     flex-direction: row !important;
+    align-items: center;
+    gap: 2px !important;
+    padding: 6px !important;
     background: var(--t-card, #222);
-    border-top: 1px solid var(--t-border, #313131);
-    padding: var(--space-xs, 4px) max(env(safe-area-inset-right), 4px)
-      calc(env(safe-area-inset-bottom) + 4px) max(env(safe-area-inset-left), 4px) !important;
+    background: color-mix(in srgb, var(--t-card, #222) 64%, transparent);
+    border: 1px solid rgb(255 255 255 / 14%);
+    border-radius: 32px;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 22%),
+      0 12px 32px rgb(0 0 0 / 38%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
   }
-  .primary-nav [role=link] { flex: 1 1 0 !important; min-width: 0; flex-direction: column !important; justify-content: center !important; gap: 2px !important; padding-inline: 0 !important; }
-  .primary-nav [role=link] .is_Text { display: flex !important; font-size: 10px !important; }
+  .primary-nav [role=link] { flex: 1 1 0 !important; min-width: 0; align-self: stretch; height: auto !important; flex-direction: column !important; justify-content: center !important; gap: 2px !important; padding-inline: 0 !important; border-radius: 25px !important; }
+  .primary-nav [role=link] svg { width: 24px; height: 24px; }
+  .primary-nav [role=link] .is_Text { display: flex !important; font-size: 10px !important; line-height: 1 !important; }
   .movement-launcher {
     position: fixed; right: max(env(safe-area-inset-right), 16px);
-    bottom: calc(env(safe-area-inset-bottom) + 64px); z-index: 21;
+    bottom: max(80px, calc(env(safe-area-inset-bottom) + 64px)); z-index: 21;
   }
   .movement-launcher [role=button] {
     width: 56px !important; height: 56px !important; border-radius: 50% !important; padding: 0 !important;
   }
   .movement-launcher [role=button] span { display: none; }
   .movement-launcher > span { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
-  .screen-content { padding-bottom: calc(128px + env(safe-area-inset-bottom)) !important; }
+  /* El contenido scrollea por debajo de la barra de cristal hasta el borde. */
+  .app-shell { flex-direction: column !important; padding-bottom: 0 !important; }
+  /* En landscape el ancho supera el breakpoint de escritorio ($gtSm), pero
+     seguimos en móvil: el sidebar debe volver a ser la barra superior, no la
+     columna de 248px. La marca “Control de Gastos” se oculta en móvil. */
+  .app-sidebar {
+    width: 100% !important;
+    height: auto !important;
+    border-right-width: 0 !important;
+    border-bottom-width: 0 !important;
+  }
+  .app-brand { display: none !important; }
+  .app-sidebar > .app-user { display: none !important; }
+  /* Reserva al final del scroll el alto de la barra flotante y del FAB para que
+   * el último contenido pueda quedar por encima de ambos. */
+  .screen-content {
+    padding-bottom: max(152px, calc(env(safe-area-inset-bottom) + 136px)) !important;
+  }
   .modal-overlay:has(.movement-form) { padding-top: calc(env(safe-area-inset-top) + var(--space-md, 12px)) !important; }
   .modal-panel:has(.movement-form) {
     height: 100%;
@@ -358,7 +405,10 @@ html:has(.app-shell[data-movement-open]) {
   }
   .modal-panel[data-entrance-pending] {
     opacity: 0 !important;
-    pointer-events: none;
+    /* Sin `pointer-events: none`: iOS calcula la navegación del accessory bar
+       con hit-testing y, si el panel no es interactivo, solo conserva el campo
+       enfocado y deshabilita las flechas. El panel sigue invisible (opacity 0)
+       hasta que el teclado termina de abrir. */
   }
   .modal-panel:has(.movement-form) .modal-footer:not(:has([role=alert])):has([aria-label="Agregar movimiento"]) {
     position: absolute !important; bottom: max(8px, calc(env(safe-area-inset-bottom) / 2)) !important;
@@ -385,6 +435,16 @@ html:has(.app-shell[data-movement-open]) {
   }
   .movement-form { padding-bottom: var(--espacio-boton, 0px); }
   .modal-body:has(.movement-form) { scroll-padding-block: var(--space-lg, 16px) var(--espacio-boton, 16px); }
+}
+
+/* Liquid Glass: si el usuario pide menos transparencia, la barra vuelve a ser
+ * una superficie sólida (mismo tamaño y forma). */
+@media (prefers-reduced-transparency: reduce) {
+  .primary-nav {
+    background: var(--t-card, #222) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
 }
 
 /* El portal de Tamagui conserva el cierre exterior y la navegación del selector. */

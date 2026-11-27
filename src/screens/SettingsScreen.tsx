@@ -88,6 +88,23 @@ export default function SettingsScreen() {
         </Card>
       </YStack>
 
+      {/* Herramientas de desarrollo */}
+      <YStack gap="$sm">
+        <Text fontSize={16} fontWeight="800" color="$text">
+          Desarrollo
+        </Text>
+        <Card gap="$xs" noPadding>
+          <SettingsRow
+            icon="construct-outline"
+            iconColor={palette.primary}
+            title="DevTools"
+            subtitle="Playground de notificaciones web push"
+            ariaLabel="DevTools"
+            onPress={() => navigate('/ajustes/devtools')}
+          />
+        </Card>
+      </YStack>
+
       <AppVersion detailed />
     </YStack>
   )
