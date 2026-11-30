@@ -1,8 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-
-import { useModals } from '@/contexts/ModalsContext'
-import { isModifiedClick } from '@/utils/linkClicks'
+import { Link, useLocation, type Location } from 'react-router-dom'
 
 const linkStyle: CSSProperties = {
   display: 'block',
@@ -18,26 +15,19 @@ type Props = {
   style?: CSSProperties
 }
 
-/**
- * Enlace real a `/movimientos/:id`.
- *
- * - Clic normal: abre el detalle en un side peek dentro de la misma pestaña.
- * - Ctrl/Cmd + clic, clic central o clic derecho → abrir en otra pestaña:
- *   el navegador navega a la ruta y se muestra la página completa.
- */
+export type TransactionLinkState = { transactionOrigin: Location }
+
+/** En esta pestaña la ruta conserva la pantalla desde la que se abrió el detalle. */
 export function TransactionLink({ transactionId, children, ariaLabel, style }: Props) {
-  const { openTransactionPeek } = useModals()
+  const location = useLocation()
+  const state: TransactionLinkState = { transactionOrigin: location }
 
   return (
     <Link
       to={`/movimientos/${transactionId}`}
+      state={state}
       aria-label={ariaLabel}
-      style={{ ...linkStyle, ...style }}
-      onClick={(event) => {
-        if (event.defaultPrevented || isModifiedClick(event)) return
-        event.preventDefault()
-        openTransactionPeek(transactionId)
-      }}>
+      style={{ ...linkStyle, ...style }}>
       {children}
     </Link>
   )

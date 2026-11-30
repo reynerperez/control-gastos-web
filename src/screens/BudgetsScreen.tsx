@@ -1,6 +1,6 @@
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { buildMovementEntries, getEntryCategoryAmounts } from '@/utils/movementLedger';
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { Button } from '@/components/ui/Button'
@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/Card'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { FormError, SectionLabel, TextInput } from '@/components/ui/Field'
 import { AppIcon } from '@/components/ui/Icon'
-import { Modal } from '@/components/ui/Modal'
+import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { MonthSelector } from '@/components/ui/MonthSelector'
 import { ProgressBar } from '@/components/ui/ProgressBar'
 import { palette } from '@/constants/theme'
@@ -28,6 +28,7 @@ export default function BudgetsScreen() {
   const { period } = usePeriod()
   const { holidays } = useHolidays()
   const { openPeriodPicker } = useModals()
+  const modal = useRef<ModalHandle>(null)
   const [editing, setEditing] = useState<{ category: Category; amount: number | null } | null>(null)
   const [amountInput, setAmountInput] = useState('')
   const [saving, setSaving] = useState(false)
@@ -77,7 +78,7 @@ export default function BudgetsScreen() {
     setSaving(true)
     try {
       await setBudget(editing.category.id, parsed, month)
-      setEditing(null)
+      modal.current?.()
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -93,7 +94,7 @@ export default function BudgetsScreen() {
     if (!budget) return
     if (!window.confirm(`¿Quitar el presupuesto de ${editing.category.name}?`)) return
     await deleteBudget(budget.id)
-    setEditing(null)
+    modal.current?.()
   }
 
   return (
@@ -203,6 +204,7 @@ export default function BudgetsScreen() {
 
       {/* Editor de presupuesto */}
       <Modal
+        ref={modal}
         open={!!editing}
         onClose={() => setEditing(null)}
         title={editing ? `Presupuesto: ${editing.category.name}` : 'Presupuesto'}

@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/Card'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { FormError, SectionLabel, TextInput } from '@/components/ui/Field'
 import { AppIcon } from '@/components/ui/Icon'
-import { Modal } from '@/components/ui/Modal'
+import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { ProgressBar } from '@/components/ui/ProgressBar'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
 import { palette } from '@/constants/theme'
@@ -53,6 +53,7 @@ export function BreakdownModal({
 }
 
 function BreakdownDialog({ transactionId, onClose }: { transactionId: string; onClose: () => void }) {
+  const modal = useRef<ModalHandle>(null)
   const { transactions, categories, saveBreakdown, searchPastDetails } = useData()
   const editing = transactions.find((item) => item.id === transactionId)
 
@@ -215,7 +216,7 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
         undefined,
         expectedVersion.current
       )
-      onClose()
+      modal.current?.()
     } catch (e) {
       setError((e as Error).message)
       setSaving(false)
@@ -224,6 +225,7 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
 
   return (
     <Modal
+      ref={modal}
       open
       onClose={onClose}
       title={editing?.type === 'income' ? 'Desglosar ingreso' : 'Desglosar ticket'}

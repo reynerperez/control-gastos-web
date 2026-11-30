@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useRef, useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { BorderedChip } from '@/components/ui/BorderedStack'
 import { DateField } from '@/components/ui/DateField'
 import { AppIcon } from '@/components/ui/Icon'
-import { Modal } from '@/components/ui/Modal'
+import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { usePeriod } from '@/contexts/PeriodContext'
@@ -17,6 +17,7 @@ const MONTHS_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'S
  * rango personalizado (con inputs de fecha nativos en web).
  */
 export function PeriodPickerModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const modal = useRef<ModalHandle>(null)
   const { period, setMonth, setRange, setAll } = usePeriod()
   const now = useMemo(() => new Date(), [])
   const [year, setYear] = useState(period.month.getFullYear())
@@ -25,18 +26,19 @@ export function PeriodPickerModal({ open, onClose }: { open: boolean; onClose: (
 
   const applyPresetMonth = (date: Date) => {
     setMonth(date)
-    onClose()
+    modal.current?.()
   }
 
   const applyRange = () => {
     if (!rangeFrom || !rangeTo) return
     const [start, end] = rangeFrom <= rangeTo ? [rangeFrom, rangeTo] : [rangeTo, rangeFrom]
     setRange(start, end)
-    onClose()
+    modal.current?.()
   }
 
   return (
     <Modal
+      ref={modal}
       open={open}
       onClose={onClose}
       title="Elegir periodo"
@@ -63,7 +65,7 @@ export function PeriodPickerModal({ open, onClose }: { open: boolean; onClose: (
               toISODate(new Date(now.getFullYear(), 0, 1)),
               toISODate(new Date(now.getFullYear(), 11, 31))
             )
-            onClose()
+            modal.current?.()
           }}>
           <Text fontSize={13} fontWeight="600" color="$text">
             Este año
@@ -75,7 +77,7 @@ export function PeriodPickerModal({ open, onClose }: { open: boolean; onClose: (
           pressStyle={{ opacity: 0.7 }}
           onPress={() => {
             setAll()
-            onClose()
+            modal.current?.()
           }}>
           <Text fontSize={13} fontWeight="600" color="$text">
             Todo el historial

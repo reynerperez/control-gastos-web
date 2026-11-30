@@ -1,14 +1,6 @@
 type RevealOptions = {
-  /**
-   * Alto (px) que el teclado u otro elemento tapará por debajo del contenedor.
-   * Permite anticipar el desplazamiento antes de que el área visible se reduzca.
-   */
-  bottomInset?: number
-  /**
-   * Coloca el campo a esta fracción del alto visible (0 = arriba, 1 = abajo).
-   * Sin `anchor` el desplazamiento es el mínimo necesario.
-   */
-  anchor?: number
+  /** Campos vecinos en orden de prioridad, si caben junto al enfocado. */
+  neighbors?: HTMLElement[]
   /** Desplazamiento animado (útil cuando el teclado ya está abierto). */
   smooth?: boolean
 }
@@ -20,31 +12,41 @@ type RevealOptions = {
 export function revealInScrollArea(
   container: HTMLElement,
   target: Element,
-  { bottomInset = 0, anchor, smooth = false }: RevealOptions = {}
+  { neighbors = [], smooth = false }: RevealOptions = {}
 ) {
-  const visibleHeight = container.clientHeight - bottomInset
-  if (visibleHeight <= 0 || container.scrollHeight <= container.clientHeight) return false
+  if (container.scrollHeight <= container.clientHeight) return false
 
   const area = container.getBoundingClientRect()
   const field = target.getBoundingClientRect()
   const style = getComputedStyle(container)
   const top = area.top + container.clientTop + (parseFloat(style.scrollPaddingTop) || 0)
-  const bottom = area.top + container.clientTop + visibleHeight -
+  const bottom = area.top + container.clientTop + container.clientHeight -
     (parseFloat(style.scrollPaddingBottom) || 0)
 
-  let next = container.scrollTop
-  if (field.top < top) {
-    next += field.top - top
-  } else if (field.bottom > bottom) {
-    // Con `anchor` subimos el campo a la zona alta para que Safari lo considere
-    // visible antes de abrir el teclado; sin él, lo justo para que quepa.
-    const anchoredTop = anchor === undefined ? null : top + (bottom - top) * anchor
-    next += anchoredTop !== null && field.top > anchoredTop
-      ? field.top - anchoredTop
-      : field.bottom - bottom
+  let firstTop = field.top
+  let lastBottom = field.bottom
+  for (const neighbor of neighbors) {
+    const bounds = neighbor.getBoundingClientRect()
+    const center = bounds.top + bounds.height / 2
+    const start = Math.min(firstTop, bounds.top)
+    const end = Math.max(lastBottom, bounds.bottom)
+    if (end - start <= bottom - top) {
+      firstTop = start
+      lastBottom = end
+    } else {
+      // Si no cabe entero, WebKit detecta el vecino al poder tocar su centro.
+      const centerStart = Math.min(firstTop, center - 1)
+      const centerEnd = Math.max(lastBottom, center + 1)
+      if (centerEnd - centerStart <= bottom - top) {
+        firstTop = centerStart
+        lastBottom = centerEnd
+      }
+    }
   }
 
-  if (next === container.scrollTop) return false
+  const delta = firstTop < top ? firstTop - top : Math.max(0, lastBottom - bottom)
+  if (!delta) return false
+  const next = container.scrollTop + delta
   if (smooth) container.scrollTo({ top: next, behavior: 'smooth' })
   else container.scrollTop = next
   return true

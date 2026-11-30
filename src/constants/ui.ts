@@ -73,7 +73,7 @@ export const TYPO = {
   body: { fontSize: 14, fontWeight: '500' },
   bodyStrong: { fontSize: 14, fontWeight: '700' },
   caption: { fontSize: 12, fontWeight: '500' },
-  micro: { fontSize: 11, fontWeight: '600' },
+  micro: { fontSize: 11, fontWeight: '500' },
   label: {
     fontSize: 11,
     fontWeight: '700',

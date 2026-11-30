@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useRef, useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { getPaymentMethodColor, getPaymentMethodLabel, isFinancedPaymentMethod, getPaymentMethodIcon } from '@/utils/paymentMethod'
@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { DateField } from '@/components/ui/DateField'
 import { FormError, FormSection, SectionLabel, TextInput } from '@/components/ui/Field'
 import { AppIcon } from '@/components/ui/Icon'
-import { Modal } from '@/components/ui/Modal'
+import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
 import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
@@ -44,6 +44,7 @@ function RecurringChargeDialog({
   chargeId?: string
   onClose: () => void
 }) {
+  const modal = useRef<ModalHandle>(null)
   const {
     recurringCharges,
     categories,
@@ -164,7 +165,7 @@ function RecurringChargeDialog({
       } else {
         await addRecurringCharge(payload)
       }
-      onClose()
+      modal.current?.()
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -184,7 +185,7 @@ function RecurringChargeDialog({
     setSaving(true)
     try {
       await deleteRecurringCharge(editing.id)
-      onClose()
+      modal.current?.()
     } catch (e) {
       setError((e as Error).message)
       setSaving(false)
@@ -193,6 +194,7 @@ function RecurringChargeDialog({
 
   return (
     <Modal
+      ref={modal}
       open
       onClose={onClose}
       title={editing ? 'Editar compromiso' : 'Nuevo compromiso recurrente'}

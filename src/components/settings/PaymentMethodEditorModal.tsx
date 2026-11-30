@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useRef, useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { getPaymentMethodColor, isFinancedPaymentMethod, getPaymentMethodIcon } from '@/utils/paymentMethod'
 import { Button } from '@/components/ui/Button'
 import { FormError, SectionLabel, TextInput } from '@/components/ui/Field'
 import { AppIcon } from '@/components/ui/Icon'
-import { Modal } from '@/components/ui/Modal'
+import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { PAYMENT_TYPE_OPTIONS } from '@/constants/settings'
@@ -30,6 +30,7 @@ export function PaymentMethodEditorModal({
   editing: PaymentMethod | null
   onClose: () => void
 }) {
+  const modal = useRef<ModalHandle>(null)
   const { addPaymentMethod, updatePaymentMethod, deletePaymentMethod } = useData()
   const { holidays } = useHolidays()
 
@@ -150,7 +151,7 @@ export function PaymentMethodEditorModal({
       } else {
         await addPaymentMethod(payload)
       }
-      onClose()
+      modal.current?.()
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -164,7 +165,7 @@ export function PaymentMethodEditorModal({
     setSaving(true)
     try {
       await deletePaymentMethod(editing.id)
-      onClose()
+      modal.current?.()
     } catch (e) {
       setError((e as Error).message)
       setSaving(false)
@@ -173,6 +174,7 @@ export function PaymentMethodEditorModal({
 
   return (
     <Modal
+      ref={modal}
       open
       onClose={onClose}
       title={editing ? 'Editar método de pago' : 'Nuevo método de pago'}

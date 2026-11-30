@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Switch, Text, XStack, YStack } from 'tamagui'
 
 import { Button } from '@/components/ui/Button'
 import { DateField } from '@/components/ui/DateField'
 import { FormError, FormSection, MultilineInput, SectionLabel, TextInput } from '@/components/ui/Field'
-import { Modal } from '@/components/ui/Modal'
+import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
 import { palette } from '@/constants/theme'
 import { CSS_TRANSITION, focusOutline } from '@/constants/ui'
@@ -32,117 +32,9 @@ export function TransactionFormModal({ open, ...props }: Props) {
   return <TransactionFormDialog key={props.transactionId ?? 'nuevo'} {...props} />
 }
 
-const mobileSheetQuery = '(max-width: 767px), (pointer: coarse) and (max-height: 500px)'
-const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
-
-function TransactionFormDialog({ transactionId, onClose: finishClose, onOpenBreakdown }: Omit<Props, 'open'>) {
-  const formRef = useRef<HTMLFormElement>(null)
-  const closing = useRef(false)
-  const entrance = useRef<Animation | null>(null)
+function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit<Props, 'open'>) {
+  const modal = useRef<ModalHandle>(null)
   const touch = useTouchInput()
-
-  useLayoutEffect(() => {
-    const shell = document.querySelector<HTMLElement>('.app-shell')
-    if (!touch || !shell) return
-
-    const previous = shell.inert
-    const bounds = shell.getBoundingClientRect()
-    shell.style.setProperty('--frozen-shell-height', bounds.height + 'px')
-    shell.style.setProperty('--frozen-shell-top', bounds.top + 'px')
-    shell.setAttribute('data-movement-open', '')
-    shell.inert = true
-
-    return () => {
-      shell.inert = previous
-      shell.removeAttribute('data-movement-open')
-      shell.style.removeProperty('--frozen-shell-height')
-      shell.style.removeProperty('--frozen-shell-top')
-    }
-  }, [touch])
-
-  useLayoutEffect(() => {
-    const form = formRef.current
-    const amountInput = form?.querySelector<HTMLInputElement>('.movement-amount')
-    amountInput?.focus({ preventScroll: true })
-    const panel = form?.closest<HTMLElement>('.modal-panel')
-    if (!panel || !window.matchMedia(mobileSheetQuery).matches ||
-        window.matchMedia(reducedMotionQuery).matches) return
-    const opensKeyboard = Boolean(amountInput) && window.matchMedia('(pointer: coarse)').matches
-    const play = () => {
-      if (!closing.current) {
-        entrance.current = panel.animate([
-          { transform: 'translateY(100%)' },
-          { transform: 'translateY(0)' },
-        ], { duration: 440, easing: 'cubic-bezier(0.22, 0.55, 0.38, 1)', fill: 'backwards' })
-      }
-      panel.removeAttribute('data-entrance-pending')
-    }
-    const viewport = window.visualViewport
-    if (!opensKeyboard || !viewport) {
-      play()
-      return () => entrance.current?.cancel()
-    }
-
-    // Creamos la animación cuando el teclado ya dejó de redimensionar el área visible.
-    panel.setAttribute('data-entrance-pending', '')
-    let frame = 0
-    const start = () => {
-      window.clearTimeout(settleTimer)
-      window.clearTimeout(deadline)
-      viewport.removeEventListener('resize', schedule)
-      frame = window.requestAnimationFrame(() => {
-        frame = window.requestAnimationFrame(play)
-      })
-    }
-    const schedule = () => {
-      if (document.documentElement.clientHeight - viewport.height <= 100) return
-      window.clearTimeout(settleTimer)
-      settleTimer = window.setTimeout(start, 120)
-    }
-    let settleTimer: number | undefined
-    const deadline = window.setTimeout(start, 500)
-    viewport.addEventListener('resize', schedule)
-    schedule()
-    return () => {
-      window.clearTimeout(settleTimer)
-      window.clearTimeout(deadline)
-      window.cancelAnimationFrame(frame)
-      viewport.removeEventListener('resize', schedule)
-      panel.removeAttribute('data-entrance-pending')
-      entrance.current?.cancel()
-    }
-  }, [])
-
-  const onClose = () => {
-    if (closing.current) return
-    const panel = formRef.current?.closest<HTMLElement>('.modal-panel')
-    const overlay = panel?.closest<HTMLElement>('.modal-overlay')
-    if (!panel || !overlay || !window.matchMedia(mobileSheetQuery).matches ||
-        window.matchMedia(reducedMotionQuery).matches) return finishClose()
-    closing.current = true
-    const focused = document.activeElement
-    if (panel.hasAttribute('data-entrance-pending')) {
-      if (focused instanceof HTMLElement && panel.contains(focused)) focused.blur()
-      return finishClose()
-    }
-
-    const start = getComputedStyle(panel).transform
-    const panelHeight = panel.offsetHeight
-    const bounds = overlay.getBoundingClientRect()
-    const viewportBottom = Math.max(document.documentElement.clientHeight, bounds.bottom)
-    const distance = panelHeight + viewportBottom - bounds.bottom
-    // Conservamos la posición y altura de la hoja mientras se retira el teclado.
-    overlay.style.setProperty('--visible-top', bounds.top + 'px')
-    overlay.style.setProperty('--visible-height', bounds.height + 'px')
-    overlay.setAttribute('data-exiting', '')
-    entrance.current?.cancel()
-    const animation = panel.animate(
-      [{ transform: start }, { transform: `translateY(${distance}px)` }],
-      { duration: 380, easing: 'cubic-bezier(0.42, 0, 0.72, 1)', fill: 'forwards' }
-    )
-    if (focused instanceof HTMLElement && panel.contains(focused)) focused.blur()
-    animation.onfinish = finishClose
-  }
   const { transactions, categories, paymentMethods, addTransaction, updateOperation, deleteTransaction } = useData()
   const { holidays } = useHolidays()
   const editing = transactions.find((item) => item.id === transactionId)
@@ -227,7 +119,7 @@ function TransactionFormDialog({ transactionId, onClose: finishClose, onOpenBrea
       }
       if (operation) await updateOperation(operation.id, payload, charges, expectedVersion.current)
       else await addTransaction(payload, charges, requestId)
-      onClose()
+      modal.current?.()
     } catch (cause) {
       setError((cause as Error).message)
     } finally {
@@ -240,7 +132,7 @@ function TransactionFormDialog({ transactionId, onClose: finishClose, onOpenBrea
     setSaving(true)
     try {
       await deleteTransaction(editing.id, expectedVersion.current)
-      onClose()
+      modal.current?.()
     } catch (cause) {
       setError((cause as Error).message)
       setSaving(false)
@@ -248,7 +140,7 @@ function TransactionFormDialog({ transactionId, onClose: finishClose, onOpenBrea
   }
 
   return (
-    <Modal open onClose={onClose} title={editing ? 'Editar operación' : 'Nuevo movimiento'}
+    <Modal ref={modal} open initialFocus=".movement-amount" onClose={onClose} title={editing ? 'Editar operación' : 'Nuevo movimiento'}
       width={640}
       footer={
         <YStack gap="$sm">
@@ -270,10 +162,11 @@ function TransactionFormDialog({ transactionId, onClose: finishClose, onOpenBrea
           )}
         </YStack>
       }>
-      <form ref={formRef} className="movement-form" onSubmit={event => event.preventDefault()}
+      <form className="movement-form" onSubmit={event => event.preventDefault()}
         onKeyDownCapture={event => {
           if (!touch || event.key !== 'Enter' || event.nativeEvent.isComposing ||
-              !(event.target instanceof HTMLInputElement) || event.target.type !== 'text') return
+              !(event.target instanceof HTMLInputElement) || event.target.type !== 'text' ||
+              !event.currentTarget.contains(event.target)) return
           if (event.target.enterKeyHint === 'done') {
             event.preventDefault()
             event.stopPropagation()
@@ -332,7 +225,7 @@ function TransactionFormDialog({ transactionId, onClose: finishClose, onOpenBrea
             <TextInput value={amount} onChangeText={setAmount} placeholder="0.00" inputMode="decimal"
               textAlign="center" fontSize={34} fontWeight="800" height={56} width={220} aria-label="Monto" className="movement-amount" enterKeyHint={touch ? "next" : "done"} />
           )}
-          {detailed && editing ? <Button title="Editar desglose" variant="secondary" onPress={() => onOpenBreakdown(editing.id)} /> : null}
+          {detailed && editing ? <Button title="Editar desglose" variant="secondary" onPress={() => modal.current?.(() => onOpenBreakdown(editing.id))} /> : null}
         </YStack>
         <XStack gap="$md" flexWrap="wrap">
           <YStack flex={1} minWidth={200} gap="$sm">

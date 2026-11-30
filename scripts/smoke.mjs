@@ -517,8 +517,11 @@ try {
     await hasText('Nombre *', 'Monto estimado *', 'Frecuencia', 'Inicio *', 'Compromiso activo')
   )
   await escapeKey()
-  await sleep(400)
-  check('Compromisos: cierra con Escape', await evaluate(`!document.querySelector('[role="dialog"]')`))
+  check('Compromisos: cierra con Escape', await waitFor(
+    'cierre del formulario de compromiso', `!document.querySelector('[role="dialog"]')`, 3000
+  ).catch(() => false), await evaluate(`[...document.querySelectorAll('[role="dialog"]')].map(el => ({
+    label: el.getAttribute('aria-label'), exiting: !!el.closest('[data-exiting]'),
+  })).map(JSON.stringify).join(', ')`))
 
   // ── 9. Detalle inexistente ─────────────────────────────────────
   await send('Page.navigate', { url: `${BASE}/movimientos/${userId}` })
@@ -633,21 +636,45 @@ try {
   const { identifier: delayHistoryScript } = await send('Page.addScriptToEvaluateOnNewDocument', {
     source: `(() => {
       const fetch = window.fetch.bind(window)
+      const cash = { id: 'smoke-cash', name: 'Efectivo', type: 'cash' }
+      const card = { id: 'smoke-credit', name: 'Tarjeta de prueba', type: 'credit', closing_day: 15,
+        grace_days: 5, grace_days_type: 'natural' }
       const historyReady = new Promise((resolve) => { window.releaseSmokeHistory = resolve })
       window.fetch = async (input, options) => {
         const url = new URL(input instanceof Request ? input.url : input, location.href)
+        if (url.pathname.endsWith('/rest/v1/categories')) {
+          return Response.json([{ id: 'smoke-category', name: 'Despensa de prueba', type: 'expense',
+            icon: 'cart-outline', color: '#8A8A8A', requires_breakdown: false }])
+        }
+        if (url.pathname.endsWith('/rest/v1/payment_methods')) {
+          return Response.json([cash, card])
+        }
         if (url.pathname.endsWith('/rest/v1/transactions')) {
           await historyReady
-          const today = new Date()
-          const date = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), '01'].join('-')
-          return Response.json([{
-            id: 'smoke-payment', operation_id: 'smoke-operation', amount: 125, payment_method_id: 'smoke-cash',
-            purchase_type: 'one_time', payment_method: { id: 'smoke-cash', name: 'Efectivo', type: 'cash' },
-            operation: {
-              id: 'smoke-operation', user_id: ${JSON.stringify(userId)}, type: 'expense', amount: 125,
-              date, merchant: 'Compra de prueba', breakdown_status: 'pending', version: 1, details: [],
-            },
-          }])
+          const now = new Date()
+          const monthKey = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0')].join('-')
+          const month = monthKey(now)
+          const previousMonth = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1))
+          return Response.json([
+            movement('smoke-card-3', 'Otra fecha', 90, month + '-02', card),
+            movement('smoke-card-2', 'Otra compra', 50, month + '-01', card),
+            movement('smoke-card-1', 'Compra con tarjeta', 30, month + '-01', card),
+            movement('smoke-payment', 'Compra de prueba', 125, month + '-01', cash, 'pending'),
+            movement('smoke-previous', 'Compra del mes anterior', 20, previousMonth + '-01', cash),
+          ])
+
+          function movement(id, merchant, amount, date, method, breakdownStatus = 'not_required') {
+            const operationId = id + '-operation'
+            const created_at = date + 'T12:00:00Z'
+            return {
+              id, operation_id: operationId, amount, payment_method_id: method.id, created_at,
+              purchase_type: 'one_time', payment_method: method,
+              operation: {
+                id: operationId, user_id: ${JSON.stringify(userId)}, type: 'expense', amount, merchant,
+                date, created_at, breakdown_status: breakdownStatus, version: 1, details: [],
+              },
+            }
+          }
         }
         return fetch(input, options)
       }
@@ -726,22 +753,137 @@ try {
     JSON.stringify(accessoryNudge)
   )
   await clickElement(byAriaLabel('Categoría'))
-  await waitFor('selector móvil abierto', `!!document.querySelector('.search-select-centered')`)
-  await evaluate("Promise.all(document.querySelector('.search-select-centered').getAnimations().map(animation => animation.finished))")
-  check('Móvil: el selector se abre en el centro', await evaluate(`(() => {
-    const r = document.querySelector('.search-select-centered').getBoundingClientRect()
-    const viewport = visualViewport
-    return Math.abs(r.left + r.width / 2 - viewport.width / 2) < 2 &&
-      Math.abs(r.top + r.height / 2 - viewport.offsetTop - viewport.height / 2) < 2
+  const mobileSelector = '.search-select-sheet .modal-panel'
+  await waitFor('selector móvil abierto', `!!document.querySelector('${mobileSelector}')`)
+  await evaluate(`Promise.all(document.querySelector('${mobileSelector}').getAnimations().map(animation => animation.finished))`)
+  const selectorSurface = await evaluate(`(() => {
+    const panel = document.querySelector('${mobileSelector}')
+    const r = panel.getBoundingClientRect()
+    const style = getComputedStyle(panel)
+    const movement = document.querySelector('.movement-form').closest('.modal-panel')
+    return {
+      bottomAligned: Math.abs(r.bottom - visualViewport.height - visualViewport.offsetTop) < 2,
+      gripVisible: panel.querySelector('.sheet-grip span').offsetWidth > 0,
+      squircle: ['squircle', 'superellipse(2)'].includes(style.getPropertyValue('corner-top-left-shape')) ||
+        style.clipPath.startsWith('shape('),
+      cornerShape: style.getPropertyValue('corner-top-left-shape'),
+      clipPath: style.clipPath,
+      matchingBackground: style.backgroundColor === getComputedStyle(movement).backgroundColor,
+      movementInert: movement.closest('.modal-layer').inert,
+    }
+  })()`)
+  check('Móvil: el selector comparte el tirador, el squircle y el anclaje inferior',
+    selectorSurface.bottomAligned && selectorSurface.gripVisible && selectorSurface.squircle &&
+      selectorSurface.matchingBackground && selectorSurface.movementInert,
+    JSON.stringify(selectorSurface))
+  check('Móvil: la búsqueda y la lista se ajustan al teclado y recuperan el alto al cerrarlo', await evaluate(`(async () => {
+    const viewport = window.visualViewport
+    const panel = document.querySelector('${mobileSelector}')
+    const input = panel.querySelector('input')
+    const body = panel.querySelector('.modal-body')
+    const height = viewport.height
+    const originalHeight = panel.offsetHeight
+    const nextFrame = () => new Promise(requestAnimationFrame)
+    input.focus({ preventScroll: true })
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'No coincide')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextFrame()
+    let fits
+    try {
+      Object.defineProperty(viewport, 'height', { configurable: true, value: height - 250 })
+      Object.defineProperty(viewport, 'offsetTop', { configurable: true, value: 20 })
+      viewport.dispatchEvent(new Event('resize'))
+      await nextFrame()
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      fits = Math.abs(panel.getBoundingClientRect().bottom - (height - 230)) < 2 &&
+        body.clientHeight > 0 && input.getBoundingClientRect().bottom <= body.getBoundingClientRect().top &&
+        document.activeElement === input
+    } finally {
+      delete viewport.height
+      delete viewport.offsetTop
+      viewport.dispatchEvent(new Event('resize'))
+      await nextFrame()
+    }
+    return fits && panel.offsetHeight === originalHeight
   })()`))
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 12, y: 60, button: 'left', clickCount: 1 })
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 12, y: 60, button: 'left', clickCount: 1 })
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 12, y: 35, button: 'left', clickCount: 1 })
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 12, y: 35, button: 'left', clickCount: 1 })
   check('Móvil: el fondo bloquea los toques mientras el selector se cierra', await evaluate(`(() => {
-    const selector = document.querySelector('.search-select-centered.is-closing')
-    return !!selector && document.elementFromPoint(12, 60) === selector.parentElement &&
-      !document.activeElement.matches('.movement-form input')
+    const selector = document.querySelector('.search-select-sheet')
+    return !!selector?.querySelector('[data-exiting]') &&
+      selector.contains(document.elementFromPoint(12, 35)) &&
+      !document.activeElement.matches('input')
   })()`))
-  await waitFor('selector móvil cerrado', `!document.querySelector('.search-select-centered')`)
+  await waitFor('selector móvil cerrado', `!document.querySelector('.search-select-sheet')`)
+  check('Móvil: el formulario recupera la interacción al cerrar su selector', await evaluate(`
+    !document.querySelector('.movement-form').closest('.modal-layer').inert &&
+    document.body.classList.contains('modal-scroll-locked')
+  `))
+  await clickElement(byAriaLabel('Categoría'))
+  const categoryOption = `document.querySelector('.search-select-sheet [role="option"][aria-label="Despensa de prueba"]')`
+  await waitFor('categoría de prueba', `!!${categoryOption}`)
+  await evaluate(`Promise.all(document.querySelector('${mobileSelector}').getAnimations().map(animation => animation.finished))`)
+  await clickElement(categoryOption)
+  await waitFor('categoría seleccionada y hoja cerrada', `
+    !document.querySelector('.search-select-sheet') &&
+    (${byAriaLabel('Categoría')}).textContent.includes('Despensa de prueba')
+  `)
+  const conceptAfterCategory = await evaluate(`(() => {
+    const form = document.querySelector('.movement-form')
+    const body = form.closest('.modal-body')
+    const concept = form.querySelector('[aria-label="Concepto"]')
+    const panel = form.closest('.modal-panel')
+    const trigger = form.querySelector('[aria-label="Categoría"]')
+    body.scrollTop += concept.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 16
+    const baseline = [body.scrollTop, panel.getBoundingClientRect().top, scrollY]
+    concept.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true, pointerType: 'touch' }))
+    const focusedTrigger = document.activeElement === trigger
+    const click = new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true })
+    concept.dispatchEvent(click)
+    return {
+      stayedPut: baseline.every((value, index) =>
+        value === [body.scrollTop, panel.getBoundingClientRect().top, scrollY][index]),
+      focusedConcept: document.activeElement === concept && click.defaultPrevented,
+      focusedTrigger,
+    }
+  })()`)
+  check('Móvil: al elegir categoría, tocar Concepto enfoca sin desplazar la hoja antes del teclado',
+    conceptAfterCategory.stayedPut && conceptAfterCategory.focusedConcept && !conceptAfterCategory.focusedTrigger,
+    JSON.stringify(conceptAfterCategory))
+  const adjacentFields = await evaluate(`(async () => {
+    const viewport = window.visualViewport
+    const body = document.querySelector('.movement-form').closest('.modal-body')
+    const amount = body.querySelector('[aria-label="Monto"]')
+    const merchant = body.querySelector('[aria-label="Comercio"]')
+    const concept = body.querySelector('[aria-label="Concepto"]')
+    const isVisible = element => {
+      const field = element.getBoundingClientRect()
+      const area = body.getBoundingClientRect()
+      return field.top >= area.top - 1 && field.bottom <= area.bottom + 1
+    }
+    const nextFrame = () => new Promise(requestAnimationFrame)
+    try {
+      const height = viewport.height
+      Object.defineProperty(viewport, 'height', { configurable: true, value: height - 300 })
+      viewport.dispatchEvent(new Event('resize'))
+      await nextFrame()
+      amount.focus({ preventScroll: true })
+      body.scrollTop = 0
+      merchant.focus({ preventScroll: true })
+      await new Promise(resolve => setTimeout(resolve, 500))
+      const forward = isVisible(merchant) && isVisible(concept)
+      concept.focus({ preventScroll: true })
+      await new Promise(resolve => setTimeout(resolve, 500))
+      return { forward, backward: isVisible(concept) && isVisible(merchant) }
+    } finally {
+      document.activeElement.blur()
+      delete viewport.height
+      viewport.dispatchEvent(new Event('resize'))
+      await nextFrame()
+    }
+  })()`)
+  check('Móvil: los campos contiguos quedan visibles al avanzar por el formulario',
+    adjacentFields.forward && adjacentFields.backward, JSON.stringify(adjacentFields))
   check('Móvil: la fecha queda visible al desplazar el formulario y Guardar sigue a mano', await evaluate(`(() => {
     const body = document.querySelector('.modal-body')
     body.scrollTop = body.scrollHeight
@@ -855,7 +997,147 @@ try {
   ))
   await sleep(300)
 
-  // ── 9c. Desglosar desde el detalle en móvil ────────────────────
+  for (const label of ['Filtros', 'Elegir periodo']) {
+    await clickElement(byAriaLabel(label))
+    const dialog = `document.querySelector('.modal-panel[aria-label="${label}"]')`
+    await waitFor(`hoja de ${label}`, `!!${dialog}`)
+    check(`Móvil: ${label} comparte la transición del formulario y el tirador`, await evaluate(`(() => {
+      const panel = ${dialog}
+      return panel.querySelector('.sheet-grip span').offsetWidth > 0 &&
+        panel.getAnimations()[0]?.effect.getKeyframes()[0].transform === 'translateY(100%)'
+    })()`))
+    await evaluate(`Promise.all(${dialog}.getAnimations().map(animation => animation.finished))`)
+    if (label === 'Elegir periodo') {
+      await clickElement(`Array.from(${dialog}.querySelectorAll('.is_Text')).find(el => el.textContent === 'Este mes')`)
+    } else {
+      await escapeKey()
+    }
+    check(`Móvil: ${label} inicia la salida antes de desmontarse`, await evaluate(`
+      !!${dialog}?.closest('.modal-overlay[data-exiting]')
+    `))
+    await waitFor(`cierre de ${label}`, `!${dialog}`)
+  }
+
+  // ── 9c. Fechas dentro de los grupos de movimientos ─────────────
+  const monthHeader = `document.querySelector('[role="button"][aria-label^="Contraer "][aria-controls]')`
+  const periodHeader = `document.querySelector('[aria-label^="Contraer periodo con corte "]')`
+  const checkMovementDays = async (header, scope, sameDayCount, expectedTotal) => {
+    await waitFor(`movimientos agrupados por ${scope}`, `!!(${header})`)
+    check(`Móvil: ${scope} muestra el total y tarjetas diarias compactas sin sombra`, await evaluate(`(() => {
+      const button = ${header}
+      if (!button.innerText.includes(${JSON.stringify(expectedTotal)})) return false
+      const group = button.parentElement
+      const content = document.getElementById(button.getAttribute('aria-controls'))
+      if (content !== button.nextElementSibling || parseFloat(getComputedStyle(group).borderLeftWidth) !== 0) return false
+      const contentStyle = getComputedStyle(content)
+      if (parseFloat(contentStyle.paddingLeft) !== 0 || parseFloat(contentStyle.paddingTop) !== 0) return false
+      const bounds = button.getBoundingClientRect()
+      if (Math.abs(content.getBoundingClientRect().top - bounds.bottom - 16) >= 1) return false
+      const dates = [...content.querySelectorAll('[role="heading"] time[datetime]')]
+      if (dates.length !== 2 || dates[0].dateTime <= dates[1].dateTime) return false
+      const firstList = dates[0].parentElement.nextElementSibling
+      if (Math.abs(dates[1].parentElement.getBoundingClientRect().top - firstList.getBoundingClientRect().bottom - 16) >= 1) return false
+      const [countId, summaryId] = button.getAttribute('aria-describedby').split(' ')
+      const title = document.getElementById(countId).previousElementSibling
+      const summary = document.getElementById(summaryId)
+      const chevron = button.querySelector('svg')
+      if (Math.abs(title.getBoundingClientRect().left - dates[0].getBoundingClientRect().left) >= 1 ||
+          chevron.getBoundingClientRect().left <= summary.getBoundingClientRect().right) return false
+      const weekdays = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+      return dates.every((date, index) => {
+        const heading = date.parentElement
+        const list = heading.nextElementSibling
+        const rows = [...list.querySelectorAll('a[href^="/movimientos/"]')]
+        const [year, month, day] = date.dateTime.split('-').map(Number)
+        const weekday = weekdays[new Date(year, month - 1, day).getDay()]
+        const listBounds = list.getBoundingClientRect()
+        return list.getAttribute('aria-labelledby') === heading.id &&
+          Math.abs(listBounds.left - bounds.left) < 1 && Math.abs(listBounds.right - bounds.right) < 1 &&
+          heading.getBoundingClientRect().bottom < listBounds.top &&
+          date.textContent.startsWith(weekday + ', ' + day + ' ') &&
+          date.textContent.endsWith(' ' + year) &&
+          rows.length === (index === 0 ? 1 : ${sameDayCount}) &&
+          getComputedStyle(list).boxShadow === 'none' &&
+          rows.every(row => !row.innerText.includes(date.textContent) && row.getBoundingClientRect().height <= 64)
+      })
+    })()`))
+    await clickElement(header)
+    check(`Móvil: al colapsar ${scope} también se ocultan sus días`, await evaluate(`
+      !document.querySelector('[role="heading"] time[datetime]') &&
+      !document.querySelector('a[href^="/movimientos/smoke-"]')
+    `))
+    const expand = scope === 'Mes'
+      ? `document.querySelector('[aria-label^="Expandir "][aria-controls]')`
+      : `document.querySelector('[aria-label^="Expandir periodo con corte "]')`
+    check(`Móvil: ${scope} conserva su total al colapsarse`, await evaluate(`
+      (${expand})?.innerText.includes(${JSON.stringify(expectedTotal)})
+    `))
+    await clickElement(expand)
+    await waitFor(`días visibles al expandir ${scope}`, `document.querySelectorAll('[role="heading"] time[datetime]').length === 2`)
+  }
+
+  await checkMovementDays(monthHeader, 'Mes', 3, '-$295.00')
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  try {
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
+    const headerCenter = await evaluate(`(() => {
+      const header = ${monthHeader}
+      header.scrollIntoView({ block: 'center' })
+      const box = header.getBoundingClientRect()
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+    })()`)
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...headerCenter })
+    await waitFor('cursor sobre el encabezado', `(${monthHeader}).matches(':hover')`)
+    check('Móvil: el encabezado y su sección mantienen el fondo al pasar el cursor', await evaluate(`(() => {
+      const header = ${monthHeader}
+      return [header, header.parentElement].every(element =>
+        getComputedStyle(element).backgroundColor === 'rgba(0, 0, 0, 0)')
+    })()`))
+  } finally {
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+  }
+  await clickElement(byAriaLabel('Filtros'))
+  await waitFor('filtros abiertos', `!!document.querySelector('.modal-panel[aria-label="Filtros"]')`)
+  await evaluate(`Promise.all(document.querySelector('.modal-panel[aria-label="Filtros"]').getAnimations().map(animation => animation.finished))`)
+  await clickElement(`document.querySelector('.modal-panel[aria-label="Filtros"] [aria-label="Método de pago"]')`)
+  await waitFor('selector de método abierto', `!!document.querySelector('.search-select-sheet')`)
+  await evaluate(`Promise.all(document.querySelector('.search-select-sheet .modal-panel').getAnimations().map(animation => animation.finished))`)
+  await clickElement(`document.querySelector('.search-select-sheet [role="option"][aria-label="Tarjeta de prueba"]')`)
+  await escapeKey()
+  await waitFor('selector de método cerrado', `!document.querySelector('.search-select-sheet')`)
+  await escapeKey()
+  await waitFor('filtros cerrados', `!document.querySelector('.modal-panel[aria-label="Filtros"]')`)
+  await checkMovementDays(periodHeader, 'Periodo de tarjeta', 2, '-$170.00')
+  await clickElement(byAriaLabel('Filtros'))
+  await waitFor('filtros abiertos para limpiar', `!!document.querySelector('.modal-panel[aria-label="Filtros"]')`)
+  await evaluate(`Promise.all(document.querySelector('.modal-panel[aria-label="Filtros"]').getAnimations().map(animation => animation.finished))`)
+  await clickElement(byAriaLabel('Limpiar filtros'))
+  await escapeKey()
+  await waitFor('filtros cerrados al limpiar', `!document.querySelector('.modal-panel[aria-label="Filtros"]')`)
+
+  const chooseHistoryPreset = async (label) => {
+    const dialog = `document.querySelector('.modal-panel[aria-label="Elegir periodo"]')`
+    await clickElement(byAriaLabel('Elegir periodo'))
+    await waitFor('selector de periodo abierto', `!!(${dialog})`)
+    await evaluate(`Promise.all((${dialog}).getAnimations().map(animation => animation.finished))`)
+    await clickElement(`Array.from((${dialog}).querySelectorAll('.is_Text')).find(el => el.textContent === ${JSON.stringify(label)})`)
+    await waitFor('selector de periodo cerrado', `!(${dialog})`)
+  }
+
+  const summarySelector = `document.querySelector('[aria-label="Resumen de movimientos"]')`
+  await chooseHistoryPreset('Todo el historial')
+  await waitFor('resumen de varios meses', `!!(${summarySelector}) && !!(${monthHeader})`)
+  check('Móvil: el resumen general queda separado de los desplegables', await evaluate(`(() => {
+    const summary = ${summarySelector}
+    const firstGroup = ${monthHeader}
+    const totalBottom = summary.lastElementChild.getBoundingClientRect().bottom
+    return summary.innerText.includes('5 movimientos') && summary.innerText.includes('-$315.00') &&
+      firstGroup.getBoundingClientRect().top - totalBottom >= 31
+  })()`))
+  await chooseHistoryPreset('Este mes')
+  await waitFor('resumen oculto en un solo mes', `!(${summarySelector})`)
+
+  // ── 9d. Desglosar desde el detalle en móvil ────────────────────
   const pendingRow = `document.querySelector('a[href="/movimientos/smoke-payment"]')`
   await waitFor('movimiento pendiente', `!!(${pendingRow})`)
   check('Móvil: el importe ocupa el extremo derecho y la fila indica que está pendiente', await evaluate(`(() => {
@@ -866,11 +1148,59 @@ try {
     return !!payment && /pendiente/i.test(row.innerText) && !row.querySelector('[role="button"]') &&
       Math.abs(row.getBoundingClientRect().right - payment.getBoundingClientRect().right - rightPadding) < 2
   })()`))
+  const movementSearch = `document.querySelector('input[aria-label="Buscar movimiento"]')`
+  const detailDialog = `document.querySelector('[role="dialog"][aria-label="Detalle del movimiento"]')`
+  await clickElement(movementSearch)
+  await send('Input.insertText', { text: 'Compra' })
+  await waitFor('búsqueda de movimientos aplicada', `(${movementSearch}).value === 'Compra'`)
+  await evaluate(`(${movementSearch}).blur()`)
+
+  // En el viewport bajo, la barra flotante puede cubrir el final de la lista.
+  await evaluate(`(() => {
+    (${pendingRow}).scrollIntoView({ block: 'center' })
+    const list = document.querySelector('.screen-scroll')
+    window.smokeMovementOrigin = { list, top: list.scrollTop, size: history.length }
+  })()`)
   await clickElement(pendingRow)
+  await waitFor('detalle abierto en su ruta', `location.pathname === '/movimientos/smoke-payment' && !!(${detailDialog})`)
+  check('Móvil: abrir el detalle agrega una entrada al historial', await evaluate(`
+    history.length === window.smokeMovementOrigin.size + 1
+  `))
+
+  await evaluate('history.back()')
+  await waitFor('vuelta a Movimientos', `location.pathname === '/movimientos' && !(${detailDialog})`)
+  check('Móvil: Atrás conserva la búsqueda, la lista y su scroll', await evaluate(`(() => {
+    const { list, top } = window.smokeMovementOrigin
+    return document.querySelector('.screen-scroll') === list && Math.abs(list.scrollTop - top) < 2 &&
+      (${movementSearch}).value === 'Compra'
+  })()`))
+  await evaluate('history.forward()')
+  check('Móvil: Adelante reabre el detalle en su URL', await waitFor(
+    'detalle reabierto desde el historial',
+    `location.pathname === '/movimientos/smoke-payment' && !!(${detailDialog})`
+  ))
+
+  await evaluate(`Promise.all((${detailDialog}).getAnimations().map(animation => animation.finished))`)
+  await clickElement(byAriaLabel('Cerrar detalle'))
+  check('Móvil: Cerrar detalle vuelve a la entrada anterior', await waitFor(
+    'cierre del detalle sin crear una entrada',
+    `location.pathname === '/movimientos' && !(${detailDialog}) &&
+      history.length === window.smokeMovementOrigin.size + 1`
+  ))
+
+  await evaluate('history.forward()')
+  await waitFor('detalle reabierto para desglosar', `!!(${detailDialog})`)
+  await evaluate(`Promise.all((${detailDialog}).getAnimations().map(animation => animation.finished))`)
   const breakdownAction = byAriaLabel('Desglosar operación')
   await waitFor('acción de desglose en el detalle', `!!(${breakdownAction})`)
   await clickElement(breakdownAction)
   check('Móvil: Desglosar abre el editor desde el detalle', await waitFor('editor de desglose', `!!(${byAriaLabel('Finalizar desglose')})`))
+  await evaluate('history.back()')
+  check('Móvil: Atrás desde el desglose vuelve a Movimientos y cierra los diálogos', await waitFor(
+    'vuelta desde el desglose',
+    `location.pathname === '/movimientos' && !document.querySelector('[role="dialog"]') &&
+      !document.body.classList.contains('modal-scroll-locked') && document.body.style.overflow !== 'hidden'`
+  ))
 
   // ── 10. Consola sin errores propios ────────────────────────────
   // Ignorables: fallos de red esperados por la sesión simulada, el aviso de

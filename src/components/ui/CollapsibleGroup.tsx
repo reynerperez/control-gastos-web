@@ -7,33 +7,50 @@ import { CSS_TRANSITION, focusOutline, TYPO } from '@/constants/ui'
 
 export function CollapsibleGroup({
   title,
+  toggleLabel = title,
   countLabel,
   summary,
   expanded,
   onToggle,
+  variant = 'card',
   children,
 }: {
   title: string
+  toggleLabel?: string
   countLabel: string
-  summary?: string
+  summary?: ReactNode
   expanded: boolean
   onToggle: () => void
+  variant?: 'card' | 'section'
   children: ReactNode
 }) {
+  const section = variant === 'section'
   const contentId = useId()
+  const countId = `${contentId}-count`
+  const summaryId = `${contentId}-summary`
+  const chevron = (
+    <AppIcon name={expanded ? 'chevron-down' : 'chevron-forward'} size={section ? 16 : 14} color={palette.muted} />
+  )
 
   return (
-    <YStack borderRadius="$lg" borderWidth={1} borderColor="$border" backgroundColor="$card" overflow="hidden">
+    <YStack
+      gap={section && expanded ? '$lg' : undefined}
+      borderRadius="$lg"
+      borderWidth={section ? 0 : 1}
+      borderColor="$border"
+      backgroundColor={section ? undefined : '$card'}
+      overflow={section ? undefined : 'hidden'}>
       <XStack
         alignItems="center"
         justifyContent="space-between"
         gap="$md"
-        paddingHorizontal="$md"
-        paddingVertical="$sm"
-        backgroundColor="$background"
+        paddingLeft={section ? '$xs' : '$md'}
+        paddingRight={section ? 0 : '$md'}
+        paddingVertical={section ? '$xs' : '$sm'}
+        backgroundColor={section ? undefined : '$background'}
         cursor="pointer"
         style={{ transition: CSS_TRANSITION }}
-        hoverStyle={{ backgroundColor: '$surfaceHover' }}
+        hoverStyle={section ? undefined : { backgroundColor: '$surfaceHover' }}
         pressStyle={{ opacity: 0.7 }}
         focusVisibleStyle={focusOutline}
         onPress={onToggle}
@@ -48,27 +65,34 @@ export function CollapsibleGroup({
         role="button"
         aria-expanded={expanded}
         aria-controls={contentId}
-        aria-label={`${expanded ? 'Contraer' : 'Expandir'} ${title}`}>
-        <XStack alignItems="center" gap="$sm" minWidth={0}>
-          <AppIcon name={expanded ? 'chevron-down' : 'chevron-forward'} size={14} color={palette.muted} />
-          <Text {...TYPO.label} color="$textSecondary" numberOfLines={1}>
-            {title}
-          </Text>
-          <Text fontSize={11} fontWeight="600" color="$tabIconDefault">
-            · {countLabel}
-          </Text>
+        aria-describedby={section ? (summary ? `${countId} ${summaryId}` : countId) : undefined}
+        aria-label={`${expanded ? 'Contraer' : 'Expandir'} ${toggleLabel}`}>
+        <XStack alignItems="center" gap="$sm" minWidth={0} flex={section ? 1 : undefined}>
+          {section ? null : chevron}
+          {section ? (
+            <YStack flex={1} minWidth={0} gap={2}>
+              <Text {...TYPO.section} fontSize={19} color="$text" numberOfLines={2}>{title}</Text>
+              <Text id={countId} {...TYPO.micro} color="$textSecondary">{countLabel}</Text>
+            </YStack>
+          ) : (
+            <>
+              <Text {...TYPO.label} color="$textSecondary" numberOfLines={1}>{title}</Text>
+              <Text fontSize={11} fontWeight="600" color="$tabIconDefault">· {countLabel}</Text>
+            </>
+          )}
         </XStack>
-        {summary ? (
-          <Text
-            fontSize={12}
-            fontWeight="700"
-            color="$tabIconDefault"
-            style={{ fontVariantNumeric: 'tabular-nums' }}>
-            {summary}
-          </Text>
+        {section || summary ? (
+          <XStack alignItems="center" gap="$sm" flexShrink={0}>
+            {summary ? <YStack id={summaryId}>{summary}</YStack> : null}
+            {section ? chevron : null}
+          </XStack>
         ) : null}
       </XStack>
-      <YStack id={contentId}>{expanded ? children : null}</YStack>
+      <YStack
+        id={contentId}
+        gap={section ? '$lg' : undefined}>
+        {expanded ? children : null}
+      </YStack>
     </YStack>
   )
 }

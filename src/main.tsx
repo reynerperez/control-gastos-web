@@ -14,6 +14,7 @@ createRoot(document.getElementById('root')!).render(
     <TamaguiProvider config={tamaguiConfig} defaultTheme="dark">
       <Theme name="dark">
         <App />
+        <div id="sheet-root" />
       </Theme>
     </TamaguiProvider>
   </StrictMode>

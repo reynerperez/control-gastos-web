@@ -1,14 +1,15 @@
-import { useEffect } from 'react'
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { Spinner, YStack } from 'tamagui'
 
 import { AppShell } from '@/components/layout/AppShell'
 import { TransactionPeek } from '@/components/modals/TransactionPeek'
+import type { TransactionLinkState } from '@/components/ui/TransactionLink'
 import { palette } from '@/constants/theme'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { FiltersProvider } from '@/contexts/FiltersContext'
 import { HolidaysProvider } from '@/contexts/HolidaysContext'
-import { ModalsProvider } from '@/contexts/ModalsContext'
+import { ModalsProvider, useModals } from '@/contexts/ModalsContext'
 import { PeriodProvider } from '@/contexts/PeriodContext'
 import { DataProvider } from '@/hooks/useData'
 import BudgetsScreen from '@/screens/BudgetsScreen'
@@ -39,24 +40,7 @@ export default function App() {
             <FiltersProvider>
               <DataProvider>
                 <ModalsProvider>
-                  <Routes>
-                    <Route path="/login" element={<PublicOnly><LoginScreen /></PublicOnly>} />
-                    <Route path="/registro" element={<PublicOnly><SignupScreen /></PublicOnly>} />
-                    <Route element={<ProtectedLayout />}>
-                      <Route path="/" element={<DashboardScreen />} />
-                      <Route path="/movimientos" element={<TransactionsScreen />} />
-                      <Route path="/movimientos/:id" element={<TransactionDetailScreen />} />
-                      <Route path="/compromisos" element={<CommitmentsScreen />} />
-                      <Route path="/presupuestos" element={<BudgetsScreen />} />
-                      <Route path="/ajustes" element={<SettingsScreen />} />
-                      <Route path="/ajustes/categorias" element={<CategoriesScreen />} />
-                      <Route path="/ajustes/metodos-de-pago" element={<PaymentMethodsScreen />} />
-                      <Route path="/ajustes/espacio" element={<SharedSpaceScreen />} />
-                      <Route path="/ajustes/devtools" element={<DevToolsScreen />} />
-                    </Route>
-                    <Route path="*" element={<Navigate to="/" replace />} />
-                  </Routes>
-                  <TransactionPeek />
+                  <AppRoutes />
                 </ModalsProvider>
               </DataProvider>
             </FiltersProvider>
@@ -64,6 +48,59 @@ export default function App() {
         </HolidaysProvider>
       </AuthProvider>
     </BrowserRouter>
+  )
+}
+
+function AppRoutes() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const match = useMatch('/movimientos/:id')
+  const { session } = useAuth()
+  const { close: closeModals } = useModals()
+  const background = session && match
+    ? (location.state as TransactionLinkState | null)?.transactionOrigin
+    : undefined
+  const peekId = background ? match?.params.id : undefined
+  const activePeekEntry = useRef<string | undefined>(undefined)
+
+  useLayoutEffect(() => {
+    if (!peekId) return
+    activePeekEntry.current = location.key
+    return () => {
+      activePeekEntry.current = undefined
+      closeModals()
+    }
+  }, [peekId, location.key, closeModals])
+
+  const closePeek = useCallback(() => {
+    // Ignora cierres duplicados o guardados que resuelven tras volver atrás.
+    if (activePeekEntry.current !== location.key) return
+    activePeekEntry.current = undefined
+    navigate(-1)
+  }, [location.key, navigate])
+
+  return (
+    <>
+      {/* Conserva el montaje, la búsqueda y el scroll de la pantalla de origen. */}
+      <Routes location={background ?? location}>
+        <Route path="/login" element={<PublicOnly><LoginScreen /></PublicOnly>} />
+        <Route path="/registro" element={<PublicOnly><SignupScreen /></PublicOnly>} />
+        <Route element={<ProtectedLayout />}>
+          <Route path="/" element={<DashboardScreen />} />
+          <Route path="/movimientos" element={<TransactionsScreen />} />
+          <Route path="/movimientos/:id" element={<TransactionDetailScreen />} />
+          <Route path="/compromisos" element={<CommitmentsScreen />} />
+          <Route path="/presupuestos" element={<BudgetsScreen />} />
+          <Route path="/ajustes" element={<SettingsScreen />} />
+          <Route path="/ajustes/categorias" element={<CategoriesScreen />} />
+          <Route path="/ajustes/metodos-de-pago" element={<PaymentMethodsScreen />} />
+          <Route path="/ajustes/espacio" element={<SharedSpaceScreen />} />
+          <Route path="/ajustes/devtools" element={<DevToolsScreen />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <TransactionPeek id={peekId} onClose={closePeek} />
+    </>
   )
 }
 

@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { Button } from '@/components/ui/Button'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { FormError, SectionLabel, TextInput } from '@/components/ui/Field'
 import { AppIcon, ICON_OPTIONS } from '@/components/ui/Icon'
-import { Modal } from '@/components/ui/Modal'
+import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { palette } from '@/constants/theme'
 import { COLOR_OPTIONS } from '@/constants/settings'
 import { useData } from '@/hooks/useData'
@@ -24,6 +24,7 @@ type Props = {
  * Se monta con `key` desde la pantalla, así el estado inicial es correcto.
  */
 export function CategoryEditorModal({ editing, creating, onClose }: Props) {
+  const modal = useRef<ModalHandle>(null)
   const { addCategory, updateCategory, deleteCategory } = useData()
 
   const [name, setName] = useState(editing?.name ?? '')
@@ -59,7 +60,7 @@ export function CategoryEditorModal({ editing, creating, onClose }: Props) {
           requires_breakdown: requiresBreakdown,
         })
       }
-      onClose()
+      modal.current?.()
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -77,7 +78,7 @@ export function CategoryEditorModal({ editing, creating, onClose }: Props) {
     setSaving(true)
     try {
       await deleteCategory(editing.id)
-      onClose()
+      modal.current?.()
     } catch (e) {
       setError((e as Error).message)
       setSaving(false)
@@ -86,6 +87,7 @@ export function CategoryEditorModal({ editing, creating, onClose }: Props) {
 
   return (
     <Modal
+      ref={modal}
       open
       onClose={onClose}
       title={editing ? 'Editar categoría' : 'Nueva categoría'}

@@ -1,7 +1,9 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Input, Popover, Text, View, XStack, YStack } from 'tamagui'
 
-import { useTouchInput } from '@/hooks/useTouchInput'
+import { useMobileSheet } from '@/hooks/useMobileSheet'
+import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { AppIcon } from '@/components/ui/Icon'
 import { CONTROL_HEIGHT, shadow, CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import { palette } from '@/constants/theme'
@@ -11,8 +13,7 @@ import { revealInScrollArea } from '@/utils/revealInScrollArea'
  * SearchSelect — combobox web con búsqueda (escribir para filtrar).
  *
  * Sustituye a las rejillas de chips (categorías / métodos de pago) por un
- * único campo que se despliega en un popover flotante. Pensado para listas
- * largas: reduce el ruido visual del formulario.
+ * único campo con búsqueda: se abre en una hoja móvil o un popover de escritorio.
  *
  * - Renderiza la lista en un portal (Popover), así no la recorta el modal.
  * - Filtrar es insensible a mayúsculas y acentos.
@@ -171,6 +172,7 @@ function OptionRow({
   index,
   onHover,
   onPress,
+  keepSearchFocus,
 }: {
   option: SelectOption
   selected: boolean
@@ -179,6 +181,7 @@ function OptionRow({
   index: number
   onHover: () => void
   onPress: () => void
+  keepSearchFocus: boolean
 }) {
   return (
     <XStack
@@ -194,6 +197,7 @@ function OptionRow({
       backgroundColor={highlighted ? '$surfaceHover' : 'transparent'}
       style={{ transition: CSS_TRANSITION }}
       hoverStyle={{ backgroundColor: '$surfaceHover' }}
+      onPointerDown={keepSearchFocus ? (event) => event.preventDefault() : undefined}
       onMouseEnter={onHover}
       onPress={onPress}>
       {option.icon ? (
@@ -237,7 +241,7 @@ export function SearchSelect(props: SearchSelectProps) {
     showLeadingIcon = true,
     onOpenChange,
   } = props
-  const touch = useTouchInput()
+  const mobile = useMobileSheet()
   const multiple = props.multiple === true
   const inline = variant === 'inline'
   const interactive = !disabled && !readOnly
@@ -249,74 +253,43 @@ export function SearchSelect(props: SearchSelectProps) {
   const selectedOptions = options.filter((option) => selectedIds.includes(option.id))
 
   const [open, setOpen] = useState(false)
-  const [closing, setClosing] = useState(false)
   const [query, setQuery] = useState('')
   const [highlight, setHighlight] = useState(0)
   const [width, setWidth] = useState<number | undefined>(undefined)
   const triggerRef = useRef<HTMLElement | null>(null)
   const listRef = useRef<HTMLElement | null>(null)
-  const inputRef = useRef<any>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const openRef = useRef(false)
-  const closeTimer = useRef<number | undefined>(undefined)
+  const sheet = useRef<ModalHandle>(null)
+  const openedWithKeyboard = useRef(false)
 
   const changeOpen = (next: boolean) => {
     if (openRef.current === next) return
-    const commit = () => {
-      openRef.current = next
-      setOpen(next)
-      setClosing(false)
-      closeTimer.current = undefined
-      onOpenChange?.(next)
-    }
-    if (!next && touch && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      if (closeTimer.current !== undefined) return
-      setClosing(true)
-      closeTimer.current = window.setTimeout(commit, 180)
-    } else {
-      commit()
-    }
+    openRef.current = next
+    setOpen(next)
+    onOpenChange?.(next)
   }
 
-  useEffect(() => () => window.clearTimeout(closeTimer.current), [])
-
-  const dismissFromBackdrop = useEffectEvent(() => changeOpen(false))
-
-  useEffect(() => {
-    const viewport = window.visualViewport
-    const frame = listRef.current?.closest('.search-select-centered')?.parentElement
-    if (!touch || !open || !frame) return
-    const sync = () => {
-      if (!viewport) return
-      frame.style.setProperty('--search-viewport-top', viewport.offsetTop + 'px')
-      frame.style.setProperty('--search-viewport-height', viewport.height + 'px')
-    }
-    const blockBackdropFocus = (event: PointerEvent) => {
-      if (event.target === frame) event.preventDefault()
-    }
-    const closeFromBackdrop = (event: MouseEvent) => {
-      if (event.target !== frame) return
-      event.preventDefault()
-      event.stopPropagation()
-      dismissFromBackdrop()
-    }
-    sync()
-    viewport?.addEventListener('resize', sync)
-    viewport?.addEventListener('scroll', sync)
-    frame.addEventListener('pointerdown', blockBackdropFocus)
-    frame.addEventListener('click', closeFromBackdrop)
-    return () => {
-      viewport?.removeEventListener('resize', sync)
-      viewport?.removeEventListener('scroll', sync)
-      frame.removeEventListener('pointerdown', blockBackdropFocus)
-      frame.removeEventListener('click', closeFromBackdrop)
-      frame.style.removeProperty('--search-viewport-top')
-      frame.style.removeProperty('--search-viewport-height')
-    }
-  }, [open, touch])
-
-  /** Al cerrar desde el propio selector, la fila recupera el foco. */
   const restoreTriggerFocus = () => {
-    window.setTimeout(() => triggerRef.current?.focus?.(), 0)
+    window.requestAnimationFrame(() => {
+      if (!mobile || document.activeElement === document.body) {
+        triggerRef.current?.focus({ preventScroll: true })
+      }
+    })
+  }
+
+  const finishSheet = () => {
+    changeOpen(false)
+    if (openedWithKeyboard.current) restoreTriggerFocus()
+  }
+
+  const dismiss = () => {
+    if (mobile) {
+      sheet.current?.()
+    } else {
+      changeOpen(false)
+      restoreTriggerFocus()
+    }
   }
 
   const filtered = useMemo(() => filterOptions(options, query), [options, query])
@@ -328,12 +301,12 @@ export function SearchSelect(props: SearchSelectProps) {
       setHighlight(0)
       return
     }
+    if (mobile) return
     const rect = triggerRef.current?.getBoundingClientRect()
     if (rect) setWidth(rect.width)
-    if (touch) return
     const timer = setTimeout(() => inputRef.current?.focus?.(), 30)
     return () => clearTimeout(timer)
-  }, [open, touch])
+  }, [open, mobile])
 
   useEffect(() => {
     setHighlight(0)
@@ -344,11 +317,12 @@ export function SearchSelect(props: SearchSelectProps) {
     if (!open) return
     const list = listRef.current
     const option = list?.querySelector(`[data-option-index="${highlight}"]`)
-    if (list && option) revealInScrollArea(list, option)
-  }, [highlight, open])
+    const scroller = mobile ? list?.closest<HTMLElement>('.modal-body') : list
+    if (scroller && option) revealInScrollArea(scroller, option)
+  }, [highlight, open, mobile])
 
   const choose = (id: string) => {
-    if (!interactive || closeTimer.current !== undefined) return
+    if (!interactive) return
     if (props.multiple) {
       const next = selectedIds.includes(id)
         ? selectedIds.filter((value) => value !== id)
@@ -357,8 +331,7 @@ export function SearchSelect(props: SearchSelectProps) {
       setQuery('')
     } else {
       props.onChange(id)
-      changeOpen(false)
-      restoreTriggerFocus()
+      dismiss()
     }
   }
 
@@ -384,8 +357,7 @@ export function SearchSelect(props: SearchSelectProps) {
     } else if (event.key === 'Escape') {
       // Cierra el selector sin cerrar el modal que lo contiene
       event.stopPropagation()
-      changeOpen(false)
-      restoreTriggerFocus()
+      dismiss()
     }
   }
 
@@ -399,115 +371,207 @@ export function SearchSelect(props: SearchSelectProps) {
 
   const hasSelection = selectedOptions.length > 0
 
+  const trigger = (
+    <XStack
+      ref={triggerRef as never}
+      width={inline ? '100%' : undefined}
+      role="button"
+      aria-label={ariaLabel}
+      aria-haspopup={mobile ? 'dialog' : 'listbox'}
+      aria-expanded={interactive ? open : undefined}
+      aria-disabled={!interactive}
+      aria-readonly={readOnly}
+      alignItems="center"
+      gap={inline ? 4 : '$sm'}
+      height={inline ? 26 : CONTROL_HEIGHT}
+      paddingHorizontal={inline ? 4 : '$md'}
+      borderRadius={inline ? '$sm' : '$md'}
+      borderWidth={inline ? 0 : 1}
+      borderColor={inline ? 'transparent' : open ? '$textSecondary' : '$border'}
+      backgroundColor={inline ? 'transparent' : '$card'}
+      opacity={disabled ? 0.5 : 1}
+      cursor={interactive ? 'pointer' : 'default'}
+      style={{ transition: CSS_TRANSITION }}
+      hoverStyle={
+        interactive && !inline
+          ? { borderColor: open ? '$textSecondary' : '$borderStrong' }
+          : undefined
+      }
+      pressStyle={interactive ? { opacity: 0.9 } : undefined}
+      focusVisibleStyle={
+        !interactive
+          ? undefined
+          : inline
+            ? { outlineWidth: 0, outlineStyle: 'none' }
+            : focusOutline
+      }
+      onPointerDown={mobile && interactive ? (event) => {
+        openedWithKeyboard.current = false
+        event.preventDefault()
+      } : undefined}
+      onPress={mobile && interactive ? () => changeOpen(true) : undefined}
+      onKeyDown={(event) => {
+        if (!interactive) return
+        const key = (event as unknown as { key?: string }).key
+        if (key === 'Enter' || key === ' ' || key === 'ArrowDown') {
+          event.preventDefault()
+          openedWithKeyboard.current = true
+          changeOpen(true)
+        }
+      }}
+      tabIndex={interactive ? 0 : -1}>
+      {showLeadingIcon && selectedOptions[0]?.icon ? (
+        <AppIcon
+          name={selectedOptions[0].icon}
+          size={inline ? 16 : 18}
+          color={selectedOptions[0].color ?? palette.primary}
+        />
+      ) : showLeadingIcon && leadingIcon ? (
+        <AppIcon
+          name={leadingIcon}
+          size={inline ? 16 : 18}
+          color={palette.muted}
+        />
+      ) : null}
+      <Text
+        flex={1}
+        minWidth={0}
+        fontSize={15}
+        fontWeight={inline ? '600' : undefined}
+        numberOfLines={1}
+        color={hasSelection ? '$text' : '$tabIconDefault'}>
+        {summary}
+      </Text>
+      {!inline && !multiple && selectedOptions[0]?.badge ? (
+        <RecommendedDot label={selectedOptions[0].badge} />
+      ) : null}
+      {!inline && !multiple && hasSelection && interactive ? (
+        <XStack
+          cursor="pointer"
+          pressStyle={{ opacity: 0.6 }}
+          aria-label={`Quitar ${ariaLabel}`}
+          role="button"
+          onPress={(event) => {
+            event.stopPropagation()
+            clearSelection()
+          }}>
+          <AppIcon name="close-circle" size={16} color="#64748B" />
+        </XStack>
+      ) : null}
+      {inline ? (
+        <XStack
+          className="inline-field-affordance"
+          width={16}
+          height={18}
+          alignItems="center"
+          justifyContent="center"
+          flexShrink={0}>
+          <AppIcon name="chevron-down" size={14} color={palette.muted} />
+        </XStack>
+      ) : (
+        <AppIcon name="chevron-down" size={18} color={palette.muted} />
+      )}
+    </XStack>
+  )
+
+  const search = (
+    <XStack
+      className="search-select-input"
+      alignItems="center"
+      gap="$sm"
+      paddingHorizontal="$md"
+      height={44}
+      borderBottomWidth={1}
+      borderBottomColor="$border">
+      <AppIcon name="search" size={16} color={palette.muted} />
+      <Input
+        ref={(node) => { inputRef.current = node instanceof HTMLInputElement ? node : null }}
+        unstyled
+        flex={1}
+        height={44}
+        fontSize={14}
+        color="$text"
+        placeholderTextColor="$tabIconDefault"
+        placeholder={searchPlaceholder}
+        value={query}
+        onChangeText={(text) => {
+          setQuery(text)
+          if (!open) changeOpen(true)
+        }}
+        onKeyDown={onSearchKeyDown as never}
+        aria-label={`Buscar ${ariaLabel}`}
+      />
+      {query ? (
+        <XStack
+          cursor="pointer"
+          pressStyle={{ opacity: 0.6 }}
+          onPointerDown={mobile ? (event) => event.preventDefault() : undefined}
+          onPress={() => setQuery('')}
+          aria-label="Limpiar búsqueda"
+          role="button">
+          <AppIcon name="close-circle" size={16} color="#64748B" />
+        </XStack>
+      ) : null}
+    </XStack>
+  )
+
+  const results = (
+    <YStack
+      ref={listRef as never}
+      className="search-select-options"
+      role={'listbox' as never}
+      aria-label={ariaLabel}
+      aria-multiselectable={multiple || undefined}
+      maxHeight={mobile ? undefined : 260}
+      style={mobile ? undefined : { overflowY: 'auto' }}>
+      {filtered.length === 0 ? (
+        <Text padding="$md" fontSize={13} color="$tabIconDefault">
+          {emptyMessage}
+        </Text>
+      ) : (
+        filtered.map((option, index) => (
+          <OptionRow
+            key={option.id}
+            option={option}
+            index={index}
+            selected={selectedIds.includes(option.id)}
+            highlighted={highlight === index}
+            multiple={multiple}
+            keepSearchFocus={mobile}
+            onHover={() => setHighlight(index)}
+            onPress={() => choose(option.id)}
+          />
+        ))
+      )}
+    </YStack>
+  )
+
+  if (mobile) {
+    const host = open ? document.getElementById('sheet-root') : null
+    return (
+      <>
+        {trigger}
+        {host ? createPortal(
+          <Modal ref={sheet} open onClose={finishSheet} title={ariaLabel}
+            className="search-select-sheet" bodyHeader={search}>
+            {results}
+          </Modal>,
+          host
+        ) : null}
+      </>
+    )
+  }
+
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
-        if (!interactive) return
-        changeOpen(next)
+        if (interactive) changeOpen(next)
       }}
       placement="bottom-start"
       zIndex={100000}>
-      <Popover.Trigger asChild disabled={!interactive}>
-        <XStack
-          ref={triggerRef as never}
-          width={inline ? '100%' : undefined}
-          role="button"
-          aria-label={ariaLabel}
-          aria-haspopup="listbox"
-          aria-expanded={interactive ? open : undefined}
-          aria-disabled={!interactive}
-          aria-readonly={readOnly}
-          alignItems="center"
-          gap={inline ? 4 : '$sm'}
-          height={inline ? 26 : CONTROL_HEIGHT}
-          paddingHorizontal={inline ? 4 : '$md'}
-          borderRadius={inline ? '$sm' : '$md'}
-          borderWidth={inline ? 0 : 1}
-          borderColor={inline ? 'transparent' : open ? '$textSecondary' : '$border'}
-          backgroundColor={inline ? 'transparent' : '$card'}
-          opacity={disabled ? 0.5 : 1}
-          cursor={interactive ? 'pointer' : 'default'}
-          style={{ transition: CSS_TRANSITION }}
-          hoverStyle={
-            interactive && !inline
-              ? { borderColor: open ? '$textSecondary' : '$borderStrong' }
-              : undefined
-          }
-          pressStyle={interactive ? { opacity: 0.9 } : undefined}
-          focusVisibleStyle={
-            !interactive
-              ? undefined
-              : inline
-                ? { outlineWidth: 0, outlineStyle: 'none' }
-                : focusOutline
-          }
-          onKeyDown={(event) => {
-            if (!interactive) return
-            const key = (event as unknown as { key?: string }).key
-            if (key === 'Enter' || key === ' ' || key === 'ArrowDown') {
-              event.preventDefault()
-              changeOpen(true)
-            }
-          }}
-          tabIndex={interactive ? 0 : -1}>
-          {showLeadingIcon && selectedOptions[0]?.icon ? (
-            <AppIcon
-              name={selectedOptions[0].icon}
-              size={inline ? 16 : 18}
-              color={selectedOptions[0].color ?? palette.primary}
-            />
-          ) : showLeadingIcon && leadingIcon ? (
-            <AppIcon
-              name={leadingIcon}
-              size={inline ? 16 : 18}
-              color={palette.muted}
-            />
-          ) : null}
-          <Text
-            flex={1}
-            minWidth={0}
-            fontSize={15}
-            fontWeight={inline ? '600' : undefined}
-            numberOfLines={1}
-            color={hasSelection ? '$text' : '$tabIconDefault'}>
-            {summary}
-          </Text>
-          {!inline && !multiple && selectedOptions[0]?.badge ? (
-            <RecommendedDot label={selectedOptions[0].badge} />
-          ) : null}
-          {!inline && !multiple && hasSelection && interactive ? (
-            <XStack
-              cursor="pointer"
-              pressStyle={{ opacity: 0.6 }}
-              aria-label={`Quitar ${ariaLabel}`}
-              role="button"
-              onPress={(event) => {
-                event.stopPropagation()
-                clearSelection()
-              }}>
-              <AppIcon name="close-circle" size={16} color="#64748B" />
-            </XStack>
-          ) : null}
-          {inline ? (
-            <XStack
-              className="inline-field-affordance"
-              width={16}
-              height={18}
-              alignItems="center"
-              justifyContent="center"
-              flexShrink={0}>
-              <AppIcon name="chevron-down" size={14} color={palette.muted} />
-            </XStack>
-          ) : (
-            <AppIcon name="chevron-down" size={18} color={palette.muted} />
-          )}
-        </XStack>
-      </Popover.Trigger>
-
+      <Popover.Trigger asChild disabled={!interactive}>{trigger}</Popover.Trigger>
       <Popover.Content
-        className={touch ? (closing ? 'search-select-centered is-closing' : 'search-select-centered') : undefined}
-        onOpenAutoFocus={touch ? (event) => event.preventDefault() : undefined}
         width={width}
         minWidth={240}
         padding={0}
@@ -517,70 +581,9 @@ export function SearchSelect(props: SearchSelectProps) {
         backgroundColor="$card"
         overflow="hidden"
         {...shadow.raised}>
-        <YStack width="100%" style={touch ? undefined : { animation: 'popover-in 120ms ease-out' }}>
-          <XStack
-            alignItems="center"
-            gap="$sm"
-            paddingHorizontal="$md"
-            height={44}
-            borderBottomWidth={1}
-            borderBottomColor="$border">
-            <AppIcon name="search" size={16} color={palette.muted} />
-            <Input
-              ref={inputRef}
-              unstyled
-              flex={1}
-              height={44}
-              fontSize={14}
-              color="$text"
-              placeholderTextColor="$tabIconDefault"
-              placeholder={searchPlaceholder}
-              value={query}
-              onChangeText={(text) => {
-                setQuery(text)
-                if (!open) changeOpen(true)
-              }}
-              onKeyDown={onSearchKeyDown as never}
-              aria-label={`Buscar ${ariaLabel}`}
-            />
-            {query ? (
-              <XStack
-                cursor="pointer"
-                pressStyle={{ opacity: 0.6 }}
-                onPress={() => setQuery('')}
-                aria-label="Limpiar búsqueda"
-                role="button">
-                <AppIcon name="close-circle" size={16} color="#64748B" />
-              </XStack>
-            ) : null}
-          </XStack>
-
-          <YStack
-            ref={listRef as never}
-            className="search-select-options"
-            role={'listbox' as never}
-            aria-label={ariaLabel}
-            maxHeight={260}
-            style={{ overflowY: 'auto' }}>
-            {filtered.length === 0 ? (
-              <Text padding="$md" fontSize={13} color="$tabIconDefault">
-                {emptyMessage}
-              </Text>
-            ) : (
-              filtered.map((option, index) => (
-                <OptionRow
-                  key={option.id}
-                  option={option}
-                  index={index}
-                  selected={selectedIds.includes(option.id)}
-                  highlighted={highlight === index}
-                  multiple={multiple}
-                  onHover={() => setHighlight(index)}
-                  onPress={() => choose(option.id)}
-                />
-              ))
-            )}
-          </YStack>
+        <YStack width="100%" style={{ animation: 'popover-in 120ms ease-out' }}>
+          {search}
+          {results}
         </YStack>
       </Popover.Content>
     </Popover>

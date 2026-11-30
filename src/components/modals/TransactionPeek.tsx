@@ -1,51 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 
 import { TransactionDetailContent } from '@/components/transaction/TransactionDetailContent'
-import { useModals } from '@/contexts/ModalsContext'
 import { useData } from '@/hooks/useData'
 
-/**
- * Side peek de movimientos, montado una sola vez para toda la app.
- * Cualquier pantalla puede abrirlo con `openTransactionPeek(id)`.
- *
- * El panel y sus acciones de header viven en `TransactionDetailContent` para
- * compartir el estado del candado con el contenido.
- */
-export function TransactionPeek() {
-  const location = useLocation()
-  const { peekTransactionId, closeTransactionPeek } = useModals()
+/** Mantiene el último detalle montado mientras se anima el cierre del panel. */
+export function TransactionPeek({ id, onClose }: { id?: string; onClose: () => void }) {
   const { transactions, loading } = useData()
-  const previousPath = useRef(location.pathname)
-  // Se conserva el último id para que el panel siga montado durante el slide
-  // de salida; `open` es lo que le dice a SidePeek que ya debe cerrarse.
-  const [displayedId, setDisplayedId] = useState<string | null>(null)
+  const [displayedId, setDisplayedId] = useState<string | undefined>()
 
-  // Se sincroniza durante el render (no en un effect) para que el contenido
-  // nuevo esté listo en el mismo commit en que se abre el peek.
-  if (peekTransactionId && peekTransactionId !== displayedId) {
-    setDisplayedId(peekTransactionId)
-  }
+  if (id && id !== displayedId) setDisplayedId(id)
 
-  // Al navegar a otra pantalla el peek deja de tener sentido: se cierra.
+  const transactionId = id ?? displayedId
+  const exists = Boolean(id) && transactions.some((item) => item.id === id)
+
+  // Si el movimiento se elimina, volvemos a la pantalla anterior.
   useEffect(() => {
-    if (previousPath.current === location.pathname) return
-    previousPath.current = location.pathname
-    closeTransactionPeek()
-  }, [location.pathname, closeTransactionPeek])
-
-  const transactionId = peekTransactionId ?? displayedId
-  const open = Boolean(peekTransactionId)
-  const transaction = transactionId
-    ? transactions.find((item) => item.id === transactionId)
-    : undefined
-
-  // Si el movimiento se elimina (desde el formulario o el propio peek),
-  // cerramos el panel en lugar de dejar un detalle vacío.
-  useEffect(() => {
-    if (!peekTransactionId || loading) return
-    if (!transaction) closeTransactionPeek()
-  }, [peekTransactionId, loading, transaction, closeTransactionPeek])
+    if (id && !loading && !exists) onClose()
+  }, [id, loading, exists, onClose])
 
   if (!transactionId) return null
 
@@ -53,8 +24,8 @@ export function TransactionPeek() {
     <TransactionDetailContent
       transactionId={transactionId}
       variant="peek"
-      open={open}
-      onClose={closeTransactionPeek}
+      open={Boolean(id)}
+      onClose={onClose}
     />
   )
 }
