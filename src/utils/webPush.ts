@@ -323,7 +323,12 @@ export async function getPushSubscription(): Promise<PushSubscriptionJSON | null
   return subscription ? subscription.toJSON() : null
 }
 
-export async function subscribeToPush(vapidPublicKey: string): Promise<PushSubscriptionJSON> {
+export const configuredVapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY?.trim() ?? ''
+
+export async function subscribeToPush(
+  vapidPublicKey: string,
+  { replace = false }: { replace?: boolean } = {},
+): Promise<PushSubscriptionJSON> {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
     throw new Error('Este navegador no soporta Push API.')
   }
@@ -331,10 +336,23 @@ export async function subscribeToPush(vapidPublicKey: string): Promise<PushSubsc
     throw new Error('Escribe o genera una clave pública VAPID para suscribirte.')
   }
   const applicationServerKey = decodeVapidPublicKey(vapidPublicKey)
-  await requestNotificationPermission()
+  if (await requestNotificationPermission() !== 'granted') {
+    throw new Error('Permite las notificaciones para activar este dispositivo.')
+  }
   const registration = await registerServiceWorker()
   const existing = await registration.pushManager.getSubscription()
-  if (existing) return existing.toJSON()
+  if (existing) {
+    const currentKey = existing.options.applicationServerKey
+    if (currentKey && encodeBase64Url(new Uint8Array(currentKey)) === encodeBase64Url(applicationServerKey)) {
+      return existing.toJSON()
+    }
+    if (!replace) {
+      throw new Error('Ya existe una suscripción con otra clave VAPID. Cancélala antes de cambiar de clave.')
+    }
+    if (!await existing.unsubscribe()) {
+      throw new Error('No se pudo reemplazar la suscripción anterior.')
+    }
+  }
 
   const subscription = await registration.pushManager.subscribe({
     userVisibleOnly: true,

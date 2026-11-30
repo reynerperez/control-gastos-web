@@ -36,6 +36,7 @@ export function PaymentMethodEditorModal({
   const [name, setName] = useState(editing?.name ?? '')
   const [type, setType] = useState<PaymentMethodType>(editing?.type ?? 'cash')
   const [cardholderName, setCardholderName] = useState(editing?.cardholder_name ?? '')
+  const [lastFourDigits, setLastFourDigits] = useState(editing?.last_four_digits ?? '')
   const [closingDay, setClosingDay] = useState(
     editing?.closing_day ? String(editing.closing_day) : ''
   )
@@ -101,6 +102,10 @@ export function PaymentMethodEditorModal({
       setError('Escribe un nombre para el método de pago.')
       return
     }
+    if (type !== 'cash' && lastFourDigits && !/^[0-9]{4}$/.test(lastFourDigits)) {
+      setError('La terminación de la tarjeta debe tener exactamente cuatro dígitos.')
+      return
+    }
     if (parsedClosing !== null && (parsedClosing < 1 || parsedClosing > 31)) {
       setError('El día de corte debe estar entre 1 y 31.')
       return
@@ -134,6 +139,7 @@ export function PaymentMethodEditorModal({
         type,
         cardholder_name:
           type === 'cash' ? null : cardholderName.trim() || null,
+        last_four_digits: type === 'cash' ? null : lastFourDigits || null,
         closing_day: isFinancedPaymentMethod(type) ? parsedClosing : null,
         grace_days: isFinancedPaymentMethod(type) ? parsedGrace ?? 20 : 20,
         grace_days_type: isFinancedPaymentMethod(type) ? graceType : ('natural' as const),
@@ -248,6 +254,20 @@ export function PaymentMethodEditorModal({
             onChangeText={setCardholderName}
             placeholder="Ej. Reyner Pérez"
             aria-label="Nombre del titular de la tarjeta"
+          />
+        </YStack>
+      ) : null}
+
+      {type !== 'cash' ? (
+        <YStack gap="$sm">
+          <SectionLabel hint="Opcional">Últimos cuatro dígitos</SectionLabel>
+          <TextInput
+            value={lastFourDigits}
+            onChangeText={setLastFourDigits}
+            placeholder="Ej. 0042"
+            inputMode="numeric"
+            autoComplete="off"
+            aria-label="Últimos cuatro dígitos de la tarjeta"
           />
         </YStack>
       ) : null}

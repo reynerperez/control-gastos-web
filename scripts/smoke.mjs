@@ -354,6 +354,7 @@ try {
   await send('Page.navigate', { url: `${BASE}/ajustes` })
   await waitFor('pantalla de ajustes', `document.body.innerText.includes('Configuración')`)
   check('Ajustes: perfil y accesos a secciones', await hasText('smoke@test.local', 'Cerrar sesión', 'Categorías', 'Métodos de pago', 'Espacio compartido', 'DevTools'))
+  check('Ajustes: preferencias de notificaciones', await hasText('Notificaciones', 'Este dispositivo', 'Recordatorios de pago', 'Cambio de tarjeta recomendada'))
 
   check(
     'Versión: etiquetas consistentes en título y Ajustes',
@@ -364,8 +365,8 @@ try {
   // DevTools: playground de notificaciones web push
   check('Ajustes: abre DevTools', await clickElement(byAriaLabel('DevTools')))
   await waitFor(
-    'pantalla de devtools',
-    `document.body.innerText.includes('Playground de notificaciones web push')`
+    'pantalla de DevTools',
+    `location.pathname === '/ajustes/devtools' && document.body.innerText.includes('Registro de eventos')`
   )
   check(
     'DevTools: estado, composición y entrega',
@@ -376,7 +377,8 @@ try {
       'Presets',
       'Entrega',
       'Suscripción push',
-      'Registro de eventos'
+      'Registro de eventos',
+      'Enviar prueba a mi espacio'
     )
   )
   check(
@@ -423,6 +425,21 @@ try {
   check('Métodos de pago: abre modal', await clickElement(byAriaLabel('Agregar método de pago')))
   await waitFor('modal de método de pago', `document.body.innerText.toLowerCase().includes('día de corte') || document.body.innerText.toLowerCase().includes('nombre')`)
   check('Modal pago: tipos y nombre', await hasText('Nombre', 'Efectivo', 'Débito', 'Crédito', 'Departamental'))
+
+  const lastFourInput = `document.querySelector('input[aria-label="Últimos cuatro dígitos de la tarjeta"]')`
+  check('Modal pago: efectivo no muestra la terminación', await evaluate(`!${lastFourInput}`))
+  check('Modal pago: elige Débito', await clickElement(byAriaLabel('Tipo Débito')))
+  await waitFor('campo de terminación', `!!${lastFourInput}`)
+  await clickElement(`document.querySelector('input[aria-label="Nombre del método de pago"]')`)
+  await send('Input.insertText', { text: 'Tarjeta de prueba' })
+  await clickElement(lastFourInput)
+  await send('Input.insertText', { text: '004' })
+  await clickElement(byAriaLabel('Guardar'))
+  await waitFor('terminación inválida', `document.body.innerText.includes('debe tener exactamente cuatro dígitos')`)
+  check('Modal pago: rechaza una terminación incompleta', await hasText('La terminación de la tarjeta debe tener exactamente cuatro dígitos.'))
+  await clickElement(lastFourInput)
+  await send('Input.insertText', { text: '2' })
+  check('Modal pago: conserva los ceros iniciales', await evaluate(`${lastFourInput}.value === '0042'`))
 
   // Crédito con día fijo de pago
   check('Modal pago: elige Crédito', await clickElement(byAriaLabel('Tipo Crédito')))
@@ -536,6 +553,27 @@ try {
     })()`)
   )
   check(
+    'Móvil: la barra de scroll conserva el centrado y el ancho útil',
+    await evaluate(`(() => {
+      const content = document.querySelector('.screen-content-inner')
+      const scroller = content.closest('.screen-scroll')
+      const header = document.querySelector('.app-header')
+      const headerBounds = header.getBoundingClientRect()
+      const bounds = content.getBoundingClientRect()
+      const headerStyle = getComputedStyle(header)
+      const leftGap = bounds.left - headerBounds.left
+      const rightGap = headerBounds.right - bounds.right
+      const initialScroll = scroller.scrollTop
+      scroller.scrollTop = initialScroll + 48
+      const canScroll = scroller.scrollTop > initialScroll
+      scroller.scrollTop = initialScroll
+      const scrollbarVisible = getComputedStyle(scroller).scrollbarWidth !== 'none' &&
+        getComputedStyle(scroller, '::-webkit-scrollbar').display !== 'none'
+      return canScroll && scrollbarVisible && Math.abs(leftGap - rightGap) < 1 &&
+        Math.abs(leftGap - parseFloat(headerStyle.paddingLeft)) < 1
+    })()`)
+  )
+  check(
     'Móvil: el contenido reserva espacio para la barra y el FAB',
     await evaluate(`(() => {
       const shell = document.querySelector('.app-shell')
@@ -592,18 +630,40 @@ try {
   // El cuerpo del modal debe caber en el panel (si el contenido se sale, los
   // clics —p. ej. al elegir un método de pago— caen en el backdrop y lo cierran).
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 600, deviceScaleFactor: 2, mobile: true })
+  const { identifier: delayHistoryScript } = await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      const fetch = window.fetch.bind(window)
+      const historyReady = new Promise((resolve) => { window.releaseSmokeHistory = resolve })
+      window.fetch = async (input, options) => {
+        const url = new URL(input instanceof Request ? input.url : input, location.href)
+        if (url.pathname.endsWith('/rest/v1/transactions')) {
+          await historyReady
+          const today = new Date()
+          const date = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), '01'].join('-')
+          return Response.json([{
+            id: 'smoke-payment', operation_id: 'smoke-operation', amount: 125, payment_method_id: 'smoke-cash',
+            purchase_type: 'one_time', payment_method: { id: 'smoke-cash', name: 'Efectivo', type: 'cash' },
+            operation: {
+              id: 'smoke-operation', user_id: ${JSON.stringify(userId)}, type: 'expense', amount: 125,
+              date, merchant: 'Compra de prueba', breakdown_status: 'pending', version: 1, details: [],
+            },
+          }])
+        }
+        return fetch(input, options)
+      }
+    })()`,
+  })
   await send('Page.navigate', { url: `${BASE}/movimientos` })
-  await waitFor('pantalla de movimientos', `!!document.querySelector('input[placeholder^="Buscar por comercio"]')`)
-  await waitFor(
-    'botón de alta habilitado',
-    `(() => {
-      const el = [...document.querySelectorAll('[aria-label]')].find((n) => n.getAttribute('aria-label') === '+ Nuevo movimiento')
-      return !!el && el.getAttribute('aria-disabled') !== 'true'
-    })()`
-  )
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: delayHistoryScript })
+  await waitFor('historial cargando', `document.body.innerText.includes('Cargando movimientos…')`)
   await clickElement(byAriaLabel('+ Nuevo movimiento'))
   await send('Page.bringToFront')
   await waitFor('modal de alta', `!!document.querySelector('[role="dialog"]')`)
+  check('Móvil: el formulario permite capturar el monto mientras carga el historial', await evaluate(`(() => {
+    const amount = document.querySelector('[role="dialog"] input[aria-label="Monto"]')
+    return document.body.innerText.includes('Cargando movimientos…') && !!amount && !amount.disabled && !amount.readOnly
+  })()`))
+  await evaluate('window.releaseSmokeHistory()')
   await waitFor('inicio de la animación móvil', `!document.querySelector('[data-entrance-pending]')`)
   check('Móvil: la hoja entra desde abajo con un recorrido completo', await evaluate(`(() => {
     const animation = document.querySelector('.modal-panel').getAnimations()[0]
@@ -794,6 +854,23 @@ try {
     `!document.querySelector('.app-shell').inert && !document.querySelector('[data-movement-open]')`
   ))
   await sleep(300)
+
+  // ── 9c. Desglosar desde el detalle en móvil ────────────────────
+  const pendingRow = `document.querySelector('a[href="/movimientos/smoke-payment"]')`
+  await waitFor('movimiento pendiente', `!!(${pendingRow})`)
+  check('Móvil: el importe ocupa el extremo derecho y la fila indica que está pendiente', await evaluate(`(() => {
+    const link = ${pendingRow}
+    const row = link.firstElementChild
+    const payment = [...row.querySelectorAll('*')].find((el) => el.textContent === 'Efectivo')
+    const rightPadding = parseFloat(getComputedStyle(row).paddingRight)
+    return !!payment && /pendiente/i.test(row.innerText) && !row.querySelector('[role="button"]') &&
+      Math.abs(row.getBoundingClientRect().right - payment.getBoundingClientRect().right - rightPadding) < 2
+  })()`))
+  await clickElement(pendingRow)
+  const breakdownAction = byAriaLabel('Desglosar operación')
+  await waitFor('acción de desglose en el detalle', `!!(${breakdownAction})`)
+  await clickElement(breakdownAction)
+  check('Móvil: Desglosar abre el editor desde el detalle', await waitFor('editor de desglose', `!!(${byAriaLabel('Finalizar desglose')})`))
 
   // ── 10. Consola sin errores propios ────────────────────────────
   // Ignorables: fallos de red esperados por la sesión simulada, el aviso de

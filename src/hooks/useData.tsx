@@ -32,10 +32,30 @@ import { toMonthKey } from '@/utils/format';
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown';
 import { isInstallmentTransaction } from '@/utils/installments';
 import { supabase } from '@/utils/supabase';
+import { configuredVapidKey, getPushSubscription, subscribeToPush, unsubscribeFromPush } from '@/utils/webPush';
+
+export type NotificationPreferences = {
+  web_push_payment_reminders: boolean;
+  web_push_card_recommendation: boolean;
+};
+
+type NotificationSettings = {
+  preferences: NotificationPreferences;
+  registered: boolean;
+};
+
+type PushTestResult = { accepted: number; expired: number; failed: number };
+
 
 type DataContextValue = {
   /** Espacio compartido al que pertenece el usuario */
   household: Household | null;
+  getNotificationSettings: () => Promise<NotificationSettings>;
+  setNotificationPreference: (key: keyof NotificationPreferences, enabled: boolean) => Promise<void>;
+  enableNotifications: () => Promise<void>;
+  disableNotifications: () => Promise<void>;
+  signOutThisDevice: () => Promise<void>;
+  sendHouseholdPushTest: (householdId: string) => Promise<PushTestResult>;
   /** Miembros del espacio (incluye al usuario actual) */
   householdMembers: HouseholdMember[];
   /** Une al usuario al hogar del código y mueve sus datos personales */
@@ -124,7 +144,7 @@ const DEFAULT_PAYMENT_METHODS: Omit<PaymentMethod, 'id' | 'user_id' | 'created_a
 ];
 
 export function DataProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const [household, setHousehold] = useState<Household | null>(null);
   const [householdMembers, setHouseholdMembers] = useState<HouseholdMember[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -393,10 +413,74 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     setRefreshing(false);
   }, [loadAll]);
 
+  const disableNotifications = useCallback(async () => {
+    const subscription = await getPushSubscription();
+    if (!subscription?.endpoint || !user) return;
+    const [removal, browser] = await Promise.allSettled([
+      supabase.from('web_push_subscriptions').delete().eq('user_id', user.id).eq('endpoint', subscription.endpoint),
+      unsubscribeFromPush(),
+    ]);
+    const removed = removal.status === 'fulfilled' && !removal.value.error;
+    const unsubscribed = browser.status === 'fulfilled' && browser.value;
+    if (!removed && !unsubscribed && await getPushSubscription()) {
+      throw new Error('No se pudieron desactivar las notificaciones de este dispositivo. Intenta de nuevo.');
+    }
+  }, [user]);
+
+  const getNotificationSettings = useCallback(async (): Promise<NotificationSettings> => {
+    const subscription = await getPushSubscription();
+    const [preferences, device] = await Promise.all([
+      supabase.from('user_preferences').select('web_push_payment_reminders, web_push_card_recommendation').maybeSingle(),
+      subscription?.endpoint
+        ? supabase.from('web_push_subscriptions').select('id').eq('endpoint', subscription.endpoint).maybeSingle()
+        : null,
+    ]);
+    if (preferences.error || device?.error) throw new Error('No se pudo consultar la configuración de notificaciones.');
+    return {
+      preferences: preferences.data ?? { web_push_payment_reminders: false, web_push_card_recommendation: false },
+      registered: Boolean(device?.data && Notification.permission === 'granted'),
+    };
+  }, []);
+
   const value = useMemo<DataContextValue>(
     () => ({
       household,
       householdMembers,
+      getNotificationSettings,
+      setNotificationPreference: async (key, enabled) => {
+        if (!user) throw new Error('Inicia sesión para guardar tus preferencias.');
+        const { error } = await supabase.from('user_preferences').upsert({ user_id: user.id, [key]: enabled });
+        if (error) throw new Error('No se pudo guardar la preferencia.');
+      },
+      enableNotifications: async () => {
+        if (!user) throw new Error('Inicia sesión para activar las notificaciones.');
+        if (!configuredVapidKey) throw new Error('Este entorno aún no tiene una clave pública VAPID configurada.');
+        const subscription = await subscribeToPush(configuredVapidKey, { replace: true });
+        const { endpoint, keys } = subscription;
+        if (!endpoint || !keys?.p256dh || !keys.auth) throw new Error('El navegador devolvió una suscripción incompleta.');
+        const { error } = await supabase.from('web_push_subscriptions')
+          .upsert({ user_id: user.id, endpoint, p256dh: keys.p256dh, auth: keys.auth }, { onConflict: 'endpoint' });
+        if (error) throw new Error('No se pudo registrar este dispositivo. Si pertenece a otra cuenta, cancela la suscripción antes de volver a activarla.');
+      },
+      disableNotifications,
+      signOutThisDevice: async () => {
+        try {
+          await disableNotifications();
+          await signOut();
+        } catch (failure) {
+          window.alert(failure instanceof Error ? failure.message : 'No se pudo cerrar la sesión.');
+        }
+      },
+      sendHouseholdPushTest: async (householdId) => {
+        const { data, error } = await supabase.functions.invoke<PushTestResult>('web-push', { body: { householdId } });
+        if (error) {
+          const response = 'context' in error ? error.context : null;
+          const failure = response instanceof Response ? await response.json().catch(() => null) : null;
+          throw new Error(failure?.error ?? 'No se pudo enviar la prueba al espacio.');
+        }
+        if (!data) throw new Error('El servidor no devolvió el resultado del envío.');
+        return data;
+      },
       joinHousehold: async (code) => {
         const clean = code.trim().toUpperCase();
         if (!clean) throw new Error('Escribe un código de invitación.');
@@ -739,6 +823,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       refreshing,
       refresh,
       persistOperation,
+      disableNotifications,
+      getNotificationSettings,
+      signOut,
       user,
       loadAll,
     ]

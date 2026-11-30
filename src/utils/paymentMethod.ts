@@ -1,5 +1,10 @@
 import { palette } from '@/constants/theme';
-import { PaymentMethodType } from '@/types';
+import type { PaymentMethod, PaymentMethodType } from '@/types';
+
+/** Nombre visible con la terminación de la tarjeta, cuando está registrada. */
+export function formatPaymentMethodName(method: Pick<PaymentMethod, 'name' | 'last_four_digits'>): string {
+  return method.last_four_digits ? `${method.name} · •••• ${method.last_four_digits}` : method.name;
+}
 
 /** Devuelve el nombre del icono (Ionicons) para un tipo de método de pago. */
 export function getPaymentMethodIcon(

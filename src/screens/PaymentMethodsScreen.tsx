@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { getPaymentMethodColor, getPaymentMethodLabel } from '@/utils/paymentMethod'
+import { formatPaymentMethodName, getPaymentMethodColor, getPaymentMethodLabel } from '@/utils/paymentMethod'
 import { PaymentMethodEditorModal } from '@/components/settings/PaymentMethodEditorModal'
 import { BackLink } from '@/components/ui/BackLink'
 import { Card } from '@/components/ui/Card'
@@ -94,7 +94,7 @@ export default function PaymentMethodsScreen() {
                 </YStack>
                 <YStack flex={1} minWidth={0}>
                   <Text fontSize={15} fontWeight="600" color="$text">
-                    {method.name}
+                    {formatPaymentMethodName(method)}
                   </Text>
                   <Text fontSize={12} color="$tabIconDefault">
                     {typeLabel(method)}

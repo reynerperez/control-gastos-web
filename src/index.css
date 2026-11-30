@@ -207,6 +207,26 @@ textarea[disabled] {
   background: #4a4a4a;
 }
 
+.screen-frame {
+  container-type: inline-size;
+}
+
+.screen-content {
+  --screen-padding: var(--space-lg, 16px);
+  padding-inline: var(--screen-padding);
+}
+
+.screen-content-inner {
+  max-width: calc(1200px - 2 * var(--screen-padding));
+}
+
+@supports (width: 1cqw) {
+  .screen-content {
+    /* La barra ocupa parte del margen final si no se superpone al contenido. */
+    padding-inline-end: max(0px, calc(var(--screen-padding) - (100cqw - 100%)));
+  }
+}
+
 /* Safari amplía los campos pequeños al enfocarlos. El monto conserva su jerarquía. */
 @media (pointer: coarse) {
   input:not(.movement-amount), textarea, select {

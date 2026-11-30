@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
+import { NotificationSettings } from '@/components/NotificationSettings'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { AppIcon } from '@/components/ui/Icon'
@@ -17,8 +18,8 @@ import { getUserDisplayName } from '@/utils/user'
  */
 export default function SettingsScreen() {
   const navigate = useNavigate()
-  const { user, signOut } = useAuth()
-  const { categories, paymentMethods, household, householdMembers } = useData()
+  const { user } = useAuth()
+  const { categories, paymentMethods, household, householdMembers, signOutThisDevice } = useData()
 
   const expenseCount = categories.filter((category) => category.type === 'expense').length
   const incomeCount = categories.filter((category) => category.type === 'income').length
@@ -45,7 +46,7 @@ export default function SettingsScreen() {
               {user?.email}
             </Text>
           </YStack>
-          <Button title="Cerrar sesión" variant="secondary" size="sm" onPress={() => void signOut()} />
+          <Button title="Cerrar sesión" variant="secondary" size="sm" onPress={() => void signOutThisDevice()} />
         </XStack>
       </Card>
 
@@ -87,6 +88,8 @@ export default function SettingsScreen() {
           />
         </Card>
       </YStack>
+
+      <NotificationSettings />
 
       {/* Herramientas de desarrollo */}
       <YStack gap="$sm">

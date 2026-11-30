@@ -156,10 +156,37 @@ supabase db push        # aplica las migraciones al proyecto vinculado
 - El registro de eventos muestra `push`, clic, cierre y errores; `data.url` abre o enfoca una
   ruta al hacer clic y `data.actionUrls` permite una URL por acción.
 
-Esto no envía tráfico a un servicio push: para una entrega real hace falta un backend que
-firme con la clave privada VAPID y cifre el payload (por ejemplo con `web-push`). En iOS las
-notificaciones web solo funcionan desde la PWA instalada. `VITE_VAPID_PUBLIC_KEY` es opcional
-y sirve para prerrellenar la clave pública en el playground.
+**Envío real al espacio** usa una notificación fija de prueba. Se envía a los dispositivos
+activados desde Ajustes por los miembros actuales, incluido quien envía. Los interruptores de
+avisos automáticos no afectan la prueba. El resultado distingue los envíos aceptados por el
+servicio push, suscripciones caducadas y fallos. En iPhone y iPad se activa desde la PWA
+añadida a la pantalla de inicio.
+
+#### Activar Web Push en Supabase
+
+1. Aplica las migraciones de Web Push en el proyecto del entorno. Las migraciones
+   incluyen la creación de los trabajos de Cron.
+2. Genera un par VAPID estable por entorno, por ejemplo con `npx web-push generate-vapid-keys`.
+   Configura `VITE_VAPID_PUBLIC_KEY` en el build web. Configura en Supabase Edge Functions
+   `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` con el mismo par, `VAPID_SUBJECT` con un correo
+   de contacto en formato `mailto:`, y `WEB_PUSH_CRON_SECRET` con un secreto aleatorio
+   (por ejemplo, `openssl rand -hex 32`). La clave privada y el secreto de Cron viven en
+   el servidor.
+3. Compila la función con `npm run build:web-push` y despliega `supabase functions deploy web-push`
+   contra el mismo proyecto. Repite el build cuando cambie la función o el motor de pagos
+   y recomendación. El bundle generado incluye las utilidades compartidas de la web.
+4. En Supabase Vault crea dos secretos: `web_push_project_url` con la URL base del proyecto
+   y `web_push_cron_secret` con el mismo valor de `WEB_PUSH_CRON_SECRET`.
+5. En Ajustes activa cada dispositivo y sus preferencias. Desde DevTools envía una prueba
+   para comprobar la entrega con la PWA cerrada y la navegación al tocar el aviso.
+
+Cron revisa cada diez minutos en PostgreSQL. Llama a la función solo si Vault está
+configurado y hay un espacio en su ventana de envío con un destinatario suscrito al
+tipo de aviso correspondiente. En la hora local del espacio, envía los recordatorios de
+pagos con saldo a partir de las 9:00 a. m. el día anterior y el día del vencimiento, y revisa
+la tarjeta recomendada a partir de las 10:00 a. m. La primera revisión registra la tarjeta
+vigente para compararla con futuras revisiones. Las preferencias se guardan por usuario
+en `user_preferences` y la zona horaria de cada espacio empieza en `America/Merida`.
 
 ## Sistema de diseño
 
@@ -290,7 +317,7 @@ La web reutiliza ficheros del proyecto Expo **como copias** (proyectos independi
 | `src/utils/{bankingDates,creditCardRecommendation,installments,recurringCharges,paymentPeriods,upcomingCardPayments,movementLedger,paymentSchedule,transactionDraft,transactionAuthor,operationAmounts,transactionBreakdown}.ts` y sus pruebas | Motor compartido: fechas, calendario, MSI, totales y autor real |
 | `src/constants/theme.ts` | Copia literal (deriva de `tamagui.config.ts`) |
 | `src/contexts/PeriodContext.tsx`, `src/contexts/FiltersContext.tsx` | Copia literal |
-| `src/contexts/AuthContext.tsx`, `src/hooks/useData.tsx` | Copia, con la única diferencia del cliente Supabase |
+| `src/contexts/AuthContext.tsx`, `src/hooks/useData.tsx` | Comparten la lógica de sesión y datos. El registro Web Push en `useData.tsx` es propio de la web. |
 | `src/utils/supabase.ts` | **Reescrito**: navegador (localStorage) en lugar de AsyncStorage |
 | `src/components/ui/{BorderedStack,Card,ProgressBar}.tsx` | Copiados (sin imports de React Native) |
 | `src/components/ui/Icon.tsx` | Nuevo en web: traduce nombres de Ionicons de la BD a `react-icons` |

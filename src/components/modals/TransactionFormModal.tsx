@@ -15,7 +15,7 @@ import type { AddTransactionInput, TransactionType } from '@/types'
 import { createUuid } from '@/utils/createUuid'
 import { getBestCreditCard, getStatementPeriod } from '@/utils/creditCardRecommendation'
 import { formatCurrency, toISODate } from '@/utils/format'
-import { getPaymentMethodColor, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
+import { formatPaymentMethodName, getPaymentMethodColor, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
 import { getCurrentCoords } from '@/utils/location'
 import { OperationPaymentsEditor, amountInCents, resolvePaymentDrafts, type PaymentDraft } from './OperationPaymentsEditor'
@@ -178,7 +178,7 @@ function TransactionFormDialog({ transactionId, onClose: finishClose, onOpenBrea
   const existingPlan = !!operation?.transactions.some((payment) => payment.purchase_type === 'installments')
   const detailed = hasOperationBreakdown(operation)
   const paymentOptions = useMemo<SelectOption[]>(() => paymentMethods.map((method) => ({
-    id: method.id, label: method.name, icon: getPaymentMethodIcon(method.type),
+    id: method.id, label: formatPaymentMethodName(method), icon: getPaymentMethodIcon(method.type),
     color: getPaymentMethodColor(method.type), hint: getPaymentMethodLabel(method.type),
     badge: method.id === bestMethod ? 'Recomendado' : undefined,
   })), [paymentMethods, bestMethod])

@@ -23,6 +23,7 @@ import {
   type NotificationDraft,
   type NotificationPreset,
 } from '@/constants/notifications'
+import { useData } from '@/hooks/useData'
 import { palette } from '@/constants/theme'
 import { CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import {
@@ -51,6 +52,7 @@ type BusyAction =
   | 'permission'
   | 'register'
   | 'show'
+  | 'household-test'
   | 'close'
   | 'subscribe'
   | 'unsubscribe'
@@ -88,6 +90,7 @@ const timeFormatter = new Intl.DateTimeFormat('es-MX', { timeStyle: 'medium' })
  */
 export default function DevToolsScreen() {
   const navigate = useNavigate()
+  const { household, sendHouseholdPushTest } = useData()
   const [draft, setDraft] = useState<NotificationDraft>(loadDraft)
   const [environment, setEnvironment] = useState<WebPushEnvironment>(getWebPushEnvironment)
   const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null)
@@ -320,6 +323,27 @@ export default function DevToolsScreen() {
     }
   }
 
+  const handleHouseholdTest = async () => {
+    if (!household || !window.confirm('¿Enviar una notificación de prueba a todos los dispositivos suscritos de este espacio?')) return
+    setBusy('household-test')
+    setFeedback(null)
+    try {
+      const { accepted, expired, failed } = await sendHouseholdPushTest(household.id)
+      const message = accepted + expired + failed === 0
+        ? 'El espacio todavía no tiene dispositivos suscritos desde Ajustes.'
+        : `Aceptados por el servicio push: ${accepted}. Caducados: ${expired}. Con error: ${failed}.`
+      const kind = failed ? 'error' : accepted ? 'success' : 'info'
+      setFeedback({ kind, message })
+      appendLog(kind, message)
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : 'No se pudo enviar la prueba.'
+      setFeedback({ kind: 'error', message })
+      appendLog('error', message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const handleCloseAll = async () => {
     setFeedback(null)
     setBusy('close')
@@ -474,6 +498,21 @@ export default function DevToolsScreen() {
         onShow={() => void handleShow()}
         onCloseAll={() => void handleCloseAll()}
       />
+
+      <Card gap="$sm">
+        <Text fontSize={16} fontWeight="800" color="$text">Envío real al espacio</Text>
+        <Text fontSize={13} color="$textSecondary">
+          Envía un aviso de prueba a todos los dispositivos activados desde Ajustes por los miembros de tu espacio.
+        </Text>
+        <XStack>
+          <Button
+            title="Enviar prueba a mi espacio"
+            variant="secondary"
+            disabled={Boolean(busy) || !household}
+            onPress={() => void handleHouseholdTest()}
+          />
+        </XStack>
+      </Card>
 
       <SubscriptionCard
         environment={environment}

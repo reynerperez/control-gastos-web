@@ -59,6 +59,8 @@ export interface PaymentMethod {
   closing_day: number | null;
   /** A nombre de quién está la tarjeta */
   cardholder_name?: string | null;
+  /** Últimos cuatro dígitos de la tarjeta. */
+  last_four_digits?: string | null;
   /** Días de gracia desde el corte */
   grace_days?: number | null;
   grace_days_type?: GraceDaysType;

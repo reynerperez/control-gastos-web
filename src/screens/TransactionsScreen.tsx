@@ -58,7 +58,7 @@ export default function TransactionsScreen() {
   const { transactions, categories, paymentMethods, recurringCharges, loading } = useData()
   const { holidays } = useHolidays()
   const { period, bounds, setAll } = usePeriod()
-  const { openFilters, openPeriodPicker, openBreakdown } = useModals()
+  const { openFilters, openPeriodPicker } = useModals()
   const {
     typeFilter,
     setTypeFilter,
@@ -502,7 +502,6 @@ export default function TransactionsScreen() {
                         <TransactionRow
                           key={transaction.id}
                           transaction={transaction}
-                          onBreakdown={() => openBreakdown(transaction.id)}
                         />
                       ))}
                       <ProjectedCharges
@@ -542,7 +541,6 @@ export default function TransactionsScreen() {
                   <TransactionRow
                     key={entry.id}
                     transaction={entry.transaction}
-                    onBreakdown={() => openBreakdown(entry.transaction.id)}
                     displayAmount={entry.displayAmount}
                     displayDate={entry.date}
                     muted={entry.muted}
@@ -668,7 +666,6 @@ function formatGroupCount(transactions: number, installments: number) {
 
 function TransactionRow({
   transaction,
-  onBreakdown,
   displayAmount,
   displayDate,
   muted = false,
@@ -676,7 +673,6 @@ function TransactionRow({
   msiPurchase,
 }: {
   transaction: Transaction
-  onBreakdown: () => void
   displayAmount?: number
   displayDate?: string
   muted?: boolean
@@ -705,14 +701,13 @@ function TransactionRow({
 
   const details = getTransactionBreakdown(transaction)
   const hasMultipleDetails = hasVisibleBreakdown(transaction)
-  const showPendingAction = isPending
 
   return (
     <YStack
       borderTopWidth={1}
       borderTopColor="$border"
       borderLeftWidth={2}
-      borderLeftColor={showPendingAction ? palette.warning : 'transparent'}>
+      borderLeftColor={isPending ? palette.warning : 'transparent'}>
       {/* Fila compacta: icono de categoría, título + metadatos y monto */}
       <TransactionLink
         transactionId={transaction.id}
@@ -752,7 +747,7 @@ function TransactionRow({
                 · {secondary}
               </Text>
             ) : null}
-            {showPendingAction && !secondary ? (
+            {isPending && !secondary ? (
               <XStack
                 flexShrink={0}
                 alignSelf="center"
@@ -868,10 +863,8 @@ function TransactionRow({
                 </Text>
               </XStack>
             ) : null}
-            {showPendingAction && secondary ? (
+            {isPending && secondary ? (
               <Text
-                display="none"
-                $gtXs={{ display: 'flex' }}
                 fontSize={10}
                 fontWeight="800"
                 textTransform="uppercase"
@@ -879,32 +872,6 @@ function TransactionRow({
                 color="$warning">
                 Pendiente
               </Text>
-            ) : null}
-            {showPendingAction ? (
-              <XStack
-                display="none"
-                $gtXs={{ display: 'flex' }}
-                alignItems="center"
-                gap={3}
-                height={20}
-                paddingHorizontal={7}
-                borderRadius="$full"
-                backgroundColor="$warning12"
-                cursor="pointer"
-                style={{ transition: CSS_TRANSITION }}
-                hoverStyle={{ opacity: 0.85 }}
-                pressStyle={{ opacity: 0.7 }}
-                onPress={(event) => {
-                  stopLinkActivation(event)
-                  onBreakdown()
-                }}
-                role="button"
-                aria-label="Desglosar ticket">
-                <AppIcon name="create-outline" size={11} color={palette.warning} />
-                <Text fontSize={10} fontWeight="800" color="$warning">
-                  Desglosar
-                </Text>
-              </XStack>
             ) : null}
             {hasMultipleDetails ? (
               <XStack
@@ -952,35 +919,6 @@ function TransactionRow({
           ) : null}
         </YStack>
 
-        {/* Columna fija móvil: lápiz de desglose o espacio para alinear importes */}
-        <YStack
-          display="flex"
-          $gtXs={{ display: 'none' }}
-          width={22}
-          height={22}
-          alignItems="center"
-          justifyContent="center"
-          flexShrink={0}>
-          {showPendingAction ? (
-            <XStack
-              width={22}
-              height={22}
-              alignItems="center"
-              justifyContent="center"
-              borderRadius="$sm"
-              cursor="pointer"
-              hoverStyle={{ backgroundColor: '$background' }}
-              pressStyle={{ opacity: 0.6 }}
-              onPress={(event) => {
-                stopLinkActivation(event)
-                onBreakdown()
-              }}
-              role="button"
-              aria-label="Desglosar ticket">
-              <AppIcon name="create-outline" size={13} color={palette.warning} />
-            </XStack>
-          ) : null}
-        </YStack>
       </XStack>
       </TransactionLink>
 
@@ -996,21 +934,9 @@ function TransactionRow({
           <YStack style={{ overflow: 'hidden', minHeight: 0 }}>
             <YStack paddingHorizontal="$md" paddingTop="$sm" paddingBottom="$sm">
               {transaction.operation ? (
-                <XStack alignItems="center" justifyContent="space-between" gap="$sm" flexWrap="wrap" paddingBottom="$sm">
-                  <Text fontSize={12} color="$textSecondary">
-                    Total de la operación {formatCurrency(transaction.operation.amount)}{!showAllPayments ? ` · Este cargo ${formatCurrency(rowAmount)}` : ''}
-                  </Text>
-                  <Text fontSize={12} fontWeight="700" color="$primary" cursor="pointer"
-                    role="button" aria-label="Editar ticket compartido" tabIndex={0}
-                    onPress={onBreakdown} onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault()
-                        onBreakdown()
-                      }
-                    }}>
-                    Editar ticket
-                  </Text>
-                </XStack>
+                <Text fontSize={12} color="$textSecondary" paddingBottom="$sm">
+                  Total de la operación {formatCurrency(transaction.operation.amount)}{!showAllPayments ? ` · Este cargo ${formatCurrency(rowAmount)}` : ''}
+                </Text>
               ) : null}
               {showAllPayments ? (
                 <YStack gap="$xs" paddingBottom="$sm">

@@ -53,9 +53,9 @@ const PAGE_TITLES: { match: (path: string) => boolean; title: string; subtitle?:
 export function AppShell({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { user, signOut } = useAuth()
+  const { user } = useAuth()
   const { openTransactionForm } = useModals()
-  const { loading } = useData()
+  const { signOutThisDevice } = useData()
 
   // Refresco al volver a la pestaña: el espacio compartido no usa realtime.
   useAutoRefresh()
@@ -183,7 +183,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               pressStyle={{ opacity: 0.6 }}
               onPress={() => {
                 if (window.confirm('¿Seguro que quieres cerrar sesión?')) {
-                  void signOut()
+                  void signOutThisDevice()
                 }
               }}
               role="button"
@@ -195,7 +195,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </YStack>
 
       {/* ═══════ Contenido ═══════ */}
-      <YStack flex={1} minWidth={0} minHeight={0}>
+      <YStack className="screen-frame" flex={1} minWidth={0} minHeight={0}>
         {/* Cabecera */}
         <XStack
           className="app-header"
@@ -225,17 +225,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="movement-launcher">
           <Button
-            title={loading ? 'Cargando…' : '+ Nuevo movimiento'}
+            title="+ Nuevo movimiento"
             onPress={() => openTransactionForm()}
-            disabled={loading}
           />
           <span aria-hidden="true"><AppIcon name="add" size={26} color={palette.white} /></span>
           </div>
         </XStack>
 
-        <ScrollView flex={1} minHeight={0} backgroundColor="$background">
-          <YStack className="screen-content" padding="$lg" paddingBottom="$xxl" gap="$lg" maxWidth={1200} width="100%" alignSelf="center">
-            {children}
+        <ScrollView className="screen-scroll" flex={1} minHeight={0} backgroundColor="$background">
+          <YStack className="screen-content" paddingTop="$lg" paddingBottom="$xxl" width="100%">
+            <YStack className="screen-content-inner" gap="$lg" width="100%" alignSelf="center">
+              {children}
+            </YStack>
           </YStack>
         </ScrollView>
       </YStack>

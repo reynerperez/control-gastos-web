@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { getPaymentMethodColor, getPaymentMethodLabel, getPaymentMethodIcon } from '@/utils/paymentMethod'
+import { formatPaymentMethodName, getPaymentMethodColor, getPaymentMethodLabel, getPaymentMethodIcon } from '@/utils/paymentMethod'
 import { BorderedView } from '@/components/ui/BorderedStack'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -102,7 +102,7 @@ export function TransactionDetailBody({
 
   const paymentOptions: SelectOption[] = paymentMethods.map((method) => ({
     id: method.id,
-    label: method.name,
+    label: formatPaymentMethodName(method),
     icon: getPaymentMethodIcon(method.type),
     color: paymentMethodColor(method.type),
     hint: paymentMethodLabel(method.type),
