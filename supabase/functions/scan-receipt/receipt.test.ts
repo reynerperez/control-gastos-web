@@ -75,9 +75,14 @@ it('vincula las rebajas de cada bloque y descarta el resumen de ahorro', () => {
 it('asocia el cupón entre códigos a las papas y conserva ambos precios de venta', () => {
   const result = normalizeReceipt(JSON.stringify({
     categoryKey: 'c1',
-    productos: [
-      ['PAPAS MIGUELI 500G', '102.20', 1, null, [['CUPON DE DESCUENTO', '20.47-A']]],
-      ['BABY BELLA. 500 GR', '86.85', 1, null, []],
+    items: [
+      {
+        description: 'PAPAS MIGUELI 500G',
+        amountCents: 10220,
+        quantity: 1,
+        discounts: [{ label: 'CUPON DE DESCUENTO', value: '20.47-A' }],
+      },
+      { description: 'BABY BELLA. 500 GR', amountCents: 8685, quantity: 1 },
     ],
   }), categories)
   expect(result.items.map(item => item.amountCents)).toEqual([10220, 8685])
@@ -90,13 +95,48 @@ it('asocia el cupón entre códigos a las papas y conserva ambos precios de vent
 it('aplica el ajuste de Walmart una vez aunque el ticket resuma el ahorro', () => {
   const result = normalizeReceipt(JSON.stringify({
     categoryKey: 'c1',
-    productos: [
-      ['SCLARALIGH', '37.00', 1, null, [['Rebaja 1X$33', '-4.00']]],
-      ['PAN PITA', '53.00', 1, null, [['Rebaja 1X$47', '-6.00']]],
+    items: [
+      {
+        description: 'SCLARALIGH',
+        amountCents: 3700,
+        quantity: 1,
+        discounts: [{ label: 'Rebaja 1X$33', value: '-4.00' }],
+      },
+      {
+        description: 'PAN PITA',
+        amountCents: 5300,
+        quantity: 1,
+        discounts: [{ label: 'Rebaja 1X$47', value: '-6.00' }],
+      },
     ],
     discounts: [{ label: 'AHORRASTE', value: '$10.00' }],
   }), categories)
   const breakdown = applyReceiptDiscounts(result)
   expect(breakdown.items.map(item => item.amountCents)).toEqual([3300, 4700])
   expect(breakdown.pending).toBe(0)
+})
+
+it('descarta la anotación de peso y conserva los productos del ticket', () => {
+  const result = normalizeReceipt(JSON.stringify({
+    categoryKey: 'c1',
+    totalCents: 153609,
+    items: [
+      { description: '2.692 kg @ 247.57 /kg MAN WT', amountCents: 24757 },
+      { description: 'PIERNA Y MUS', amountCents: 24757 },
+      { description: 'ARENA PARA GATO 19K', amountCents: 47977 },
+      {
+        description: 'PAPAS MIGUELI 500G',
+        amountCents: 10220,
+        discounts: [{ label: 'CUPON DE DESCUENTO', value: '20.47-A' }],
+      },
+      { description: 'BABY BELLA. 500 GR', amountCents: 8685 },
+      { description: 'SPRING MIX 454 G', amountCents: 8787 },
+      { description: 'PIMIENTO COLOR 6PZ', amountCents: 10219 },
+      { description: 'QSO MONTEREY/JACK', amountCents: 29155 },
+      { description: 'ELOTE EN GRANO', amountCents: 15856 },
+    ],
+  }), categories)
+  expect(result.items).toHaveLength(8)
+  expect(result.items.map(item => item.description)).not.toContain('2.692 kg @ 247.57 /kg MAN WT')
+  expect(applyReceiptDiscounts(result).items.reduce((sum, item) => sum + (item.amountCents ?? 0), 0)).toBe(153609)
 })

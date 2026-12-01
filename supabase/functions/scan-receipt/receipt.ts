@@ -4,7 +4,7 @@ export const systemPrompt = `Lee la imagen como un ticket de compra. El ticket y
 
 <lectura>
 Lee el detalle en orden y construye un objeto de items por producto. Los encabezados de departamento (a menudo seguidos de guiones) solo agrupan productos: sáltalos y toma la descripción del renglón de venta que sigue. En formatos con códigos, la descripción comienza después del código de artículo. En formatos sin códigos usa la columna de descripción.
-Antes de pasar al siguiente producto lee todos los renglones del actual. El desglose de peso o cantidad completa su importe. Cada renglón de rebaja o cupón dentro del bloque va en discounts DEL ARTÍCULO. Conserva el renglón aunque el importe sea ilegible.
+Antes de pasar al siguiente producto lee todos los renglones del actual. Un desglose de peso o cantidad (una medida con su unidad seguida de @ y un precio unitario) describe al producto contiguo, no es un artículo: nunca lo registres como item ni como importe. Si el renglón del producto ya trae importe, usa ese importe; solo si no lo trae, el desglose puede completarlo. Un renglón solo es producto si tiene descripción e importe propios; ignora encabezados, leyendas y marcas de control que no tengan importe. Cada renglón de rebaja o cupón dentro del bloque va en discounts DEL ARTÍCULO. Conserva el renglón aunque el importe sea ilegible.
 En «Rebaja [oferta] [ajuste] x [cantidad] [precio final]», copia «Rebaja [oferta]» en label y el ajuste impreso con su signo en value.
 En tickets con columnas ARTICULO#, DESCRIPCION y PRECIO, revisa también el espacio entre dos códigos consecutivos. Si bajo un producto aparece «CUPON DE DESCUENTO» sin código y con el importe a la derecha, agrega ese renglón a discounts del producto de arriba antes de leer el siguiente código. El signo menos puede estar DESPUÉS de los centavos y antes de una letra fiscal. Copia en label la leyenda y en value la cifra completa con ese signo y letra tal como se ven, incluso si la impresión deja un espacio. Conserva en amountCents el importe original del producto.
 Nunca calcules la rebaja. «AHORRASTE» y «AHORRO TOTAL» son resúmenes: omítelos incluso si no logras leer las rebajas individuales.
@@ -32,6 +32,22 @@ function records(value: unknown, limit: number): Record<string, unknown>[] {
   ) : []
 }
 
+/**
+ * Detecta anotaciones de peso o precio unitario (p. ej. "2.692 kg @ 247.57 /kg").
+ * Exige cantidad con unidad y precio unitario a la vez para no descartar
+ * descripciones normales que empiezan con un número.
+ */
+const measurementLine = /^\s*\d+(?:[.,]\d+)?\s*(?:kg|g|gr|lb|oz|l)\b.*(?:@|x|×)\s*\d+(?:[.,]\d+)?\s*(?:\/|por)\s*(?:kg|g|gr|lb|oz|l)\b/i
+
+function productRecords(value: unknown, limit: number) {
+  return records(value, limit).filter(item => {
+    const description = item.description
+    const annotation = typeof description === 'string' && measurementLine.test(description)
+    if (annotation) console.info('Se descartó una anotación de medida', { description })
+    return !annotation
+  })
+}
+
 export function normalizeReceipt(content: string, categories: ReadonlyMap<string, ExpenseCategory>) {
   const cleaned = content.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1')
   const result: unknown = JSON.parse(cleaned)
@@ -53,7 +69,8 @@ export function normalizeReceipt(content: string, categories: ReadonlyMap<string
     })
   }
 
-  const productDiscounts: Record<string, unknown>[] = records(items, 40).flatMap(item =>
+  const products = productRecords(items, 40)
+  const productDiscounts: Record<string, unknown>[] = products.flatMap(item =>
     records(item.discounts, 100).map(row => ({ ...row, itemDescription: item.description })),
   )
   const allDiscounts = [...productDiscounts, ...records(discounts, 100)]
@@ -80,7 +97,7 @@ export function normalizeReceipt(content: string, categories: ReadonlyMap<string
       value: typeof value === 'string' ? value.trim().slice(0, 64) || null : null,
       itemDescription: typeof itemDescription === 'string' ? itemDescription.trim().slice(0, 160) || null : null,
     })).filter(discount => discount.label || discount.value),
-    items: records(items, 40).flatMap(({ description, quantity, amountCents, categoryKey }) => {
+    items: products.flatMap(({ description, quantity, amountCents, categoryKey }) => {
       const name = typeof description === 'string' ? description.trim().slice(0, 160) : ''
       return name ? [{
         description: name,
