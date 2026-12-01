@@ -48,10 +48,14 @@ type PushTestResult = { accepted: number; expired: number; failed: number };
 
 export type ReceiptScan = {
   merchant: string | null;
+  description: string | null;
   date: string | null;
   totalCents: number | null;
   currency: string | null;
   categoryId: string | null;
+  payments?: { kind: 'card' | 'cash' | 'other'; lastFour: string | null; amountCents: number | null }[];
+  discounts?: { label: string | null; value: string | null; itemDescription: string | null }[];
+  items?: { description: string; quantity: number | null; amountCents: number | null; categoryId: string | null }[];
 };
 
 
@@ -83,7 +87,7 @@ type DataContextValue = {
   refreshing: boolean;
   refresh: () => Promise<void>;
   operations: Operation[];
-  addTransaction: (input: AddTransactionInput, payments?: SplitPayment[], requestId?: string) => Promise<void>;
+  addTransaction: (input: AddTransactionInput, payments?: SplitPayment[], requestId?: string, items?: BreakdownItemInput[]) => Promise<void>;
   updateOperation: (id: string, input: AddTransactionInput, payments: SplitPayment[], expectedVersion?: number) => Promise<void>;
   updateTransaction: (id: string, input: UpdateTransactionInput, expectedVersion?: number) => Promise<void>;
   deleteTransaction: (id: string, expectedVersion?: number) => Promise<void>;
@@ -390,7 +394,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const persistOperation = useCallback(async (
     id: string, input: AddTransactionInput, payments: SplitPayment[],
-    existing?: Operation, details?: Transaction['details']
+    existing?: Operation, details?: Pick<NonNullable<Transaction['details']>[number], 'category_id' | 'description' | 'quantity' | 'unit_price'>[]
   ) => {
     if (!household) throw new Error('Tu espacio compartido aún no está listo. Recarga la página.');
     const { error } = await supabase.rpc('save_operation', {
@@ -531,16 +535,17 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       refreshing,
       refresh,
       operations: [...new Map(transactions.flatMap((tx) => tx.operation ? [[tx.operation.id, tx.operation] as const] : [])).values()],
-      addTransaction: async (input, payments, requestId) => {
+      addTransaction: async (input, payments, requestId, items) => {
         const charges = payments ?? [{
           method_id: input.payment_method_id!, amount: input.amount,
           purchase_type: input.purchase_type, installments_count: input.installments_count,
           installments_start_date: input.installments_start_date,
         }];
-        // El alta rápida guarda un concepto general. Los productos se capturan al desglosar.
         await persistOperation(requestId ?? createUuid(), {
           ...input, breakdown_status: input.breakdown_status === 'pending' ? 'pending' : 'not_required',
-        }, charges);
+        }, charges, undefined, items?.length ? items.map(item => ({
+          category_id: item.category_id, description: item.description, quantity: 1, unit_price: item.amount,
+        })) : undefined);
       },
       updateOperation: async (id, input, payments, expectedVersion) => {
         const operation = transactions.find((tx) => tx.operation_id === id)?.operation;

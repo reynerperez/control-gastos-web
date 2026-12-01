@@ -144,7 +144,14 @@ supabase db push        # aplica las migraciones al proyecto vinculado
 
 Al final del formulario de gasto nuevo, **Escanear ticket** abre una hoja inferior. Toca la zona de carga para tomar o seleccionar una foto, o arrastra una imagen desde el escritorio. La hoja muestra la vista previa y el estado del análisis al pulsar **Procesar**. Revisa las sugerencias de comercio, fecha, monto y categoría, y confirma el método de pago antes de guardar. Si el escaneo falla, puedes reintentar con la misma foto o continuar con la captura manual.
 
-La función `scan-receipt` verifica la sesión, consulta las categorías de gasto del espacio con RLS y envía al modelo una clave temporal y el nombre de cada categoría. El navegador convierte la foto a JPEG y limita su lado mayor a 2400 px, con reducciones adicionales si hace falta para enviarla en 2 MiB o menos. La foto se procesa sin guardarla. La migración limita a seis solicitudes por usuario y minuto.
+El escaneo selecciona una tarjeta cuando su terminación coincide con un único método y
+abre el reparto automáticamente cuando detecta varios pagos. Los campos rellenados
+por IA muestran el borde de acento y el icono de IA. Completa los métodos e importes
+pendientes y revisa que sumen el total antes de guardar. Si la categoría requiere
+desglose, el formulario abre los artículos detectados para revisarlos al guardar el
+movimiento. También ofrece el desglose al detectar artículos de varias categorías.
+
+La función `scan-receipt` verifica la sesión, consulta las categorías de gasto del espacio con RLS y envía al modelo una clave temporal y el nombre de cada categoría. El navegador convierte la foto a JPEG y limita su lado mayor a 1800 px, con reducciones adicionales si hace falta para enviarla en 2 MiB o menos. La foto se procesa sin guardarla. La migración limita a seis solicitudes por usuario y minuto.
 
 Para activar la función en el proyecto de Supabase vinculado:
 
@@ -241,6 +248,18 @@ helpers web (alturas, sombras, tipografía y foco) viven en `src/constants/ui.ts
 npm install
 npm run dev      # http://localhost:5173
 ```
+
+### Acceso desde la red local
+
+Si ya tienes Vite corriendo en el puerto 5173, detén ese proceso y arráncalo de nuevo con:
+
+```bash
+npm run dev -- --host 0.0.0.0 --port 5173 --strictPort
+```
+
+Desde un dispositivo conectado a la misma red Wi-Fi, abre `http://IP_DE_TU_MAC:5173`.
+Vite muestra la dirección bajo `Network` al arrancar. Con `--strictPort`, el comando
+da un error si el puerto 5173 está ocupado.
 
 ### Variables de entorno
 

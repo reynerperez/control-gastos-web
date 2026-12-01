@@ -8,7 +8,7 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 
-import { BreakdownModal } from '@/components/modals/BreakdownModal'
+import { BreakdownModal, type ScannedBreakdownItem } from '@/components/modals/BreakdownModal'
 import { FiltersModal } from '@/components/modals/FiltersModal'
 import { PeriodPickerModal } from '@/components/modals/PeriodPickerModal'
 import { RecurringChargeFormModal } from '@/components/modals/RecurringChargeFormModal'
@@ -25,7 +25,7 @@ import { TransactionFormModal } from '@/components/modals/TransactionFormModal'
 
 type ModalState =
   | { kind: 'transaction'; id?: string }
-  | { kind: 'breakdown'; id: string }
+  | { kind: 'breakdown'; id: string; items?: ScannedBreakdownItem[] }
   | { kind: 'filters' }
   | { kind: 'period' }
   | { kind: 'recurring'; id?: string }
@@ -75,9 +75,10 @@ export function ModalsProvider({ children }: { children: ReactNode }) {
         open={modal?.kind === 'transaction'}
         transactionId={modal?.kind === 'transaction' ? modal.id : undefined}
         onClose={close}
-        onOpenBreakdown={(id) => setModal({ kind: 'breakdown', id })}
+        onOpenBreakdown={(id, items) => setModal({ kind: 'breakdown', id, items })}
       />
       <BreakdownModal
+        scannedItems={modal?.kind === 'breakdown' ? modal.items : undefined}
         open={modal?.kind === 'breakdown'}
         transactionId={modal?.kind === 'breakdown' ? modal.id : undefined}
         onClose={close}

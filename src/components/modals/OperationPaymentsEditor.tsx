@@ -12,6 +12,8 @@ import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
 import { splitAmount } from '@/utils/installments'
 import { CONTROL_HEIGHT, focusOutline } from '@/constants/ui'
 
+import { ReceiptControl } from './ReceiptControl'
+
 export type PaymentDraft = {
   key: string
   id?: string
@@ -19,6 +21,10 @@ export type PaymentDraft = {
   amount: string
   installments: string
   financed: boolean
+  receiptLabel?: string
+  explicitAmount?: boolean
+  amountSuggested?: boolean
+  methodSuggested?: boolean
 }
 
 export const amountInCents = (text: string) => {
@@ -28,11 +34,12 @@ export const amountInCents = (text: string) => {
 }
 
 export function resolvePaymentDrafts(rows: PaymentDraft[], total: number): SplitPayment[] {
-  const explicit = rows.slice(0, -1).map((row) => amountInCents(row.amount))
-  const remaining = total - explicit.reduce((sum, amount) => sum + amount, 0)
+  const explicit = rows.map((row, index) =>
+    rows.length > 1 && (index < rows.length - 1 || row.explicitAmount) ? amountInCents(row.amount) : null)
+  const remaining = total - explicit.reduce<number>((sum, amount) => sum + (amount ?? 0), 0)
   return rows.map((row, index) => ({
     id: row.id, method_id: row.methodId ?? '',
-    amount: (index === rows.length - 1 ? remaining : explicit[index]) / 100,
+    amount: (explicit[index] ?? remaining) / 100,
     purchase_type: row.financed ? 'installments' : 'one_time',
     installments_count: row.financed ? Number(row.installments) : null,
   }))
@@ -56,7 +63,7 @@ export function OperationPaymentsEditor({ rows, onChange, total, options, method
     onChange(rows.map((row, position) => position === index ? { ...row, ...value } : row))
 
   const addPayment = () => {
-    const drafts = rows.map((row, index) => ({ ...row, financed: false, amount: index === rows.length - 1 ? '' : row.amount }))
+    const drafts = rows.map((row, index) => ({ ...row, financed: false, amount: index === rows.length - 1 && !row.explicitAmount ? '' : row.amount }))
     onChange([...drafts, { key: createUuid(), methodId: null, amount: '', financed: false, installments: '3' }])
   }
 
@@ -69,23 +76,37 @@ export function OperationPaymentsEditor({ rows, onChange, total, options, method
   const financed = rows.some((payment) => payment.financed)
   const canFinance = !income && isFinancedPaymentMethod(method?.type)
 
+  const paymentSelect = (payment: PaymentDraft, position: number, label: string) => (
+    <YStack gap="$xs" minWidth={0}>
+      {readOnly ? <Text color="$text">{methods.find(item => item.id === payment.methodId)?.name ?? 'Sin medio de pago'}</Text> : (
+        <ReceiptControl selector suggested={payment.methodSuggested}>
+          <SearchSelect ariaLabel={label} leadingIcon="card-outline"
+            placeholder="Seleccionar…" searchPlaceholder="Buscar método…"
+            emptyMessage="No hay otros métodos disponibles."
+            options={options.filter(option => option.id === payment.methodId || !rows.some(other => other.methodId === option.id))}
+            value={payment.methodId} onChange={(methodId) => patch(position, {
+              methodId, methodSuggested: false, receiptLabel: undefined,
+              financed: payment.financed && isFinancedPaymentMethod(methods.find(item => item.id === methodId)?.type),
+            })} />
+        </ReceiptControl>
+      )}
+    </YStack>
+  )
+
   return (
     <YStack gap="$md">
-      <XStack gap="$md" flexWrap="wrap">
-        {category ? <YStack flex={1} minWidth={180}>{category}</YStack> : null}
-        <YStack flex={1} minWidth={180} gap="$sm">
-          <SectionLabel>Método de pago</SectionLabel>
-          {readOnly ? <Text color="$text">{method?.name ?? 'Sin medio de pago'}</Text> : (
-            <SearchSelect ariaLabel="Método de pago" leadingIcon="card-outline"
-              placeholder="Seleccionar…" searchPlaceholder="Buscar método…"
-              emptyMessage="No hay otros métodos disponibles."
-              options={options.filter((option) => option.id === row.methodId || !rows.some((other) => other.methodId === option.id))}
-              value={row.methodId} onChange={(methodId) => patch(0, {
-                methodId, financed: row.financed && isFinancedPaymentMethod(methods.find((item) => item.id === methodId)?.type),
-              })} />
-          )}
-        </YStack>
-      </XStack>
+      {category || !split ? (
+        <XStack gap="$md" flexWrap="wrap">
+          {category ? <YStack flex={1} minWidth={180}>{category}</YStack> : null}
+          {!split ? (
+            <YStack flex={1} minWidth={180} gap="$sm">
+              <SectionLabel>Método de pago</SectionLabel>
+              {paymentSelect(row, 0, 'Método de pago')}
+              {!row.methodId && row.receiptLabel ? <Text color="$textSecondary" fontSize={12}>{row.receiptLabel}</Text> : null}
+            </YStack>
+          ) : null}
+        </XStack>
+      ) : null}
       <YStack gap="$xs" role="group" aria-label="Opciones del movimiento">
         {breakdown}
         <PaymentSwitch label="Dividir pago" checked={split}
@@ -93,7 +114,7 @@ export function OperationPaymentsEditor({ rows, onChange, total, options, method
           reason={readOnly ? 'Pagos bloqueados por el plan MSI.' : financed ? 'Desactiva meses sin intereses para dividir.' : methods.length < 2 ? 'Agrega otro método de pago para dividir.' : undefined}
           onChange={(checked) => {
             if (checked) addPayment()
-            else onChange([{ ...rows[0], amount: '', financed: false }])
+            else onChange([{ ...rows[0], amount: '', financed: false, explicitAmount: false, amountSuggested: false }])
           }} />
         {canFinance ? (
           <PaymentSwitch label="Comprar a meses sin intereses" checked={row.financed}
@@ -103,62 +124,63 @@ export function OperationPaymentsEditor({ rows, onChange, total, options, method
         ) : null}
       </YStack>
       {split ? (
-      <YStack gap="$sm" padding="$md" borderRadius="$md" borderWidth={1}
+      <YStack gap="$md" padding="$md" borderRadius="$md" borderWidth={1}
         borderColor="$border" backgroundColor="$background" role="group" aria-label="Pago dividido">
         <SectionLabel>Pago dividido</SectionLabel>
         {rows.map((row, index) => {
-          const last = index === rows.length - 1
+          const remainder = index === rows.length - 1 && !row.explicitAmount
           const payment = resolved[index]
-          const method = methods.find((item) => item.id === row.methodId)
           const paymentLabel = index === 0 ? 'Método de pago' : index === 1 ? 'Segundo método de pago' : `Método de pago ${index + 1}`
+          const removePayment = () => onChange(rows.filter((_, position) => position !== index))
           return (
-            <XStack key={row.key} gap="$sm" alignItems="flex-end" flexWrap="wrap"
-              borderTopWidth={index ? 1 : 0} borderTopColor="$border" paddingTop={index ? '$sm' : 0}>
-              <YStack flex={1} minWidth={200} gap="$xs">
-                <SectionLabel>Pago {index + 1}</SectionLabel>
-                {readOnly || index === 0 ? <Text color="$text">{method?.name ?? 'Sin medio de pago'}</Text> : (
-                  <SearchSelect ariaLabel={paymentLabel} leadingIcon="card-outline"
-                    placeholder="Seleccionar…" searchPlaceholder="Buscar método…"
-                    emptyMessage="No hay otros métodos disponibles."
-                    options={options.filter((option) => option.id === row.methodId || !rows.some((other) => other.methodId === option.id))}
-                    value={row.methodId} onChange={(methodId) => patch(index, { methodId, financed: false })} />
-                )}
-                {readOnly && row.financed ? <Text color="$textSecondary" fontSize={12}>{row.installments} meses sin intereses</Text> : null}
-              </YStack>
-              <XStack gap="$xs" alignItems="flex-end">
-                <YStack width={100} gap="$xs">
-                  <SectionLabel>{last ? 'Restante' : 'Importe'}</SectionLabel>
-                  {last || readOnly ? (
-                    <YStack height={CONTROL_HEIGHT} justifyContent="center">
-                      <Text fontSize={16} fontWeight="700" color={validAmounts ? '$text' : '$warning'}
+            <YStack key={row.key} gap="$sm"
+              borderTopWidth={index ? 1 : 0} borderTopColor="$border" paddingTop={index ? '$md' : 0}>
+              <XStack alignItems="center" justifyContent="space-between" gap="$sm">
+                <Text color="$text" fontSize={14} fontWeight="700">Pago {index + 1}</Text>
+                {!readOnly ? (
+                  <XStack role="button" tabIndex={0} width="$8" height="$8"
+                    alignItems="center" justifyContent="center" borderRadius="$sm" cursor="pointer"
+                    hoverStyle={{ backgroundColor: '$surfaceHover' }} focusVisibleStyle={focusOutline}
+                    aria-label={`Quitar pago ${index + 1}`}
+                    onPress={removePayment}
+                    onKeyDown={(event) => {
+                      const key = (event as unknown as { key?: string }).key
+                      if (key === 'Enter' || key === ' ') {
+                        event.preventDefault()
+                        removePayment()
+                      }
+                    }}>
+                    <AppIcon name="close" size={16} />
+                  </XStack>
+                ) : null}
+              </XStack>
+              <XStack gap="$sm" alignItems="flex-start" flexWrap="wrap">
+                <YStack flexBasis={156} flexGrow={3} flexShrink={1} minWidth={0} gap="$xs">
+                  <SectionLabel>Método de pago</SectionLabel>
+                  {paymentSelect(row, index, paymentLabel)}
+                </YStack>
+                <YStack flexBasis={104} flexGrow={1} flexShrink={1} minWidth={0} gap="$xs">
+                  <SectionLabel>{remainder ? 'Restante' : 'Importe'}</SectionLabel>
+                  {remainder || readOnly ? (
+                    <YStack height={CONTROL_HEIGHT} justifyContent="center" paddingHorizontal="$sm"
+                      borderWidth={1} borderColor="$border" borderRadius="$md">
+                      <Text fontSize={15} fontWeight="700" color={validAmounts ? '$text' : '$warning'} numberOfLines={1}
                         aria-label={`Importe del pago ${index + 1}`}>
                         {Number.isFinite(payment.amount) ? formatCurrency(payment.amount) : '—'}
                       </Text>
                     </YStack>
                   ) : (
-                    <TextInput value={row.amount} onChangeText={(amount) => patch(index, { amount })}
-                      placeholder="0.00" inputMode="decimal"
-                      aria-label={index === 0 ? 'Importe del primer pago' : `Importe del pago ${index + 1}`} />
+                    <ReceiptControl suggested={row.amountSuggested}>
+                      <TextInput value={row.amount} onChangeText={(amount) => patch(index, { amount, amountSuggested: false })}
+                        placeholder="0.00" inputMode="decimal"
+                        aria-label={index === 0 ? 'Importe del primer pago' : `Importe del pago ${index + 1}`} />
+                    </ReceiptControl>
                   )}
                 </YStack>
-                {!readOnly ? (
-                  <XStack role="button" tabIndex={0} width="$8" height={CONTROL_HEIGHT}
-                    alignItems="center" justifyContent="center" borderRadius="$md" cursor="pointer"
-                    hoverStyle={{ backgroundColor: '$surfaceHover' }} focusVisibleStyle={focusOutline}
-                    aria-label={`Quitar pago ${index + 1}`}
-                    onPress={() => onChange(rows.filter((_, position) => position !== index))}
-                    onKeyDown={(event) => {
-                      const key = (event as unknown as { key?: string }).key
-                      if (key === 'Enter' || key === ' ') {
-                        event.preventDefault()
-                        onChange(rows.filter((_, position) => position !== index))
-                      }
-                    }}>
-                    <AppIcon name="close" size={18} />
-                  </XStack>
-                ) : null}
               </XStack>
-            </XStack>
+              {!row.methodId && row.receiptLabel ? <Text color="$textSecondary" fontSize={12}>{row.receiptLabel}</Text> : null}
+              {readOnly && row.financed ? <Text color="$textSecondary" fontSize={12}>{row.installments} meses sin intereses</Text> : null}
+            </YStack>
           )
         })}
         {!readOnly && rows.length < methods.length ? (
@@ -166,7 +188,15 @@ export function OperationPaymentsEditor({ rows, onChange, total, options, method
             <Button title="Agregar otro medio de pago" variant="ghost" size="sm" onPress={addPayment} />
           </XStack>
         ) : null}
-        {resolved.some((payment) => Number.isFinite(payment.amount) && payment.amount <= 0) ? (
+        {rows.some(row => !row.methodId) ? (
+          <Text fontSize={12} color="$warning">Selecciona el método de cada pago pendiente.</Text>
+        ) : null}
+        {rows.some(row => row.explicitAmount) && !validAmounts ? (
+          <Text fontSize={12} color="$warning">Completa los importes de los pagos pendientes.</Text>
+        ) : validAmounts && Number.isFinite(total) &&
+          resolved.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0) !== total ? (
+          <Text fontSize={12} color="$warning">Revisa el reparto. Los importes deben sumar el total del ticket.</Text>
+        ) : resolved.some((payment) => Number.isFinite(payment.amount) && payment.amount <= 0) ? (
           <Text fontSize={12} color="$warning">Cada pago debe ser mayor a cero.</Text>
         ) : null}
         {readOnly ? <Text fontSize={12} color="$textSecondary">Pagos y fecha bloqueados por el plan MSI.</Text> : null}

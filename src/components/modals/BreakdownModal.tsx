@@ -11,15 +11,22 @@ import { ProgressBar } from '@/components/ui/ProgressBar'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
 import { palette } from '@/constants/theme'
 import { useData } from '@/hooks/useData'
-import { PastPurchaseSuggestion } from '@/types'
+import { BreakdownItemInput, PastPurchaseSuggestion } from '@/types'
 import { formatCurrency } from '@/utils/format'
 import { getTransactionLabel } from '@/utils/text'
+
+import { ReceiptControl } from './ReceiptControl'
+
+export type ScannedBreakdownItem = BreakdownItemInput & { categorySuggested: boolean }
 
 type DraftItem = {
   key: string
   description: string
   category_id: string | null
   amount: number
+  amountText?: string
+  amountSuggested?: boolean
+  categorySuggested?: boolean
 }
 
 let uid = 0
@@ -42,20 +49,22 @@ const MERCHANT_SUGGESTIONS = [
 export function BreakdownModal({
   open,
   transactionId,
+  scannedItems,
   onClose,
 }: {
   open: boolean
   transactionId?: string
+  scannedItems?: ScannedBreakdownItem[]
   onClose: () => void
 }) {
   if (!open || !transactionId) return null
-  return <BreakdownDialog key={transactionId} transactionId={transactionId} onClose={onClose} />
+  return <BreakdownDialog key={transactionId} transactionId={transactionId} scannedItems={scannedItems} onClose={onClose} />
 }
 
-function BreakdownDialog({ transactionId, onClose }: { transactionId: string; onClose: () => void }) {
+function BreakdownDialog({ transactionId, scannedItems, onClose }: { transactionId: string; scannedItems?: ScannedBreakdownItem[]; onClose: () => void }) {
   const modal = useRef<ModalHandle>(null)
   const { transactions, categories, saveBreakdown, searchPastDetails } = useData()
-  const editing = transactions.find((item) => item.id === transactionId)
+  const editing = transactions.find((item) => item.id === transactionId || item.operation_id === transactionId)
 
   const operation = editing?.operation
   const expectedVersion = useRef(operation?.version)
@@ -85,14 +94,18 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
     Math.abs(details[0].unit_price * details[0].quantity - (operation?.amount ?? editing.amount)) < 0.01
 
   const [items, setItems] = useState<DraftItem[]>(() =>
-    isUnbroken
+    scannedItems?.map(item => ({
+      key: nextKey(), description: item.description ?? '', category_id: item.category_id,
+      amount: item.amount, amountText: item.amount > 0 ? String(item.amount) : '',
+      amountSuggested: item.amount > 0, categorySuggested: item.categorySuggested,
+    })) ?? (isUnbroken
       ? []
       : details.map((detail) => ({
           key: nextKey(),
           description: detail.description ?? '',
           category_id: detail.category_id,
           amount: detail.unit_price * detail.quantity,
-        }))
+        })))
   )
   const [merchant, setMerchant] = useState(editing?.merchant ?? '')
   const [concepto, setConcepto] = useState('')
@@ -187,7 +200,8 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
     ])
   }
 
-  const canFinalize = (editing.type === 'income' || merchant.trim().length > 0) && items.length > 0 && isComplete
+  const hasInvalidItems = items.some(item => !Number.isFinite(item.amount) || item.amount <= 0)
+  const canFinalize = !hasInvalidItems && (editing.type === 'income' || merchant.trim().length > 0) && items.length > 0 && isComplete
 
   const save = async (finalize: boolean) => {
     setError(null)
@@ -261,7 +275,7 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
               title="Guardar borrador"
               variant="secondary"
               onPress={() => void save(false)}
-              disabled={saving || items.length === 0 || isOver}
+              disabled={saving || items.length === 0 || isOver || hasInvalidItems}
             />
             <Button
               title="Finalizar desglose"
@@ -495,13 +509,25 @@ function BreakdownDialog({ transactionId, onClose }: { transactionId: string; on
                     <Text fontSize={14} fontWeight="700" color="$text" numberOfLines={1}>
                       {item.description || category?.name || 'Ítem'}
                     </Text>
-                    <Text fontSize={12} color="$tabIconDefault">
-                      {category?.name ?? 'Sin categoría'}
-                    </Text>
+                    {item.amountText !== undefined ? (
+                      <ReceiptControl selector suggested={item.categorySuggested}>
+                        <SearchSelect variant={item.categorySuggested ? "default" : "inline"} ariaLabel={`Categoría de ${item.description}`} options={categoryOptions}
+                          placeholder="Sin categoría" value={item.category_id} onChange={(category_id) => {
+                            setItems(previous => previous.map(row => row.key === item.key ? { ...row, category_id, categorySuggested: false } : row))
+                          }} />
+                      </ReceiptControl>
+                    ) : <Text fontSize={12} color="$tabIconDefault">{category?.name ?? 'Sin categoría'}</Text>}
                   </YStack>
-                  <Text fontSize={15} fontWeight="700" color="$text">
-                    {formatCurrency(item.amount)}
-                  </Text>
+                  {item.amountText !== undefined ? (
+                    <ReceiptControl suggested={item.amountSuggested}>
+                      <TextInput width={95} value={item.amountText} inputMode="decimal" placeholder="0.00"
+                        aria-label={`Importe de ${item.description}`} onChangeText={(value) => {
+                          const normalized = value.trim().replace(',', '.')
+                          const amount = /^\d+(\.\d{0,2})?$/.test(normalized) ? Number(normalized) : 0
+                          setItems(previous => previous.map(row => row.key === item.key ? { ...row, amountText: value, amount, amountSuggested: false } : row))
+                        }} />
+                    </ReceiptControl>
+                  ) : <Text fontSize={15} fontWeight="700" color="$text">{formatCurrency(item.amount)}</Text>}
                   <XStack
                     cursor="pointer"
                     pressStyle={{ opacity: 0.6 }}

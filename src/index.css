@@ -292,7 +292,9 @@ html:has(.app-shell[data-movement-open]) {
   flex-shrink: 0;
 }
 
-body:has(.side-peek-layer) { overflow: hidden; }
+body:has(.side-peek-layer) {
+  overflow: hidden;
+}
 
 .modal-layer {
   position: fixed;
@@ -333,7 +335,7 @@ body.modal-scroll-locked {
   z-index: 10001;
 }
 
-.receipt-scan-sheet > .modal-overlay {
+.receipt-scan-sheet>.modal-overlay {
   justify-content: flex-end !important;
   padding-bottom: 0 !important;
 }
@@ -678,4 +680,28 @@ body.modal-scroll-locked {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
+}
+
+.receipt-control {
+  --receipt-ai-icon-size: 12px;
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.receipt-control[data-suggested]:not([data-selector]) > :first-child,
+.receipt-control[data-suggested][data-selector] [role="button"][aria-haspopup] {
+  border-color: var(--receipt-accent) !important;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--receipt-accent) 35%, transparent);
+  padding-inline-end: calc(var(--receipt-ai-icon-size) + var(--space-md, 12px) + var(--space-sm, 8px)) !important;
+}
+
+.receipt-ai-icon {
+  position: absolute;
+  inset-inline-end: var(--space-md, 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--receipt-accent);
+  pointer-events: none;
+  display: flex;
 }

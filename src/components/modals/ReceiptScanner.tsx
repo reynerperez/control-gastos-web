@@ -26,7 +26,7 @@ async function prepareImage(url: string) {
   const context = canvas.getContext('2d', { alpha: false })
   if (!context) throw new Error('No se pudo preparar la foto.')
 
-  for (const maxSide of [2400, 1800, 1300]) {
+  for (const maxSide of [1800, 1300]) {
     const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight))
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { applyReceiptDiscounts } from '@/utils/receiptDiscounts'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Switch, Text, XStack, YStack } from 'tamagui'
 
 import { Button } from '@/components/ui/Button'
@@ -20,12 +21,16 @@ import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
 import { getCurrentCoords } from '@/utils/location'
 import { OperationPaymentsEditor, amountInCents, resolvePaymentDrafts, type PaymentDraft } from './OperationPaymentsEditor'
 import { ReceiptScanner } from './ReceiptScanner'
+import { ReceiptControl } from './ReceiptControl'
+import type { ScannedBreakdownItem } from './BreakdownModal'
+
+type ReceiptField = 'concept' | 'amount' | 'merchant' | 'date' | 'category'
 
 type Props = {
   open: boolean
   transactionId?: string
   onClose: () => void
-  onOpenBreakdown: (id: string) => void
+  onOpenBreakdown: (id: string, items?: ScannedBreakdownItem[]) => void
 }
 
 export function TransactionFormModal({ open, ...props }: Props) {
@@ -53,7 +58,11 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
-  const editedFields = useRef(new Set<'amount' | 'merchant' | 'date' | 'category' | 'breakdown'>())
+  const editedFields = useRef(new Set<ReceiptField | 'breakdown'>())
+  const paymentEdited = useRef(false)
+  const [paymentReview, setPaymentReview] = useState(false)
+  const [scannedItems, setScanItems] = useState<NonNullable<ReceiptScan['items']> | null>(null)
+  const scanItems = scannedItems ?? []
   const bestMethod = getBestCreditCard(paymentMethods, holidays)?.method.id ?? paymentMethods[0]?.id ?? null
   const [payments, setPayments] = useState<PaymentDraft[]>(() => operation
     ? operation.transactions.map((payment) => ({
@@ -63,8 +72,8 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
       }))
     : [{ key: createUuid(), methodId: bestMethod, amount: '', financed: false, installments: '3' }])
   useEffect(() => {
-    if (!operation && bestMethod) setPayments((rows) => rows.map((row, index) =>
-      index === 0 && !row.methodId ? { ...row, methodId: bestMethod } : row))
+    if (!operation && bestMethod && !paymentEdited.current) setPayments((rows) => rows.map((row, index) =>
+      rows.length === 1 && index === 0 && !row.methodId ? { ...row, methodId: bestMethod } : row))
   }, [bestMethod, operation])
 
   const total = amountInCents(amount)
@@ -83,41 +92,112 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
     Number.isFinite(payment.amount) && payment.amount > 0 &&
     (payment.purchase_type !== 'installments' || (Number.isInteger(payment.installments_count) &&
       payment.installments_count! >= 2 && payment.installments_count! <= 60)))
+  const hasMixedItems = new Set(scanItems.flatMap(item => item.categoryId ? [item.categoryId] : [])).size > 1
+  const scanBreakdown = scanItems.map((item): ScannedBreakdownItem => {
+    const detectedCategory = categories.find(category => category.id === item.categoryId &&
+      category.household_id === household?.id && category.type === 'expense')
+    return {
+      description: item.quantity && item.quantity !== 1 ? `${item.quantity} × ${item.description}` : item.description,
+      amount: (item.amountCents ?? 0) / 100,
+      category_id: detectedCategory?.id ?? categoryId,
+      categorySuggested: !!detectedCategory,
+    }
+  })
   const canSave = !!date && Number.isFinite(total) && total > 0 && paymentReady &&
+    resolvedPayments.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0) === total &&
     (merchant.trim().length > 0 || concept.trim().length > 0)
+
+  const [suggestedFields, setSuggestedFields] = useState<ReceiptField[]>([])
+  const markEdited = (field: ReceiptField) => {
+    editedFields.current.add(field)
+    setSuggestedFields(previous => previous.includes(field) ? previous.filter(value => value !== field) : previous)
+  }
+  const receiptControl = (field: ReceiptField, control: ReactNode) => (
+    <ReceiptControl field={field} selector={field === 'category'} suggested={suggestedFields.includes(field)}>
+      {control}
+    </ReceiptControl>
+  )
+
 
   const handleTypeChange = (nextType: TransactionType) => {
     setType(nextType)
+    setPaymentReview(false)
+    setScanItems(null)
+    setSuggestedFields(previous => previous.filter(field => field !== 'category'))
     setCategoryId(null)
     setRequiresBreakdown(false)
-    if (nextType === 'income') setPayments((rows) => rows.map((row) => ({ ...row, financed: false })))
+    if (nextType === 'income') setPayments((rows) => rows.map((row) => ({ ...row, financed: false, methodSuggested: false, amountSuggested: false })))
   }
 
   const applyReceipt = (receipt: ReceiptScan) => {
+    const suggested: ReceiptField[] = []
     const missing: string[] = []
     const edited = editedFields.current
     if (!edited.has('merchant')) {
       setMerchant(receipt.merchant ?? '')
-      if (!receipt.merchant) missing.push('comercio')
+      if (receipt.merchant) suggested.push('merchant')
+      else missing.push('comercio')
+    }
+    if (!edited.has('concept')) {
+      setConcept(receipt.description ?? '')
+      if (receipt.description) suggested.push('concept')
+      else missing.push('concepto')
     }
     if (!edited.has('date')) {
       setDate(receipt.date ?? '')
-      if (!receipt.date) missing.push('fecha')
+      if (receipt.date) suggested.push('date')
+      else missing.push('fecha')
     }
     const otherCurrency = receipt.currency && receipt.currency !== CURRENCY.code
     if (!edited.has('amount')) {
       const suggestedAmount = receipt.totalCents && !otherCurrency ? (receipt.totalCents / 100).toFixed(2) : ''
       setAmount(suggestedAmount)
-      if (!suggestedAmount) missing.push('monto')
+      if (suggestedAmount) suggested.push('amount')
+      else missing.push('monto')
     }
     if (!edited.has('category')) {
       const category = categories.find((option) =>
         option.id === receipt.categoryId && option.type === 'expense' && option.household_id === household?.id)
       setCategoryId(category?.id ?? null)
       if (!edited.has('breakdown')) setRequiresBreakdown(category?.requires_breakdown ?? false)
-      if (!category) missing.push('categoría')
+      if (category) suggested.push('category')
+      else missing.push('categoría')
     }
 
+    const breakdown = applyReceiptDiscounts(receipt)
+    setScanItems(otherCurrency ? null : breakdown.items)
+    if (breakdown.pending) missing.push(`descuentos pendientes en el desglose (${breakdown.pending})`)
+    const receiptPayments = receipt.payments ?? []
+    const split = receiptPayments.length > 1
+    const usedMethods = new Set<string>()
+    const drafts = receiptPayments.map(payment => {
+      const matches = paymentMethods.filter(method => {
+        if (method.household_id !== household?.id) return false
+        if (payment.lastFour) return method.type !== 'cash' && method.last_four_digits === payment.lastFour
+        return payment.kind === 'cash' && method.type === 'cash'
+      })
+      const match = matches.length === 1 ? matches[0].id : null
+      const methodId = match && !usedMethods.has(match) ? match : null
+      if (methodId) usedMethods.add(methodId)
+      const amount = !otherCurrency && payment.amountCents !== null ? (payment.amountCents / 100).toFixed(2) : ''
+      return {
+        key: createUuid(), methodId, amount,
+        explicitAmount: split, methodSuggested: !!methodId, amountSuggested: split && !!amount,
+        financed: false, installments: '3',
+        receiptLabel: payment.lastFour ? `Tarjeta detectada •${payment.lastFour}. Selecciona el método de pago.`
+          : payment.kind === 'card' ? 'El ticket no identifica la tarjeta. Selecciona el método de pago.'
+          : payment.kind === 'cash' ? 'Selecciona el método de efectivo' : 'Selecciona el método del ticket',
+      }
+    })
+    if (drafts.length > 0) {
+      paymentEdited.current = true
+      setPayments(drafts)
+      setPaymentReview(false)
+    } else {
+      setPayments(rows => rows.map(row => ({ ...row, methodSuggested: false, amountSuggested: false })))
+      setPaymentReview(true)
+    }
+    setSuggestedFields(suggested)
     const review = missing.length ? `Por revisar: ${missing.join(', ')}.` : 'Revisa los datos antes de guardar.'
     if (otherCurrency) return `El ticket indica ${receipt.currency}. Captura el equivalente en ${CURRENCY.code}. ${review}`
     if (!receipt.currency && receipt.totalCents && !edited.has('amount')) {
@@ -153,7 +233,16 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         longitude: operation?.longitude ?? coords?.longitude ?? null,
       }
       if (operation) await updateOperation(operation.id, payload, charges, expectedVersion.current)
-      else await addTransaction(payload, charges, requestId)
+      else {
+        const priced = scanBreakdown.filter(item => item.amount > 0)
+        const persistItems = requiresBreakdown && priced.reduce((sum, item) => sum + Math.round(item.amount * 100), 0) <= total
+          ? priced : undefined
+        await addTransaction(payload, charges, requestId, persistItems)
+        if (requiresBreakdown && scannedItems !== null) {
+          modal.current?.(() => onOpenBreakdown(requestId, scanBreakdown.length ? scanBreakdown : undefined))
+          return
+        }
+      }
       modal.current?.()
     } catch (cause) {
       setError((cause as Error).message)
@@ -257,33 +346,40 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         <YStack gap="$sm" alignItems="center">
           <SectionLabel>{payments.length > 1 ? 'Total de la operación' : 'Monto'}</SectionLabel>
           {detailed || existingPlan ? <Text fontSize={32} fontWeight="800" color="$text">{formatCurrency(total / 100)}</Text> : (
-            <TextInput value={amount} onChangeText={(value) => {
-              editedFields.current.add('amount')
+            receiptControl('amount', <TextInput value={amount} onChangeText={(value) => {
+              markEdited('amount')
               setAmount(value)
             }} placeholder="0.00" inputMode="decimal"
-              textAlign="center" fontSize={34} fontWeight="800" height={56} width={220} aria-label="Monto" className="movement-amount" enterKeyHint={touch ? "next" : "done"} />
+              textAlign="center" fontSize={34} fontWeight="800" height={56} width={220} aria-label="Monto" className="movement-amount" enterKeyHint={touch ? "next" : "done"} />)
           )}
           {detailed && editing ? <Button title="Editar desglose" variant="secondary" onPress={() => modal.current?.(() => onOpenBreakdown(editing.id))} /> : null}
         </YStack>
         <XStack gap="$md" flexWrap="wrap">
           <YStack flex={1} minWidth={200} gap="$sm">
             <SectionLabel>{type === 'expense' ? 'Comercio' : 'Origen del ingreso'}</SectionLabel>
-            <TextInput enterKeyHint={touch ? (detailed ? 'done' : 'next') : undefined} autoCapitalize="words" value={merchant} onChangeText={(value) => {
-              editedFields.current.add('merchant')
+            {receiptControl('merchant', <TextInput enterKeyHint={touch ? (detailed ? 'done' : 'next') : undefined} autoCapitalize="words" value={merchant} onChangeText={(value) => {
+              markEdited('merchant')
               setMerchant(value)
-            }} placeholder={type === 'expense' ? 'Ej. Supermercado' : 'Ej. Mi empresa'} aria-label="Comercio" />
+            }} placeholder={type === 'expense' ? 'Ej. Supermercado' : 'Ej. Mi empresa'} aria-label="Comercio" />)}
           </YStack>
           {!detailed ? (
             <YStack flex={1} minWidth={200} gap="$sm">
               <SectionLabel>Concepto</SectionLabel>
-              <TextInput enterKeyHint={touch ? "done" : undefined} autoCapitalize="sentences" value={concept} onChangeText={setConcept} placeholder={type === 'expense' ? 'Ej. Despensa' : 'Ej. Sueldo y bono'} aria-label="Concepto" />
+              {receiptControl('concept', <TextInput enterKeyHint={touch ? "done" : undefined} autoCapitalize="sentences" value={concept} onChangeText={(value) => {
+                markEdited('concept')
+                setConcept(value)
+              }} placeholder={type === 'expense' ? 'Ej. Despensa' : 'Ej. Sueldo y bono'} aria-label="Concepto" />)}
             </YStack>
           ) : null}
         </XStack>
       </FormSection>
       <FormSection title="Detalles">
         <OperationPaymentsEditor
-          rows={payments} onChange={setPayments} total={total} options={paymentOptions}
+          rows={payments} onChange={(rows) => {
+            paymentEdited.current = true
+            setPayments(rows)
+            setPaymentReview(false)
+          }} total={total} options={paymentOptions}
           methods={paymentMethods} income={type === 'income'} readOnly={existingPlan}
           breakdown={!detailed ? (
             <XStack alignItems="center" gap="$md" paddingVertical="$sm">
@@ -306,22 +402,30 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
           category={!detailed ? (
             <YStack gap="$sm">
               <SectionLabel>Categoría</SectionLabel>
-              <SearchSelect ariaLabel="Categoría" leadingIcon="pricetag" placeholder="Sin categoría"
+              {receiptControl('category', <SearchSelect ariaLabel="Categoría" leadingIcon="pricetag" placeholder="Sin categoría"
                 searchPlaceholder="Buscar categoría…" emptyMessage="No hay categorías para este tipo."
                 options={categoryOptions} value={categoryId} onChange={(id) => {
-                  editedFields.current.add('category')
+                  markEdited('category')
                   setCategoryId(id)
                   setRequiresBreakdown(categories.find((category) => category.id === id)?.requires_breakdown ?? false)
-                }} />
+                }} />)}
             </YStack>
           ) : null}
         />
+        {paymentReview ? (
+          <Text role="status" fontSize={13} color="$warning">El ticket no identifica un método de pago. Revisa la selección.</Text>
+        ) : null}
+        {requiresBreakdown && scanItems.length ? (
+          <Text color="$textSecondary" fontSize={13}>Artículos detectados: {scanItems.length}. Podrás revisarlos al agregar el movimiento.</Text>
+        ) : hasMixedItems ? (
+          <Button title="Desglosar artículos del ticket" variant="secondary" onPress={() => setRequiresBreakdown(true)} />
+        ) : null}
         <YStack gap="$sm">
           <SectionLabel>Fecha</SectionLabel>
-          {existingPlan ? <Text color="$text">{date.split('-').reverse().join('/')}</Text> : <DateField value={date} onChange={(value) => {
-            editedFields.current.add('date')
+          {existingPlan ? <Text color="$text">{date.split('-').reverse().join('/')}</Text> : receiptControl('date', <DateField value={date} onChange={(value) => {
+            markEdited('date')
             setDate(value)
-          }} ariaLabel="Fecha" />}
+          }} ariaLabel="Fecha" />)}
         </YStack>
         <YStack gap="$sm">
           <SectionLabel>Nota (opcional)</SectionLabel>
