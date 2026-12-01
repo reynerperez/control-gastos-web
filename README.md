@@ -140,6 +140,19 @@ supabase db push        # aplica las migraciones al proyecto vinculado
 > `.env.production`. Si un cambio no aparece en desarrollo, verifica contra qué proyecto
 > está vinculada la CLI con `supabase migration list`.
 
+### Escaneo de tickets (PWA)
+
+Al final del formulario de gasto nuevo, **Escanear ticket** abre una hoja inferior. Toca la zona de carga para tomar o seleccionar una foto, o arrastra una imagen desde el escritorio. La hoja muestra la vista previa y el estado del análisis al pulsar **Procesar**. Revisa las sugerencias de comercio, fecha, monto y categoría, y confirma el método de pago antes de guardar. Si el escaneo falla, puedes reintentar con la misma foto o continuar con la captura manual.
+
+La función `scan-receipt` verifica la sesión, consulta las categorías de gasto del espacio con RLS y envía al modelo una clave temporal y el nombre de cada categoría. El navegador convierte la foto a JPEG y limita su lado mayor a 2400 px, con reducciones adicionales si hace falta para enviarla en 2 MiB o menos. La foto se procesa sin guardarla. La migración limita a seis solicitudes por usuario y minuto.
+
+Para activar la función en el proyecto de Supabase vinculado:
+
+1. Configura `RECEIPT_MODEL_TOKEN` en **Edge Function Secrets** con el token Bearer del Worker y `RECEIPT_MODEL_NAME` con el identificador exacto devuelto por `GET /v1/models`.
+2. Si usas otro endpoint, configura `RECEIPT_MODEL_URL` con la URL HTTPS completa. Por defecto, la función usa `https://llm.reyneerperez.workers.dev/v1/chat/completions`.
+3. Aplica la migración con `supabase db push` y despliega la función con `supabase functions deploy scan-receipt`.
+4. Con la PC y el túnel activos, prueba un ticket en **Nuevo movimiento**. El Worker debe exigir el token Bearer y aceptar imágenes JPEG como `image_url` con datos base64 en la ruta de chat.
+
 ### Notificaciones web push (DevTools)
 
 **Ajustes → DevTools** (`/ajustes/devtools`) es un playground para probar notificaciones:
@@ -317,7 +330,7 @@ La web reutiliza ficheros del proyecto Expo **como copias** (proyectos independi
 | `src/utils/{bankingDates,creditCardRecommendation,installments,recurringCharges,paymentPeriods,upcomingCardPayments,movementLedger,paymentSchedule,transactionDraft,transactionAuthor,operationAmounts,transactionBreakdown}.ts` y sus pruebas | Motor compartido: fechas, calendario, MSI, totales y autor real |
 | `src/constants/theme.ts` | Copia literal (deriva de `tamagui.config.ts`) |
 | `src/contexts/PeriodContext.tsx`, `src/contexts/FiltersContext.tsx` | Copia literal |
-| `src/contexts/AuthContext.tsx`, `src/hooks/useData.tsx` | Comparten la lógica de sesión y datos. El registro Web Push en `useData.tsx` es propio de la web. |
+| `src/contexts/AuthContext.tsx`, `src/hooks/useData.tsx` | Comparten la lógica de sesión y datos. El registro Web Push y el escaneo de tickets en `useData.tsx` son propios de la web. |
 | `src/utils/supabase.ts` | **Reescrito**: navegador (localStorage) en lugar de AsyncStorage |
 | `src/components/ui/{BorderedStack,Card,ProgressBar}.tsx` | Copiados (sin imports de React Native) |
 | `src/components/ui/Icon.tsx` | Nuevo en web: traduce nombres de Ionicons de la BD a `react-icons` |

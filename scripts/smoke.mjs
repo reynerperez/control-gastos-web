@@ -220,7 +220,7 @@ const clickElement = async (finderExpression) => {
 }
 
 const byAriaLabel = (label) =>
-  `[...document.querySelectorAll('[aria-label]')].find((n) => n.getAttribute('aria-label') === ${JSON.stringify(label)})`
+  `[...document.querySelectorAll('[aria-label]')].find((n) => n.getAttribute('aria-label') === ${JSON.stringify(label)} && n.getClientRects().length)`
 
 const escapeKey = () =>
   evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
@@ -1064,7 +1064,7 @@ try {
     await clickElement(header)
     check(`Móvil: al colapsar ${scope} también se ocultan sus días`, await evaluate(`
       !document.querySelector('[role="heading"] time[datetime]') &&
-      !document.querySelector('a[href^="/movimientos/smoke-"]')
+      !document.querySelector('.screen-scroll a[href^="/movimientos/smoke-"]')
     `))
     const expand = scope === 'Mes'
       ? `document.querySelector('[aria-label^="Expandir "][aria-controls]')`
@@ -1138,7 +1138,7 @@ try {
   await waitFor('resumen oculto en un solo mes', `!(${summarySelector})`)
 
   // ── 9d. Desglosar desde el detalle en móvil ────────────────────
-  const pendingRow = `document.querySelector('a[href="/movimientos/smoke-payment"]')`
+  const pendingRow = `document.querySelector('.screen-scroll a[href="/movimientos/smoke-payment"]')`
   await waitFor('movimiento pendiente', `!!(${pendingRow})`)
   check('Móvil: el importe ocupa el extremo derecho y la fila indica que está pendiente', await evaluate(`(() => {
     const link = ${pendingRow}
@@ -1154,6 +1154,20 @@ try {
   await send('Input.insertText', { text: 'Compra' })
   await waitFor('búsqueda de movimientos aplicada', `(${movementSearch}).value === 'Compra'`)
   await evaluate(`(${movementSearch}).blur()`)
+  await evaluate(`(() => {
+    const list = document.querySelector('.screen-scroll')
+    list.scrollTop = 60
+    window.smokeTabs = { list, search: ${movementSearch}, row: ${pendingRow}, top: list.scrollTop }
+  })()`)
+  await clickElement(byAriaLabel('Resumen'))
+  await waitFor('Resumen visible', `location.pathname === '/' && document.querySelector('.screen-scroll').innerText.includes('Balance del mes')`)
+  await clickElement(byAriaLabel('Movimientos'))
+  await waitFor('vuelta a Movimientos desde Resumen', `location.pathname === '/movimientos' && document.querySelector('.screen-scroll').contains(${movementSearch})`)
+  check('Móvil: al alternar pestañas conserva la lista, la búsqueda y el scroll', await evaluate(`(() => {
+    const { list, search, row, top } = window.smokeTabs
+    return top > 0 && document.querySelector('.screen-scroll') === list &&
+      (${movementSearch}) === search && (${pendingRow}) === row && search.value === 'Compra' && Math.abs(list.scrollTop - top) < 2
+  })()`))
 
   // En el viewport bajo, la barra flotante puede cubrir el final de la lista.
   await evaluate(`(() => {
@@ -1167,7 +1181,14 @@ try {
     history.length === window.smokeMovementOrigin.size + 1
   `))
 
-  await evaluate('history.back()')
+  check('Móvil: Atrás retira el detalle sin reproducir la animación de cierre', await evaluate(`
+    new Promise(resolve => {
+      window.addEventListener('popstate', () => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(!(${detailDialog}))))
+      }, { once: true })
+      history.back()
+    })
+  `))
   await waitFor('vuelta a Movimientos', `location.pathname === '/movimientos' && !(${detailDialog})`)
   check('Móvil: Atrás conserva la búsqueda, la lista y su scroll', await evaluate(`(() => {
     const { list, top } = window.smokeMovementOrigin

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { Activity, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { Spinner, YStack } from 'tamagui'
 
-import { AppShell } from '@/components/layout/AppShell'
+import { AppShell, ScreenScroll } from '@/components/layout/AppShell'
 import { TransactionPeek } from '@/components/modals/TransactionPeek'
 import type { TransactionLinkState } from '@/components/ui/TransactionLink'
 import { palette } from '@/constants/theme'
@@ -86,8 +86,8 @@ function AppRoutes() {
         <Route path="/login" element={<PublicOnly><LoginScreen /></PublicOnly>} />
         <Route path="/registro" element={<PublicOnly><SignupScreen /></PublicOnly>} />
         <Route element={<ProtectedLayout />}>
-          <Route path="/" element={<DashboardScreen />} />
-          <Route path="/movimientos" element={<TransactionsScreen />} />
+          <Route index element={null} />
+          <Route path="/movimientos" element={null} />
           <Route path="/movimientos/:id" element={<TransactionDetailScreen />} />
           <Route path="/compromisos" element={<CommitmentsScreen />} />
           <Route path="/presupuestos" element={<BudgetsScreen />} />
@@ -115,13 +115,27 @@ function FullScreenLoader() {
 /** Rutas privadas: exige sesión y monta el layout con navegación */
 function ProtectedLayout() {
   const { session, loading } = useAuth()
+  const { pathname } = useLocation()
+  const isDashboard = pathname === '/'
+  const isMovements = /^\/movimientos\/?$/i.test(pathname)
 
   if (loading) return <FullScreenLoader />
   if (!session) return <Navigate to="/login" replace />
 
   return (
     <AppShell>
-      <Outlet />
+      {/* Preparamos las dos vistas principales en segundo plano y conservamos su estado al alternar. */}
+      <Activity mode={isDashboard ? 'visible' : 'hidden'}>
+        <ScreenScroll active={isDashboard}>
+          <DashboardScreen />
+        </ScreenScroll>
+      </Activity>
+      <Activity mode={isMovements ? 'visible' : 'hidden'}>
+        <ScreenScroll active={isMovements}>
+          <TransactionsScreen />
+        </ScreenScroll>
+      </Activity>
+      {!isDashboard && !isMovements ? <ScreenScroll><Outlet /></ScreenScroll> : null}
     </AppShell>
   )
 }

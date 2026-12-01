@@ -232,14 +232,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </XStack>
 
-        <ScrollView className="screen-scroll" flex={1} minHeight={0} backgroundColor="$background">
-          <YStack className="screen-content" paddingTop="$lg" paddingBottom="$xxl" width="100%">
-            <YStack className="screen-content-inner" gap="$lg" width="100%" alignSelf="center">
-              {children}
-            </YStack>
-          </YStack>
-        </ScrollView>
+        {children}
       </YStack>
     </YStack>
+  )
+}
+
+export function ScreenScroll({ active = true, children }: { active?: boolean; children: React.ReactNode }) {
+  return (
+    <ScrollView className={active ? 'screen-scroll' : undefined} flex={1} minHeight={0} backgroundColor="$background">
+      <YStack className={active ? 'screen-content' : undefined} paddingTop="$lg" paddingBottom="$xxl" width="100%">
+        <YStack className={active ? 'screen-content-inner' : undefined} gap="$lg" width="100%" alignSelf="center">
+          {children}
+        </YStack>
+      </YStack>
+    </ScrollView>
   )
 }

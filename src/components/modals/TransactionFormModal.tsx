@@ -6,11 +6,11 @@ import { DateField } from '@/components/ui/DateField'
 import { FormError, FormSection, MultilineInput, SectionLabel, TextInput } from '@/components/ui/Field'
 import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
-import { palette } from '@/constants/theme'
+import { CURRENCY, palette } from '@/constants/theme'
 import { CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import { useTouchInput } from '@/hooks/useTouchInput'
 import { useHolidays } from '@/contexts/HolidaysContext'
-import { useData } from '@/hooks/useData'
+import { useData, type ReceiptScan } from '@/hooks/useData'
 import type { AddTransactionInput, TransactionType } from '@/types'
 import { createUuid } from '@/utils/createUuid'
 import { getBestCreditCard, getStatementPeriod } from '@/utils/creditCardRecommendation'
@@ -19,6 +19,7 @@ import { formatPaymentMethodName, getPaymentMethodColor, getPaymentMethodIcon, g
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
 import { getCurrentCoords } from '@/utils/location'
 import { OperationPaymentsEditor, amountInCents, resolvePaymentDrafts, type PaymentDraft } from './OperationPaymentsEditor'
+import { ReceiptScanner } from './ReceiptScanner'
 
 type Props = {
   open: boolean
@@ -35,7 +36,7 @@ export function TransactionFormModal({ open, ...props }: Props) {
 function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit<Props, 'open'>) {
   const modal = useRef<ModalHandle>(null)
   const touch = useTouchInput()
-  const { transactions, categories, paymentMethods, addTransaction, updateOperation, deleteTransaction } = useData()
+  const { household, transactions, categories, paymentMethods, addTransaction, updateOperation, deleteTransaction } = useData()
   const { holidays } = useHolidays()
   const editing = transactions.find((item) => item.id === transactionId)
   const operation = editing?.operation
@@ -52,6 +53,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
+  const editedFields = useRef(new Set<'amount' | 'merchant' | 'date' | 'category' | 'breakdown'>())
   const bestMethod = getBestCreditCard(paymentMethods, holidays)?.method.id ?? paymentMethods[0]?.id ?? null
   const [payments, setPayments] = useState<PaymentDraft[]>(() => operation
     ? operation.transactions.map((payment) => ({
@@ -89,6 +91,39 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
     setCategoryId(null)
     setRequiresBreakdown(false)
     if (nextType === 'income') setPayments((rows) => rows.map((row) => ({ ...row, financed: false })))
+  }
+
+  const applyReceipt = (receipt: ReceiptScan) => {
+    const missing: string[] = []
+    const edited = editedFields.current
+    if (!edited.has('merchant')) {
+      setMerchant(receipt.merchant ?? '')
+      if (!receipt.merchant) missing.push('comercio')
+    }
+    if (!edited.has('date')) {
+      setDate(receipt.date ?? '')
+      if (!receipt.date) missing.push('fecha')
+    }
+    const otherCurrency = receipt.currency && receipt.currency !== CURRENCY.code
+    if (!edited.has('amount')) {
+      const suggestedAmount = receipt.totalCents && !otherCurrency ? (receipt.totalCents / 100).toFixed(2) : ''
+      setAmount(suggestedAmount)
+      if (!suggestedAmount) missing.push('monto')
+    }
+    if (!edited.has('category')) {
+      const category = categories.find((option) =>
+        option.id === receipt.categoryId && option.type === 'expense' && option.household_id === household?.id)
+      setCategoryId(category?.id ?? null)
+      if (!edited.has('breakdown')) setRequiresBreakdown(category?.requires_breakdown ?? false)
+      if (!category) missing.push('categoría')
+    }
+
+    const review = missing.length ? `Por revisar: ${missing.join(', ')}.` : 'Revisa los datos antes de guardar.'
+    if (otherCurrency) return `El ticket indica ${receipt.currency}. Captura el equivalente en ${CURRENCY.code}. ${review}`
+    if (!receipt.currency && receipt.totalCents && !edited.has('amount')) {
+      return `Verifica que el monto esté en ${CURRENCY.code}. ${review}`
+    }
+    return review
   }
 
   const onSave = async () => {
@@ -222,7 +257,10 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         <YStack gap="$sm" alignItems="center">
           <SectionLabel>{payments.length > 1 ? 'Total de la operación' : 'Monto'}</SectionLabel>
           {detailed || existingPlan ? <Text fontSize={32} fontWeight="800" color="$text">{formatCurrency(total / 100)}</Text> : (
-            <TextInput value={amount} onChangeText={setAmount} placeholder="0.00" inputMode="decimal"
+            <TextInput value={amount} onChangeText={(value) => {
+              editedFields.current.add('amount')
+              setAmount(value)
+            }} placeholder="0.00" inputMode="decimal"
               textAlign="center" fontSize={34} fontWeight="800" height={56} width={220} aria-label="Monto" className="movement-amount" enterKeyHint={touch ? "next" : "done"} />
           )}
           {detailed && editing ? <Button title="Editar desglose" variant="secondary" onPress={() => modal.current?.(() => onOpenBreakdown(editing.id))} /> : null}
@@ -230,7 +268,10 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         <XStack gap="$md" flexWrap="wrap">
           <YStack flex={1} minWidth={200} gap="$sm">
             <SectionLabel>{type === 'expense' ? 'Comercio' : 'Origen del ingreso'}</SectionLabel>
-            <TextInput enterKeyHint={touch ? (detailed ? 'done' : 'next') : undefined} autoCapitalize="words" value={merchant} onChangeText={setMerchant} placeholder={type === 'expense' ? 'Ej. Supermercado' : 'Ej. Mi empresa'} aria-label="Comercio" />
+            <TextInput enterKeyHint={touch ? (detailed ? 'done' : 'next') : undefined} autoCapitalize="words" value={merchant} onChangeText={(value) => {
+              editedFields.current.add('merchant')
+              setMerchant(value)
+            }} placeholder={type === 'expense' ? 'Ej. Supermercado' : 'Ej. Mi empresa'} aria-label="Comercio" />
           </YStack>
           {!detailed ? (
             <YStack flex={1} minWidth={200} gap="$sm">
@@ -249,7 +290,10 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
               <label htmlFor="requires-breakdown" style={{ flex: 1, cursor: 'pointer' }}>
                 <Text fontSize={14} fontWeight="600" color="$text">Requiere desglose</Text>
               </label>
-              <Switch id="requires-breakdown" unstyled width="$11" height="$6.5" minHeight="$6.5" borderRadius="$full" checked={requiresBreakdown} onCheckedChange={setRequiresBreakdown}
+              <Switch id="requires-breakdown" unstyled width="$11" height="$6.5" minHeight="$6.5" borderRadius="$full" checked={requiresBreakdown} onCheckedChange={(checked) => {
+                editedFields.current.add('breakdown')
+                setRequiresBreakdown(checked)
+              }}
                 aria-label="Requiere desglose"
                 backgroundColor={requiresBreakdown ? '$primary' : '$borderStrong'}
                 borderColor={requiresBreakdown ? '$primary' : '$borderStrong'}
@@ -265,6 +309,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
               <SearchSelect ariaLabel="Categoría" leadingIcon="pricetag" placeholder="Sin categoría"
                 searchPlaceholder="Buscar categoría…" emptyMessage="No hay categorías para este tipo."
                 options={categoryOptions} value={categoryId} onChange={(id) => {
+                  editedFields.current.add('category')
                   setCategoryId(id)
                   setRequiresBreakdown(categories.find((category) => category.id === id)?.requires_breakdown ?? false)
                 }} />
@@ -273,14 +318,19 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         />
         <YStack gap="$sm">
           <SectionLabel>Fecha</SectionLabel>
-          {existingPlan ? <Text color="$text">{date.split('-').reverse().join('/')}</Text> : <DateField value={date} onChange={setDate} ariaLabel="Fecha" />}
+          {existingPlan ? <Text color="$text">{date.split('-').reverse().join('/')}</Text> : <DateField value={date} onChange={(value) => {
+            editedFields.current.add('date')
+            setDate(value)
+          }} ariaLabel="Fecha" />}
         </YStack>
         <YStack gap="$sm">
           <SectionLabel>Nota (opcional)</SectionLabel>
           <MultilineInput value={note} onChangeText={setNote} placeholder="Agrega una nota" aria-label="Nota" minHeight={80} />
         </YStack>
-
       </FormSection>
+      {!transactionId && type === 'expense' && household ? (
+        <ReceiptScanner key={household.id} disabled={saving} onResult={applyReceipt} />
+      ) : null}
       </form>
     </Modal>
   )

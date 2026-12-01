@@ -292,6 +292,8 @@ html:has(.app-shell[data-movement-open]) {
   flex-shrink: 0;
 }
 
+body:has(.side-peek-layer) { overflow: hidden; }
+
 .modal-layer {
   position: fixed;
   inset: 0;
@@ -327,9 +329,22 @@ body.modal-scroll-locked {
   pointer-events: none;
 }
 
+.receipt-scan-sheet {
+  z-index: 10001;
+}
+
+.receipt-scan-sheet > .modal-overlay {
+  justify-content: flex-end !important;
+  padding-bottom: 0 !important;
+}
+
 .modal-panel {
   pointer-events: auto;
   animation: modal-in 140ms ease-out;
+}
+
+.modal-panel:has(.receipt-scan-trigger) {
+  scroll-padding-bottom: calc(44px + 2 * var(--space-md, 12px) + 1px);
 }
 
 .modal-overlay[data-exiting] .modal-panel {

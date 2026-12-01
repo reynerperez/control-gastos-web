@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
@@ -21,6 +21,7 @@ import { useModals } from '@/contexts/ModalsContext'
 import { isWithinPeriod, usePeriod } from '@/contexts/PeriodContext'
 import { getTransactionBreakdown, hasVisibleBreakdown } from '@/utils/transactionBreakdown'
 import { useData } from '@/hooks/useData'
+import { useMovementLedger } from '@/hooks/useMovementLedger'
 import { RecurringCharge, Transaction } from '@/types'
 import { parseISODate } from '@/utils/bankingDates'
 import { formatCurrency, formatDateLabel, formatMonthLabel, toISODate } from '@/utils/format'
@@ -31,7 +32,6 @@ import {
   type InstallmentPlan,
 } from '@/utils/installments'
 import {
-  buildMovementEntries,
   groupOperationEntries,
   getEntrySignedAmount,
   type MovementEntry,
@@ -56,7 +56,8 @@ const formatShortDate = (date: Date) =>
  * totales del filtro y filas con desglose expandible.
  */
 export default function TransactionsScreen() {
-  const { transactions, categories, paymentMethods, recurringCharges, loading } = useData()
+  const { transactions, categories, paymentMethods, recurringCharges, householdMembers, loading } = useData()
+  const { user } = useAuth()
   const { holidays } = useHolidays()
   const { period, bounds, setAll } = usePeriod()
   const { openFilters, openPeriodPicker } = useModals()
@@ -121,16 +122,7 @@ export default function TransactionsScreen() {
    * Filas efectivas por mes: una compra a MSI genera una fila informativa en
    * su mes y una fila por parcialidad en cada mes de pago.
    */
-  const ledgerEntries = useMemo(
-    () =>
-      buildMovementEntries({
-        transactions,
-        paymentMethods,
-        holidays,
-        includeMsiPurchaseInfo: true,
-      }),
-    [transactions, paymentMethods, holidays]
-  )
+  const ledgerEntries = useMovementLedger(transactions, paymentMethods, holidays)
 
   const monthlyEntries = useMemo(
     () =>
@@ -203,10 +195,13 @@ export default function TransactionsScreen() {
     return method && isFinancedPaymentMethod(method.type) && method.closing_day != null ? method : null
   }, [selectedPaymentMethods, paymentMethods])
 
-  useEffect(() => {
-    // Al cambiar de tarjeta volvemos al modo automático (periodos)
+  const cardId = activeCreditCard?.id
+  const [groupingCardId, setGroupingCardId] = useState(cardId)
+  if (groupingCardId !== cardId) {
+    // Solo volvemos al modo automático al cambiar de tarjeta.
+    setGroupingCardId(cardId)
     setGroupingMode('auto')
-  }, [activeCreditCard?.id])
+  }
 
   const usePeriodGroups = !!activeCreditCard && groupingMode !== 'month'
 
@@ -297,6 +292,28 @@ export default function TransactionsScreen() {
   const displayExtraKind: 'projected' | 'msi' = periodGroups ? 'projected' : 'msi'
   const displayTotal = periodSummary?.total ?? total
   const groupCount = periodGroups?.length ?? groups.length
+
+  const renderTransaction = useCallback((transaction: Transaction, index: number) => (
+    <TransactionRow
+      key={transaction.id}
+      transaction={transaction}
+      showDivider={index > 0}
+      userName={getTransactionAuthorName(transaction.user_id, user, householdMembers)}
+    />
+  ), [user, householdMembers])
+
+  const renderLedgerEntry = useCallback((entry: MovementEntry, index: number) => (
+    <TransactionRow
+      key={entry.id}
+      transaction={entry.transaction}
+      showDivider={index > 0}
+      userName={getTransactionAuthorName(entry.transaction.user_id, user, householdMembers)}
+      displayAmount={entry.displayAmount}
+      muted={entry.muted}
+      installment={entry.kind === 'msi-installment' ? entry.installment : undefined}
+      msiPurchase={entry.kind === 'msi-purchase' ? entry.plan : undefined}
+    />
+  ), [user, householdMembers])
 
   return (
     <YStack gap="$lg">
@@ -482,7 +499,7 @@ export default function TransactionsScreen() {
           </YStack>
         ) : (
           <YStack gap="$xxl">
-            {periodGroups.map((group) => {
+            {periodGroups.map((group, index) => {
               const closingLabel = formatDateLabel(toISODate(group.period.closingDate))
               const count = formatMovementSummary(
                 group.transactions.length,
@@ -501,13 +518,7 @@ export default function TransactionsScreen() {
                   variant="section"
                   expanded={!collapsedGroups.has(group.key)}
                   onToggle={() => toggleGroup(group.key)}>
-                  <MovementDays items={group.transactions} renderRow={(transaction, index) => (
-                    <TransactionRow
-                      key={transaction.id}
-                      transaction={transaction}
-                      showDivider={index > 0}
-                    />
-                  )} />
+                  <MovementDays items={group.transactions} initial={index === 0} renderRow={renderTransaction} />
                   <ProjectedCharges
                     installmentLines={group.installmentLines}
                     recurringLines={group.recurringLines}
@@ -527,7 +538,7 @@ export default function TransactionsScreen() {
         </YStack>
       ) : (
         <YStack gap="$xxl">
-          {groups.map((group) => (
+          {groups.map((group, index) => (
             <CollapsibleGroup
               key={group.key}
               title={group.label}
@@ -536,23 +547,7 @@ export default function TransactionsScreen() {
               variant="section"
               expanded={!collapsedGroups.has(group.key)}
               onToggle={() => toggleGroup(group.key)}>
-              <MovementDays items={group.entries} renderRow={(entry, index) => (
-                <TransactionRow
-                  key={entry.id}
-                  transaction={entry.transaction}
-                  showDivider={index > 0}
-                  displayAmount={entry.displayAmount}
-                  muted={entry.muted}
-                  installment={
-                    entry.kind === 'msi-installment'
-                      ? entry.installment
-                      : undefined
-                  }
-                  msiPurchase={
-                    entry.kind === 'msi-purchase' ? entry.plan : undefined
-                  }
-                />
-              )} />
+              <MovementDays items={group.entries} initial={index === 0} renderRow={renderLedgerEntry} />
             </CollapsibleGroup>
           ))}
         </YStack>
@@ -609,53 +604,107 @@ function formatMovementDay(iso: string) {
   return `${capitalizeLabel(weekday.replace(/\.$/, ''))}, ${day} ${capitalizeLabel(month.replace(/\.$/, ''))} ${year}`
 }
 
-/** Agrupación visual por la fecha que corresponde a cada fila del grupo. */
-function MovementDays<T extends { date: string }>({
+const MOVEMENT_BATCH_SIZE = 24
+
+function MovementDaysList<T extends { date: string }>({
   items,
+  initial,
   renderRow,
 }: {
   items: T[]
+  initial: boolean
   renderRow: (item: T, index: number) => ReactNode
 }) {
   const id = useId()
-  const days = new Map<string, T[]>()
-  for (const item of items) {
-    const day = days.get(item.date)
-    if (day) day.push(item)
-    else days.set(item.date, [item])
+  const sentinel = useRef<HTMLDivElement>(null)
+  const [limit, setLimit] = useState(initial ? MOVEMENT_BATCH_SIZE : 0)
+  const visibleCount = Math.min(typeof IntersectionObserver === 'undefined' ? items.length : limit, items.length)
+
+  const days = useMemo(() => {
+    const byDate = new Map<string, T[]>()
+    for (const item of items) {
+      const day = byDate.get(item.date)
+      if (day) day.push(item)
+      else byDate.set(item.date, [item])
+    }
+    return [...byDate].sort(([first], [second]) => second.localeCompare(first))
+  }, [items])
+
+  useEffect(() => {
+    const target = sentinel.current
+    if (!target || typeof IntersectionObserver === 'undefined') return
+    const root = target.closest('.screen-scroll')
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return
+      observer.disconnect()
+      setLimit((previous) => Math.max(previous, visibleCount + MOVEMENT_BATCH_SIZE))
+    }, { root, rootMargin: '240px 0px' })
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [visibleCount, items.length])
+
+  if (!items.length) return null
+
+  const sections: ReactNode[] = []
+  let remaining = visibleCount
+  for (const [date, rows] of days) {
+    if (!remaining) break
+    sections.push(
+      <MovementDay
+        key={date}
+        id={`${id}-${date}`}
+        date={date}
+        rows={rows}
+        limit={Math.min(remaining, rows.length)}
+        renderRow={renderRow}
+      />
+    )
+    remaining -= Math.min(remaining, rows.length)
   }
 
-  if (days.size === 0) return null
-
   return (
-    <YStack gap="$lg">
-      {[...days].sort(([first], [second]) => second.localeCompare(first)).map(([date, rows]) => {
-        const headingId = `${id}-${date}`
-        return (
-          <YStack key={date} gap="$sm">
-            <Text
-              id={headingId}
-              role="heading"
-              aria-level={3}
-              fontSize={13}
-              fontWeight="700"
-              color="$textSecondary"
-              paddingHorizontal="$xs">
-              <time dateTime={date}>{formatMovementDay(date)}</time>
-            </Text>
-            <Card noPadding overflow="hidden" style={{ boxShadow: 'none' }} role="group" aria-labelledby={headingId}>
-              {rows.map(renderRow)}
-            </Card>
-          </YStack>
-        )
-      })}
+    <YStack gap="$lg" position="relative">
+      {sections}
+      {visibleCount < items.length ? (
+        <div ref={sentinel} aria-hidden style={{ position: 'absolute', bottom: 0, left: 0, width: 1, height: 1 }} />
+      ) : null}
     </YStack>
   )
 }
 
-function TransactionRow({
+const MovementDays = memo(MovementDaysList) as typeof MovementDaysList
+
+function MovementDaySection<T>({
+  id,
+  date,
+  rows,
+  limit,
+  renderRow,
+}: {
+  id: string
+  date: string
+  rows: T[]
+  limit: number
+  renderRow: (item: T, index: number) => ReactNode
+}) {
+  return (
+    <YStack gap="$sm">
+      <Text id={id} role="heading" aria-level={3} fontSize={13} fontWeight="700" color="$textSecondary" paddingHorizontal="$xs">
+        <time dateTime={date}>{formatMovementDay(date)}</time>
+      </Text>
+      <Card noPadding overflow="hidden" style={{ boxShadow: 'none' }} role="group" aria-labelledby={id}>
+        {rows.slice(0, limit).map(renderRow)}
+      </Card>
+    </YStack>
+  )
+}
+
+const MovementDay = memo(MovementDaySection) as typeof MovementDaySection
+
+const TransactionRow = memo(function TransactionRow({
   transaction,
   showDivider,
+  userName,
   displayAmount,
   muted = false,
   installment,
@@ -663,14 +712,14 @@ function TransactionRow({
 }: {
   transaction: Transaction
   showDivider: boolean
+  userName: string
   displayAmount?: number
   muted?: boolean
   installment?: Installment
   msiPurchase?: InstallmentPlan
 }) {
-  const { user } = useAuth()
-  const { householdMembers } = useData()
   const [expanded, setExpanded] = useState(false)
+  const [hasOpenedBreakdown, setHasOpenedBreakdown] = useState(false)
 
   const isIncome = transaction.type === 'income'
   const isPending = transaction.breakdown_status === 'pending'
@@ -685,7 +734,6 @@ function TransactionRow({
   const categoryColor = primaryDetail?.category?.color ?? (isIncome ? palette.income : palette.expense)
   const categoryName = primaryDetail?.category?.name ?? (isIncome ? 'Ingreso' : 'Gasto')
   const { title, secondary } = getTransactionLabel(transaction, categoryName)
-  const userName = getTransactionAuthorName(transaction.user_id, user, householdMembers)
 
   const details = getTransactionBreakdown(transaction)
   const hasMultipleDetails = hasVisibleBreakdown(transaction)
@@ -867,6 +915,7 @@ function TransactionRow({
                 pressStyle={{ opacity: 0.6 }}
                 onPress={(event) => {
                   stopLinkActivation(event)
+                  setHasOpenedBreakdown(true)
                   setExpanded((value) => !value)
                 }}
                 role="button"
@@ -916,72 +965,74 @@ function TransactionRow({
             transition: 'grid-template-rows 200ms ease',
           }}>
           <YStack style={{ overflow: 'hidden', minHeight: 0 }}>
-            <YStack paddingHorizontal="$md" paddingTop="$sm" paddingBottom="$sm">
-              {transaction.operation ? (
-                <Text fontSize={12} color="$textSecondary" paddingBottom="$sm">
-                  Total de la operación {formatCurrency(transaction.operation.amount)}{!showAllPayments ? ` · Este cargo ${formatCurrency(rowAmount)}` : ''}
-                </Text>
-              ) : null}
-              {showAllPayments ? (
-                <YStack gap="$xs" paddingBottom="$sm">
-                  {operation!.transactions.map((payment) => (
-                    <XStack key={payment.id} justifyContent="space-between" gap="$sm">
-                      <Text fontSize={12} color="$textSecondary">{payment.payment_method?.name ?? 'Medio de pago'}</Text>
-                      <Text fontSize={12} fontWeight="700" color="$text">{formatCurrency(payment.amount)}</Text>
+            {hasOpenedBreakdown ? (
+              <YStack paddingHorizontal="$md" paddingTop="$sm" paddingBottom="$sm">
+                {transaction.operation ? (
+                  <Text fontSize={12} color="$textSecondary" paddingBottom="$sm">
+                    Total de la operación {formatCurrency(transaction.operation.amount)}{!showAllPayments ? ` · Este cargo ${formatCurrency(rowAmount)}` : ''}
+                  </Text>
+                ) : null}
+                {showAllPayments ? (
+                  <YStack gap="$xs" paddingBottom="$sm">
+                    {operation!.transactions.map((payment) => (
+                      <XStack key={payment.id} justifyContent="space-between" gap="$sm">
+                        <Text fontSize={12} color="$textSecondary">{payment.payment_method?.name ?? 'Medio de pago'}</Text>
+                        <Text fontSize={12} fontWeight="700" color="$text">{formatCurrency(payment.amount)}</Text>
+                      </XStack>
+                    ))}
+                  </YStack>
+                ) : null}
+                <YStack
+                  gap={1}
+                  paddingHorizontal="$sm"
+                  paddingVertical={6}
+                  borderRadius="$md"
+                  borderWidth={1}
+                  borderColor="$border"
+                  backgroundColor="$background">
+                  {details.map((detail, index) => (
+                    <XStack
+                      key={detail.id}
+                      alignItems="center"
+                      gap="$sm"
+                      paddingVertical={5}
+                      borderTopWidth={index === 0 ? 0 : 1}
+                      borderTopColor="$border">
+                      <CategoryIcon
+                        icon={detail.category?.icon ?? 'pricetag'}
+                        color={detail.category?.color ?? '#8A8A8A'}
+                        size={24}
+                      />
+                      <YStack flex={1} minWidth={0} gap={1}>
+                        <Text fontSize={13} fontWeight="600" color="$text" numberOfLines={1}>
+                          {detail.description || detail.category?.name || 'Ítem'}
+                        </Text>
+                        {detail.description &&
+                          detail.category?.name &&
+                          detail.description !== detail.category.name ? (
+                          <Text fontSize={11} color="$tabIconDefault" numberOfLines={1}>
+                            {detail.category.name}
+                          </Text>
+                        ) : null}
+                      </YStack>
+                      <Text
+                        fontSize={13}
+                        fontWeight="700"
+                        color="$text"
+                        style={{ fontVariantNumeric: 'tabular-nums' }}>
+                        {formatCurrency(detail.quantity * detail.unit_price)}
+                      </Text>
                     </XStack>
                   ))}
                 </YStack>
-              ) : null}
-              <YStack
-                gap={1}
-                paddingHorizontal="$sm"
-                paddingVertical={6}
-                borderRadius="$md"
-                borderWidth={1}
-                borderColor="$border"
-                backgroundColor="$background">
-                {details.map((detail, index) => (
-                  <XStack
-                    key={detail.id}
-                    alignItems="center"
-                    gap="$sm"
-                    paddingVertical={5}
-                    borderTopWidth={index === 0 ? 0 : 1}
-                    borderTopColor="$border">
-                    <CategoryIcon
-                      icon={detail.category?.icon ?? 'pricetag'}
-                      color={detail.category?.color ?? '#8A8A8A'}
-                      size={24}
-                    />
-                    <YStack flex={1} minWidth={0} gap={1}>
-                      <Text fontSize={13} fontWeight="600" color="$text" numberOfLines={1}>
-                        {detail.description || detail.category?.name || 'Ítem'}
-                      </Text>
-                      {detail.description &&
-                        detail.category?.name &&
-                        detail.description !== detail.category.name ? (
-                        <Text fontSize={11} color="$tabIconDefault" numberOfLines={1}>
-                          {detail.category.name}
-                        </Text>
-                      ) : null}
-                    </YStack>
-                    <Text
-                      fontSize={13}
-                      fontWeight="700"
-                      color="$text"
-                      style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {formatCurrency(detail.quantity * detail.unit_price)}
-                    </Text>
-                  </XStack>
-                ))}
               </YStack>
-            </YStack>
+            ) : null}
           </YStack>
         </YStack>
       ) : null}
     </YStack>
   )
-}
+})
 
 function ProjectedCharges({
   installmentLines,

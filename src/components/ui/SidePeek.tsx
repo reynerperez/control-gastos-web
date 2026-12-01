@@ -74,21 +74,11 @@ export function SidePeek({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, onClose, onEscape])
 
-  // El scroll sigue bloqueado mientras dura la salida.
-  useEffect(() => {
-    if (!present) return
-
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previousOverflow
-    }
-  }, [present])
-
   if (!present) return null
 
   return (
     <YStack
+      className="side-peek-layer"
       position="fixed"
       top={0}
       left={0}

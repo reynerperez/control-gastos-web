@@ -16,6 +16,7 @@ import { CONTROL_HEIGHT, TYPO, CSS_TRANSITION } from '@/constants/ui'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { isWithinPeriod, usePeriod } from '@/contexts/PeriodContext'
 import { useData } from '@/hooks/useData'
+import { useMovementLedger } from '@/hooks/useMovementLedger'
 import { useModals } from '@/contexts/ModalsContext'
 import {
   formatCompactCurrency,
@@ -25,7 +26,6 @@ import {
   toMonthKey,
 } from '@/utils/format'
 import {
-  buildMovementEntries,
   groupOperationEntries,
   getEntryCategoryAmounts,
 } from '@/utils/movementLedger'
@@ -69,16 +69,7 @@ export default function DashboardScreen() {
 
   // Filas efectivas: la compra a MSI es informativa en su mes y cada
   // parcialidad cuenta en el mes de su fecha de pago.
-  const ledgerEntries = useMemo(
-    () =>
-      buildMovementEntries({
-        transactions,
-        paymentMethods,
-        holidays,
-        includeMsiPurchaseInfo: true,
-      }),
-    [transactions, paymentMethods, holidays]
-  )
+  const ledgerEntries = useMovementLedger(transactions, paymentMethods, holidays)
 
   const periodEntries = useMemo(
     () => ledgerEntries.filter((entry) => isWithinPeriod(entry.date, bounds)),

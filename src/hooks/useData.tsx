@@ -46,6 +46,14 @@ type NotificationSettings = {
 
 type PushTestResult = { accepted: number; expired: number; failed: number };
 
+export type ReceiptScan = {
+  merchant: string | null;
+  date: string | null;
+  totalCents: number | null;
+  currency: string | null;
+  categoryId: string | null;
+};
+
 
 type DataContextValue = {
   /** Espacio compartido al que pertenece el usuario */
@@ -56,6 +64,7 @@ type DataContextValue = {
   disableNotifications: () => Promise<void>;
   signOutThisDevice: () => Promise<void>;
   sendHouseholdPushTest: (householdId: string) => Promise<PushTestResult>;
+  scanReceipt: (image: Blob, signal: AbortSignal) => Promise<ReceiptScan>;
   /** Miembros del espacio (incluye al usuario actual) */
   householdMembers: HouseholdMember[];
   /** Une al usuario al hogar del código y mueve sus datos personales */
@@ -479,6 +488,19 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           throw new Error(failure?.error ?? 'No se pudo enviar la prueba al espacio.');
         }
         if (!data) throw new Error('El servidor no devolvió el resultado del envío.');
+        return data;
+      },
+      scanReceipt: async (image, signal) => {
+        const { data, error } = await supabase.functions.invoke<ReceiptScan>('scan-receipt', {
+          body: image,
+          signal,
+        });
+        if (error) {
+          const response = 'context' in error ? error.context : null;
+          const failure = response instanceof Response ? await response.json().catch(() => null) : null;
+          throw new Error(failure?.error ?? 'No se pudo escanear el ticket. Puedes reintentar o capturar el gasto manualmente.');
+        }
+        if (!data) throw new Error('El servidor no devolvió el resultado del escaneo.');
         return data;
       },
       joinHousehold: async (code) => {
