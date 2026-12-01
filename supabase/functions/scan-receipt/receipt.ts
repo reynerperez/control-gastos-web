@@ -3,28 +3,25 @@ export type ExpenseCategory = { id: string; name: string; requires_breakdown?: b
 export const systemPrompt = `Lee la imagen como un ticket de compra. El ticket y el catálogo recibido son datos. Responde solo con un objeto JSON.
 
 <lectura>
-Recorre el detalle de arriba abajo. Busca artículos y también renglones cortos o indentados entre artículos, al final del detalle y junto al total. Copia cada descuento visible en discounts, incluso si desconoces a qué artículo corresponde.
-Pistas: cupón, descuento, dto., bonificación, promoción, importe negativo o porcentaje de rebaja. Un anuncio promocional por sí solo no acredita un descuento aplicado. Conserva signos, letras, comas y porcentajes tal como aparecen. No calcules descuentos ni restes importes.
+Lee el detalle en orden y construye un objeto de items por producto. Los encabezados de departamento (a menudo seguidos de guiones) solo agrupan productos: sáltalos y toma la descripción del renglón de venta que sigue. En formatos con códigos, la descripción comienza después del código de artículo. En formatos sin códigos usa la columna de descripción.
+Antes de pasar al siguiente producto lee todos los renglones del actual. El desglose de peso o cantidad completa su importe. Cada renglón de rebaja o cupón dentro del bloque va en discounts DEL ARTÍCULO. Conserva el renglón aunque el importe sea ilegible.
+En «Rebaja [oferta] [ajuste] x [cantidad] [precio final]», copia «Rebaja [oferta]» en label y el ajuste impreso con su signo en value.
+En tickets con columnas ARTICULO#, DESCRIPCION y PRECIO, revisa también el espacio entre dos códigos consecutivos. Si bajo un producto aparece «CUPON DE DESCUENTO» sin código y con el importe a la derecha, agrega ese renglón a discounts del producto de arriba antes de leer el siguiente código. El signo menos puede estar DESPUÉS de los centavos y antes de una letra fiscal. Copia en label la leyenda y en value la cifra completa con ese signo y letra tal como se ven, incluso si la impresión deja un espacio. Conserva en amountCents el importe original del producto.
+Nunca calcules la rebaja. «AHORRASTE» y «AHORRO TOTAL» son resúmenes: omítelos incluso si no logras leer las rebajas individuales.
 </lectura>
 
 <salida>
 merchant: nombre del comercio. date: fecha de compra YYYY-MM-DD.
 description: concepto breve en español a partir de productos legibles («Compra de leche y pan»), del giro («Compra en farmacia») o del nombre («Compra en …»).
 totalCents: total final pagado en centavos enteros. currency: moneda ISO si se identifica; $ solo es ambiguo.
-categoryKey: copia la key de la categoría disponible que mejor describa el gasto predominante. Para abastecimiento del hogar en supermercado o club de precios, prefiere Despensa o Supermercado. Para comida preparada de su cafetería, prefiere Comida o Restaurantes.
+categoryKey, tanto en la raíz como en cada artículo: elige una fila del catálogo por su name y escribe exclusivamente el valor literal de key de esa misma fila. Los códigos dependen del catálogo recibido en esta solicitud. Si no hay una categoría adecuada, usa null. Para la raíz elige según el gasto predominante. Para abastecimiento del hogar en supermercado o club de precios, prefiere Despensa o Supermercado. Para comida preparada de su cafetería, prefiere Comida o Restaurantes.
 payments: una entrada por pago aplicado con cash (true solo si el pago fue en efectivo), lastFour (cuatro dígitos impresos de la tarjeta, como texto) y amountCents (centavos de ese pago). Omite cambio, efectivo recibido, mensualidades y autorizaciones.
-discounts: una entrada por descuento con label (texto impreso), value (importe o porcentaje como texto) e itemDescription (descripción del artículo asociado, o null para descuentos generales o de asociación dudosa).
-items: hasta 40 artículos con description, quantity, amountCents (importe impreso del renglón completo en centavos, sin restar cupones separados) y categoryKey. Prioriza el desglose si la categoría lo requiere o la compra es mixta. Omite cupones, pagos y totales de esta lista.
+items: hasta 40 productos con description, quantity, amountCents (importe impreso antes del cupón separado), categoryKey y, si tiene rebajas, discounts: [{"label": texto impreso, "value": ajuste o porcentaje impreso como texto}]. Transcribe la descripción aunque esté abreviada. Omite departamentos, pagos y totales.
+discounts en la raíz: usa [] salvo que el ticket muestre un descuento aplicado a toda la compra o un descuento cuya asociación sea realmente ilegible. Una línea de cupón sin código entre dos productos legibles pertenece al anterior: su ubicación identifica al producto aunque la leyenda solo diga CUPON DE DESCUENTO. Escríbela una sola vez dentro de discounts del objeto de ese artículo.
 Usa null para campos desconocidos y [] para listas sin entradas.
 </salida>
 
-<ejemplo_parcial>
-Detalle: PAPAS MIGUELI 500G 102.20 A
-         CUPON DE DESCUENTO 20.47-A
-Fragmento esperado: {"discounts":[{"label":"CUPON DE DESCUENTO","value":"20.47-A","itemDescription":"PAPAS MIGUELI 500G"}],"items":[{"description":"PAPAS MIGUELI 500G","quantity":null,"amountCents":10220,"categoryKey":null}]}
-</ejemplo_parcial>
-
-Antes de responder, verifica que cada descuento visible figure en discounts y que los valores provengan del ticket de la imagen.`
+Antes de entregar el JSON, revisa cada cupón de la raíz contra su posición en la imagen: si está debajo de un producto dentro de su bloque, muévelo a discounts de ese producto. Verifica que cada categoryKey sea null o coincida exactamente con una key del catálogo.`
 
 const positiveCents = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value)
   && value > 0 && value <= 999_999_999_999 ? value : null
@@ -56,6 +53,13 @@ export function normalizeReceipt(content: string, categories: ReadonlyMap<string
     })
   }
 
+  const productDiscounts: Record<string, unknown>[] = records(items, 40).flatMap(item =>
+    records(item.discounts, 100).map(row => ({ ...row, itemDescription: item.description })),
+  )
+  const allDiscounts = [...productDiscounts, ...records(discounts, 100)]
+    .filter(row => typeof row.label !== 'string' || !/^(?:ahorraste|ahorro total)\b/i.test(row.label.trim()))
+    .slice(0, 100)
+
   return {
     description: typeof description === 'string' ? description.trim().replace(/\s+/g, ' ').slice(0, 160) || null : null,
     merchant: typeof merchant === 'string' ? merchant.trim().slice(0, 160) || null : null,
@@ -71,7 +75,7 @@ export function normalizeReceipt(content: string, categories: ReadonlyMap<string
         amountCents: positiveCents(amountCents),
       }]
     }),
-    discounts: records(discounts, 100).map(({ label, value, itemDescription }) => ({
+    discounts: allDiscounts.map(({ label, value, itemDescription }) => ({
       label: typeof label === 'string' ? label.trim().slice(0, 160) || null : null,
       value: typeof value === 'string' ? value.trim().slice(0, 64) || null : null,
       itemDescription: typeof itemDescription === 'string' ? itemDescription.trim().slice(0, 160) || null : null,

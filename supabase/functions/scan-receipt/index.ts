@@ -96,7 +96,7 @@ Deno.serve(async (request) => {
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: [
-            { type: 'text', text: `Categorías disponibles: ${JSON.stringify(choices)}` },
+            { type: 'text', text: `Valores permitidos para categoryKey en el ticket y en cada artículo: ${JSON.stringify([...categoryKeys.keys(), null])}. Catálogo para elegir por significado: ${JSON.stringify(choices)}` },
             { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image.toString('base64')}` } },
           ] },
         ],

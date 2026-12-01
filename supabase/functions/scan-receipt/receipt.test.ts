@@ -55,3 +55,18 @@ describe('sugerencias del escáner de tickets', () => {
     expect(() => normalizeReceipt('No se lee.', categories)).toThrow()
   })
 })
+
+it('vincula las rebajas de cada bloque y descarta el resumen de ahorro', () => {
+  const ticket = {
+    categoryKey: 'c1',
+    items: [
+      { description: 'SCLARALIGH', discounts: [{ label: 'Rebaja 1X$33', value: '-4.00' }] },
+      { description: 'PAN PITA', discounts: [{ label: 'Rebaja 1X$47', value: '-6.00' }] },
+    ],
+    discounts: [{ label: 'AHORRASTE', value: '$10.00' }],
+  }
+  expect(normalizeReceipt(JSON.stringify(ticket), categories).discounts).toEqual([
+    { label: 'Rebaja 1X$33', value: '-4.00', itemDescription: 'SCLARALIGH' },
+    { label: 'Rebaja 1X$47', value: '-6.00', itemDescription: 'PAN PITA' },
+  ])
+})
