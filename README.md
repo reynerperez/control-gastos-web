@@ -155,10 +155,32 @@ La función `scan-receipt` verifica la sesión, consulta las categorías de gast
 
 Para activar la función en el proyecto de Supabase vinculado:
 
-1. Configura `RECEIPT_MODEL_TOKEN` en **Edge Function Secrets** con el token Bearer del Worker y `RECEIPT_MODEL_NAME` con el identificador exacto devuelto por `GET /v1/models`.
-2. Si usas otro endpoint, configura `RECEIPT_MODEL_URL` con la URL HTTPS completa. Por defecto, la función usa `https://llm.reyneerperez.workers.dev/v1/chat/completions`.
+1. Configura `RECEIPT_MODEL_TOKEN` en **Edge Function Secrets** con la clave del proveedor
+   (por ejemplo la API key de Google AI Studio). Es el **único secreto** del escáner: el
+   endpoint, el modelo y los parámetros viven en los presets del código.
+2. Elige el proveedor editando `activeProvider` y, si hace falta, el preset dentro de
+   `providers` al inicio de `supabase/functions/scan-receipt/index.ts`. Cada preset define
+   endpoint, modelo, límite de tokens, modo JSON y esfuerzo de razonamiento, así que cambiar
+   de proveedor es cambiar esa línea, ajustar el token y desplegar:
+
+   | `activeProvider` | Servicio | Endpoint | Modelo por defecto |
+   | --- | --- | --- | --- |
+   | `gemini` | Google AI Studio | `generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.5-flash-lite` |
+   | `groq` | Groq | `api.groq.com/openai/v1` | `qwen/qwen3.8-27b` |
+   | `local` | Servidor propio | `llm.reyneerperez.workers.dev/v1` | `unsloth/qwen3-vl-8b-instruct` |
+
 3. Aplica la migración con `supabase db push` y despliega la función con `supabase functions deploy scan-receipt`.
-4. Con la PC y el túnel activos, prueba un ticket en **Nuevo movimiento**. El Worker debe exigir el token Bearer y aceptar imágenes JPEG como `image_url` con datos base64 en la ruta de chat.
+4. Prueba un ticket en **Nuevo movimiento**. El proveedor debe aceptar imágenes JPEG como
+   `image_url` con datos base64 en la ruta de chat y devolver el JSON que describe
+   `systemPrompt`.
+
+Los secretos son por proyecto: si usas los entornos de desarrollo y producción, repite la
+configuración en ambos.
+
+Si un escaneo falla, la función registra en sus logs el estado y el cuerpo de la respuesta
+del proveedor, el `finish_reason` y el JSON crudo cuando no se puede interpretar. Revísalos
+en **Supabase Dashboard → Edge Functions → scan-receipt → Logs** o con
+`supabase functions logs scan-receipt`.
 
 ### Notificaciones web push (DevTools)
 

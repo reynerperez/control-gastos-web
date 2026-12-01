@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { applyReceiptDiscounts } from '../../../src/utils/receiptDiscounts'
 import { normalizeReceipt } from './receipt'
 
 const categories = new Map([['c1', { id: 'categoria-despensa', name: 'Supermercado' }]])
@@ -69,4 +70,33 @@ it('vincula las rebajas de cada bloque y descarta el resumen de ahorro', () => {
     { label: 'Rebaja 1X$33', value: '-4.00', itemDescription: 'SCLARALIGH' },
     { label: 'Rebaja 1X$47', value: '-6.00', itemDescription: 'PAN PITA' },
   ])
+})
+
+it('asocia el cupón entre códigos a las papas y conserva ambos precios de venta', () => {
+  const result = normalizeReceipt(JSON.stringify({
+    categoryKey: 'c1',
+    productos: [
+      ['PAPAS MIGUELI 500G', '102.20', 1, null, [['CUPON DE DESCUENTO', '20.47-A']]],
+      ['BABY BELLA. 500 GR', '86.85', 1, null, []],
+    ],
+  }), categories)
+  expect(result.items.map(item => item.amountCents)).toEqual([10220, 8685])
+  expect(result.discounts).toEqual([
+    { label: 'CUPON DE DESCUENTO', value: '20.47-A', itemDescription: 'PAPAS MIGUELI 500G' },
+  ])
+  expect(applyReceiptDiscounts(result).items.map(item => item.amountCents)).toEqual([8173, 8685])
+})
+
+it('aplica el ajuste de Walmart una vez aunque el ticket resuma el ahorro', () => {
+  const result = normalizeReceipt(JSON.stringify({
+    categoryKey: 'c1',
+    productos: [
+      ['SCLARALIGH', '37.00', 1, null, [['Rebaja 1X$33', '-4.00']]],
+      ['PAN PITA', '53.00', 1, null, [['Rebaja 1X$47', '-6.00']]],
+    ],
+    discounts: [{ label: 'AHORRASTE', value: '$10.00' }],
+  }), categories)
+  const breakdown = applyReceiptDiscounts(result)
+  expect(breakdown.items.map(item => item.amountCents)).toEqual([3300, 4700])
+  expect(breakdown.pending).toBe(0)
 })

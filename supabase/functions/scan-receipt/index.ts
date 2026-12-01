@@ -4,6 +4,53 @@ import { createClient } from 'npm:@supabase/supabase-js@2.110.3'
 import { normalizeReceipt, systemPrompt, type ExpenseCategory } from './receipt.ts'
 
 const maxImageBytes = 2 * 1024 * 1024
+
+/**
+ * Presets de proveedores compatibles con OpenAI. Para cambiar de proveedor
+ * basta editar `activeProvider`; el razonamiento, el límite de tokens y el
+ * modo JSON viven aquí en lugar de ser secretos de la función.
+ */
+type ModelProvider = {
+  label: string
+  endpoint: string
+  model: string
+  reasoning?: 'none' | 'low' | 'medium' | 'high'
+  tokenField: 'max_tokens' | 'max_completion_tokens'
+  maxTokens: number
+  jsonMode: boolean
+}
+
+const providers = {
+  gemini: {
+    label: 'Google AI Studio (Gemini)',
+    endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    model: 'gemini-3.5-flash-lite',
+    reasoning: 'low',
+    tokenField: 'max_tokens',
+    maxTokens: 4096,
+    jsonMode: true,
+  },
+  groq: {
+    label: 'Groq (Qwen visión)',
+    endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+    model: 'qwen/qwen3.8-27b',
+    tokenField: 'max_completion_tokens',
+    maxTokens: 4096,
+    jsonMode: true,
+  },
+  local: {
+    label: 'Servidor propio (Worker o túnel)',
+    endpoint: 'https://llm.reyneerperez.workers.dev/v1/chat/completions',
+    model: 'unsloth/qwen3-vl-8b-instruct',
+    tokenField: 'max_tokens',
+    maxTokens: 3800,
+    jsonMode: false,
+  },
+} satisfies Record<string, ModelProvider>
+
+/** Proveedor activo. Cambia a 'groq' o 'local' y vuelve a desplegar la función. */
+const activeProvider: keyof typeof providers = 'gemini'
+
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -50,11 +97,11 @@ Deno.serve(async (request) => {
   const { data: { user }, error: authError } = await db.auth.getUser(authorization.slice(7))
   if (authError || !user) return response({ error: 'Inicia sesión para escanear un ticket.' }, 401)
 
+  const provider = providers[activeProvider]
   const token = Deno.env.get('RECEIPT_MODEL_TOKEN')
-  const model = Deno.env.get('RECEIPT_MODEL_NAME')
-  const endpoint = Deno.env.get('RECEIPT_MODEL_URL') ?? 'https://llm.reyneerperez.workers.dev/v1/chat/completions'
-  if (!token || !model || !endpoint.startsWith('https://')) {
-    return response({ error: 'El escáner de tickets aún no está configurado.' }, 503)
+  const { model, endpoint } = provider
+  if (!token || !endpoint.startsWith('https://')) {
+    return response({ error: `El escáner de tickets aún no está configurado para ${provider.label}.` }, 503)
   }
 
   if (request.headers.get('Content-Type') !== 'image/jpeg') {
@@ -80,7 +127,7 @@ Deno.serve(async (request) => {
   if (categoriesError) return response({ error: 'No se pudieron cargar tus categorías de gasto.' }, 503)
 
   const categoryKeys = new Map<string, ExpenseCategory>(categories.map((category, index) => [`c${index + 1}`, category]))
-  const choices = Array.from(categoryKeys, ([key, category]) => ({ key, name: category.name, requiresBreakdown: category.requires_breakdown }))
+  const choices = Array.from(categoryKeys, ([key, category]) => ({ key, name: category.name }))
   const timeout = AbortSignal.timeout(45_000)
   try {
     const upstream = await fetch(endpoint, {
@@ -92,26 +139,65 @@ Deno.serve(async (request) => {
         model,
         stream: false,
         temperature: 0,
-        max_tokens: 3800,
+        [provider.tokenField]: provider.maxTokens,
+        ...(provider.reasoning ? { reasoning_effort: provider.reasoning } : {}),
+        ...(provider.jsonMode ? { response_format: { type: 'json_object' } } : {}),
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: [
-            { type: 'text', text: `Valores permitidos para categoryKey en el ticket y en cada artículo: ${JSON.stringify([...categoryKeys.keys(), null])}. Catálogo para elegir por significado: ${JSON.stringify(choices)}` },
+            { type: 'text', text: `Catálogo de categorías: ${JSON.stringify(choices)}` },
             { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image.toString('base64')}` } },
           ] },
         ],
       }),
     })
     if (!upstream.ok) {
-      await upstream.body?.cancel()
-      return response({ error: 'El servidor de escaneo no está disponible. Puedes reintentar o capturar el gasto manualmente.' }, 502)
+      // Guardamos el detalle en los logs de la función: al cliente solo le
+      // llega un mensaje corto, pero aquí se ve qué respondió el proveedor.
+      const detail = await upstream.text().catch(() => '')
+      console.error('Fallo del proveedor de escaneo', {
+        provider: activeProvider,
+        model,
+        status: upstream.status,
+        detail: detail.slice(0, 2_000),
+      })
+      if (upstream.status === 429) {
+        return response({ error: `${provider.label} alcanzó su límite de solicitudes. Intenta en un minuto.` }, 429)
+      }
+      return response({ error: `El proveedor ${provider.label} no está disponible. Puedes reintentar o capturar el gasto manualmente.` }, 502)
     }
 
     const result = await upstream.json()
-    const content = result?.choices?.[0]?.message?.content
-    if (typeof content !== 'string') throw new Error('La respuesta del modelo está vacía.')
-    return response(normalizeReceipt(content, categoryKeys))
-  } catch {
+    const choice = result?.choices?.[0]
+    const content = choice?.message?.content
+    if (typeof content !== 'string') {
+      console.error('Respuesta del modelo sin contenido', {
+        provider: activeProvider,
+        model,
+        finishReason: choice?.finish_reason,
+        body: JSON.stringify(result).slice(0, 2_000),
+      })
+      throw new Error('La respuesta del modelo está vacía.')
+    }
+    try {
+      return response(normalizeReceipt(content, categoryKeys))
+    } catch (error) {
+      console.error('El modelo no devolvió el JSON esperado', {
+        provider: activeProvider,
+        model,
+        finishReason: choice?.finish_reason,
+        content: content.slice(0, 2_000),
+        message: error instanceof Error ? error.message : String(error),
+      })
+      throw error
+    }
+  } catch (error) {
+    console.error('Error al escanear el ticket', {
+      provider: activeProvider,
+      model,
+      timeout: timeout.aborted,
+      message: error instanceof Error ? error.message : String(error),
+    })
     return timeout.aborted
       ? response({ error: 'El escaneo tardó demasiado. Puedes reintentar o capturar el gasto manualmente.' }, 504)
       : response({ error: 'No se pudo leer el ticket. Intenta con otra foto o captura el gasto manualmente.' }, 502)
