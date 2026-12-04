@@ -14,6 +14,8 @@ import {
   BreakdownItemInput,
   Budget,
   Category,
+  CategoryClassification,
+  CategoryGroup,
   Household,
   HouseholdMember,
   PastPurchaseSuggestion,
@@ -78,6 +80,12 @@ type DataContextValue = {
   /** Genera un código de invitación nuevo */
   regenerateInviteCode: () => Promise<string>;
   categories: Category[];
+  categoryGroups: CategoryGroup[];
+  categoryClassifications: CategoryClassification[];
+  saveCategoryGroup: (id: string | null, input: Omit<CategoryGroup, 'id'>) => Promise<void>;
+  deleteCategoryGroup: (id: string) => Promise<void>;
+  saveCategoryClassification: (classification: CategoryClassification) => Promise<void>;
+  deleteCategoryClassification: (id: string) => Promise<void>;
   paymentMethods: PaymentMethod[];
   transactions: Transaction[];
   budgets: Budget[];
@@ -137,19 +145,6 @@ type DataContextValue = {
 
 const DataContext = createContext<DataContextValue | undefined>(undefined);
 
-const DEFAULT_CATEGORIES: Omit<Category, 'id' | 'user_id' | 'created_at'>[] = [
-  { name: 'Comida', icon: 'fast-food', color: '#F97316', type: 'expense', requires_breakdown: true },
-  { name: 'Transporte', icon: 'car', color: '#3B82F6', type: 'expense', requires_breakdown: false },
-  { name: 'Hogar', icon: 'home', color: '#8B5CF6', type: 'expense', requires_breakdown: true },
-  { name: 'Salud', icon: 'medkit', color: '#EF4444', type: 'expense', requires_breakdown: true },
-  { name: 'Entretenimiento', icon: 'game-controller', color: '#EC4899', type: 'expense', requires_breakdown: false },
-  { name: 'Compras', icon: 'cart', color: '#14B8A6', type: 'expense', requires_breakdown: true },
-  { name: 'Servicios', icon: 'flash', color: '#F59E0B', type: 'expense', requires_breakdown: false },
-  { name: 'Salario', icon: 'cash', color: '#16A34A', type: 'income', requires_breakdown: false },
-  { name: 'Freelance', icon: 'laptop', color: '#0EA5E9', type: 'income', requires_breakdown: false },
-  { name: 'Otros ingresos', icon: 'add-circle', color: '#22C55E', type: 'income', requires_breakdown: false },
-];
-
 const DEFAULT_PAYMENT_METHODS: Omit<PaymentMethod, 'id' | 'user_id' | 'created_at'>[] = [
   { name: 'Efectivo', type: 'cash', closing_day: null },
   { name: 'Tarjeta de Débito', type: 'debit', closing_day: null },
@@ -161,6 +156,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [household, setHousehold] = useState<Household | null>(null);
   const [householdMembers, setHouseholdMembers] = useState<HouseholdMember[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [categoryGroups, setCategoryGroups] = useState<CategoryGroup[]>([]);
+  const [categoryClassifications, setCategoryClassifications] = useState<CategoryClassification[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -168,41 +165,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   // Flags para evitar race conditions en el seed
-  const seedingCats = useRef(false);
   const seedingPms = useRef(false);
-
-  const seedDefaultCategories = useCallback(async (householdId: string) => {
-    if (!user || seedingCats.current) return [];
-    seedingCats.current = true;
-    try {
-      // Doble verificación: volver a consultar por si otro proceso ya sembró.
-      // El seed es por HOGAR: si otro miembro ya tiene categorías, no se duplican.
-      const { data: check } = await supabase
-        .from('categories')
-        .select('id')
-        .eq('household_id', householdId)
-        .limit(1);
-      if (check && check.length > 0) {
-        return [];
-      }
-      const rows = DEFAULT_CATEGORIES.map((c) => ({
-        ...c,
-        user_id: user.id,
-        household_id: householdId,
-      }));
-      const { data, error } = await supabase
-        .from('categories')
-        .insert(rows)
-        .select();
-      if (error) {
-        console.error('Error creando categorías por defecto:', error.message);
-        return [];
-      }
-      return (data as Category[]) ?? [];
-    } finally {
-      seedingCats.current = false;
-    }
-  }, [user]);
 
   const seedDefaultPaymentMethods = useCallback(async (householdId: string) => {
     if (!user || seedingPms.current) return [];
@@ -239,7 +202,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const loadAll = useCallback(async () => {
     if (!user) return;
 
-    const [membershipRes, catRes, pmRes, txRes, budgetRes, recurringRes] = await Promise.all([
+    const [membershipRes, catRes, pmRes, txRes, budgetRes, recurringRes, groupRes, classificationRes] = await Promise.all([
       supabase
         .from('household_members')
         .select('household_id, user_id, role, joined_at')
@@ -257,6 +220,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         .from('recurring_charges')
         .select('*, category:categories(*), payment_method:payment_methods(*)')
         .order('active', { ascending: false })
+        .order('name'),
+      supabase.from('category_groups').select('id, name, icon, color').order('name'),
+      supabase.from('category_classifications')
+        .select('id, name, groups:category_classification_groups(id, name, position, assignments:category_classification_assignments(category_id))')
         .order('name'),
     ]);
 
@@ -312,19 +279,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     setHousehold(currentHousehold);
     setHouseholdMembers(members);
 
-    // Seed de categorías/métodos por defecto: solo si el HOGAR está vacío.
-    let cats = (catRes.data as Category[]) ?? [];
-    if (cats.length === 0 && householdId) {
-      cats = await seedDefaultCategories(householdId);
-      // Si el seed no devolvió datos (otro proceso ya sembró), recargar
-      if (cats.length === 0) {
-        const { data: recheck } = await supabase
-          .from('categories')
-          .select('*')
-          .order('name');
-        cats = (recheck as Category[]) ?? [];
-      }
-    }
+    // El catálogo se crea en la base al registrar el espacio.
+    const cats = (catRes.data as Category[]) ?? [];
 
     // Seed de métodos de pago por defecto para hogares nuevos
     let pms = (pmRes.data as PaymentMethod[]) ?? [];
@@ -359,6 +315,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       operation.transactions.push(payment);
     }
     setCategories(cats);
+    setCategoryGroups(groupRes.data ?? []);
+    setCategoryClassifications((classificationRes.data ?? []).map(({ id, name, groups }) => ({
+      id,
+      name,
+      groups: [...groups].sort((a, b) => a.position - b.position).map((group) => ({
+        id: group.id,
+        name: group.name,
+        category_ids: group.assignments.map((assignment) => assignment.category_id),
+      })),
+    })));
     setPaymentMethods(pms);
     setTransactions(rows.flatMap((row) => {
       const operation = loadedOperations.get(row.operation_id);
@@ -368,7 +334,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at)));
     setBudgets((budgetRes.data as Budget[]) ?? []);
     setRecurringCharges((recurringRes.data as RecurringCharge[]) ?? []);
-  }, [user, seedDefaultCategories, seedDefaultPaymentMethods]);
+  }, [user, seedDefaultPaymentMethods]);
 
   useEffect(() => {
     let active = true;
@@ -376,6 +342,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setHousehold(null);
       setHouseholdMembers([]);
       setCategories([]);
+      setCategoryGroups([]);
+      setCategoryClassifications([]);
       setPaymentMethods([]);
       setTransactions([]);
       setBudgets([]);
@@ -527,6 +495,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         return code;
       },
       categories,
+      categoryGroups,
+      categoryClassifications,
       paymentMethods,
       transactions,
       budgets,
@@ -590,6 +560,35 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         const { error } = await supabase.rpc('delete_operation', {
           p_id: operation.id, p_expected_version: expectedVersion ?? operation.version,
         });
+        if (error) throw new Error(error.message);
+        await loadAll();
+      },
+      saveCategoryGroup: async (id, input) => {
+        if (!household) throw new Error('Tu espacio compartido aún no está listo.');
+        const query = supabase.from('category_groups');
+        const { error } = id
+          ? await query.update(input).eq('id', id).eq('household_id', household.id)
+          : await query.insert({ ...input, household_id: household.id });
+        if (error?.code === '23505') throw new Error('Ya existe un grupo de categorías con ese nombre.');
+        if (error) throw new Error(error.message);
+        await loadAll();
+      },
+      deleteCategoryGroup: async (id) => {
+        const { error } = await supabase.from('category_groups').delete().eq('id', id);
+        if (error) throw new Error(error.message);
+        await loadAll();
+      },
+      saveCategoryClassification: async ({ id, name, groups }) => {
+        if (!household) throw new Error('Tu espacio compartido aún no está listo.');
+        const { error } = await supabase.rpc('save_category_classification', {
+          p_household: household.id, p_id: id, p_name: name, p_groups: groups,
+        });
+        if (error?.code === '23505') throw new Error('Revisa que el nombre y las asignaciones no estén duplicados.');
+        if (error) throw new Error(error.message);
+        await loadAll();
+      },
+      deleteCategoryClassification: async (id) => {
+        const { error } = await supabase.from('category_classifications').delete().eq('id', id);
         if (error) throw new Error(error.message);
         await loadAll();
       },
@@ -741,9 +740,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           seen.add(desc);
           out.push({
             description: desc,
-            category_id: d.category_id,
+            category_id: d.category?.archived ? null : d.category_id,
             unit_price: Number(d.unit_price),
-            category: d.category,
+            category: d.category?.archived ? null : d.category,
           });
         }
         return out.slice(0, 6);
@@ -842,6 +841,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       household,
       householdMembers,
       categories,
+      categoryGroups,
+      categoryClassifications,
       paymentMethods,
       transactions,
       budgets,

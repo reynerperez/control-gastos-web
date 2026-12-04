@@ -89,16 +89,27 @@ export function NotificationSettings() {
                 unstyled
                 width="$11"
                 height="$6.5"
+                minHeight="$6.5"
                 padding={2}
                 borderRadius="$full"
                 backgroundColor={settings?.preferences[key] ? '$primary' : '$borderStrong'}
+                borderColor={settings?.preferences[key] ? '$primary' : '$borderStrong'}
+                borderWidth={1}
                 focusVisibleStyle={focusOutline}
                 flexShrink={0}
+                opacity={busy || !settings ? 0.5 : 1}
                 aria-label={title}
                 checked={settings?.preferences[key] ?? false}
                 disabled={busy || !settings}
                 onCheckedChange={(enabled) => toggle(key, enabled)}>
-                <Switch.Thumb unstyled width="$5" height="$5" borderRadius="$full" backgroundColor="$white" />
+                <Switch.Thumb
+                  unstyled
+                  width="$5"
+                  height="$5"
+                  borderRadius="$full"
+                  backgroundColor="$white"
+                  style={{ transition: 'transform 160ms ease' }}
+                />
               </Switch>
             </XStack>
           ))}

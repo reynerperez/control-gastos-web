@@ -54,16 +54,16 @@ export function isWithinISO(dateISO: string, fromISO?: string, toISO?: string): 
 
 /**
  * Genera las ocurrencias de un compromiso dentro de un rango de fechas.
- * El rango se compara contra la FECHA DE PAGO (dueDate), no contra el día
- * de cobro: así un servicio cobrado el 20 de octubre con corte el 15 de
- * noviembre aparece en el periodo que se paga en diciembre.
+ * Para tarjetas se filtra por corte o vencimiento. El valor por defecto es
+ * el vencimiento. Para efectivo y débito se usa la fecha de cobro.
  */
 export function getRecurringOccurrences(
   charge: RecurringCharge,
   method: PaymentMethod | null | undefined,
   fromISO: string,
   toISO: string,
-  holidays: HolidaySet = EMPTY_HOLIDAYS
+  holidays: HolidaySet = EMPTY_HOLIDAYS,
+  filterBy: 'closing' | 'due' = 'due'
 ): RecurringOccurrence[] {
   if (!charge.active) return []
   const from = parseISO(fromISO)
@@ -101,8 +101,8 @@ export function getRecurringOccurrences(
             holidays
           )
           if (period) {
-            const dueISO = toISODate(period.dueDate)
-            if (isWithinISO(dueISO, fromISO, toISO)) {
+            const periodDate = filterBy === 'closing' ? period.key : toISODate(period.dueDate)
+            if (isWithinISO(periodDate, fromISO, toISO)) {
               occurrences.push({
                 charge,
                 occurrenceDate: chargeISO,

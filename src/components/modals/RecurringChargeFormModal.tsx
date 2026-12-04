@@ -90,14 +90,14 @@ function RecurringChargeDialog({
   const categoryOptions = useMemo<SelectOption[]>(
     () =>
       categories
-        .filter((category) => category.type === 'expense')
+        .filter((category) => category.type === 'expense' && (!category.archived || category.id === categoryId))
         .map((category) => ({
           id: category.id,
           label: category.name,
           icon: category.icon,
           color: category.color,
         })),
-    [categories]
+    [categories, categoryId]
   )
 
   const paymentOptions = useMemo<SelectOption[]>(

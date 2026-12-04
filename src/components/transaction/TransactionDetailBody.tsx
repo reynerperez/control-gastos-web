@@ -91,7 +91,7 @@ export function TransactionDetailBody({
       color: palette.muted,
     },
     ...categories
-      .filter((category) => category.type === type)
+      .filter((category) => category.type === type && (!category.archived || category.id === edit.draft.categoryId))
       .map((category) => ({
         id: category.id,
         label: category.name,

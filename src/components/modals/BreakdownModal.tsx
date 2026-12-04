@@ -69,8 +69,9 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
   const operation = editing?.operation
   const expectedVersion = useRef(operation?.version)
   const availableCategories = useMemo(
-    () => categories.filter((category) => category.type === editing?.type),
-    [categories, editing?.type]
+    () => categories.filter((category) => category.type === editing?.type &&
+      (!category.archived || editing?.details?.some((detail) => detail.category_id === category.id))),
+    [categories, editing?.type, editing?.details]
   )
 
   const categoryOptions = useMemo<SelectOption[]>(
@@ -110,13 +111,13 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
   const [merchant, setMerchant] = useState(editing?.merchant ?? '')
   const [concepto, setConcepto] = useState('')
   const [categoryId, setCategoryId] = useState<string | null>(() => {
-    const preferred = availableCategories.find((category) => category.name === (editing?.type === 'income' ? 'Salario' : 'Comida'))
+    const preferred = availableCategories.find((category) => category.name === (editing?.type === 'income' ? 'Salario' : 'Despensa'))
     return details[0]?.category_id ?? preferred?.id ?? availableCategories[0]?.id ?? null
   })
   const [amountText, setAmountText] = useState('')
   const [suggestions, setSuggestions] = useState<PastPurchaseSuggestion[]>([])
   const [quickCatId, setQuickCatId] = useState<string | null>(() => {
-    const preferred = availableCategories.find((category) => category.name === (editing?.type === 'income' ? 'Salario' : 'Comida'))
+    const preferred = availableCategories.find((category) => category.name === (editing?.type === 'income' ? 'Salario' : 'Despensa'))
     return details[0]?.category_id ?? preferred?.id ?? availableCategories[0]?.id ?? null
   })
   const [saving, setSaving] = useState(false)

@@ -123,10 +123,11 @@ Deno.serve(async (request) => {
   if (!allowed) return response({ error: 'Alcanzaste el límite de escaneos. Intenta en un minuto.' }, 429)
 
   const { data: categories, error: categoriesError } = await db.from('categories')
-    .select('id, name, requires_breakdown').eq('household_id', membership.household_id).eq('type', 'expense').order('name')
+    .select('id, name, requires_breakdown').eq('household_id', membership.household_id).eq('type', 'expense').eq('archived', false).order('name')
   if (categoriesError) return response({ error: 'No se pudieron cargar tus categorías de gasto.' }, 503)
 
   const categoryKeys = new Map<string, ExpenseCategory>(categories.map((category, index) => [`c${index + 1}`, category]))
+  // categories.name ya incluye «Grupo · Categoría» cuando pertenece a un grupo.
   const choices = Array.from(categoryKeys, ([key, category]) => ({ key, name: category.name }))
   const timeout = AbortSignal.timeout(45_000)
   try {
@@ -144,10 +145,12 @@ Deno.serve(async (request) => {
         ...(provider.jsonMode ? { response_format: { type: 'json_object' } } : {}),
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: [
-            { type: 'text', text: `Catálogo de categorías: ${JSON.stringify(choices)}` },
-            { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image.toString('base64')}` } },
-          ] },
+          {
+            role: 'user', content: [
+              { type: 'text', text: `Catálogo de categorías: ${JSON.stringify(choices)}` },
+              { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image.toString('base64')}` } },
+            ]
+          },
         ],
       }),
     })

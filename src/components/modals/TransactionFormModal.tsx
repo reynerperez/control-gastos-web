@@ -85,7 +85,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
     color: getPaymentMethodColor(method.type), hint: getPaymentMethodLabel(method.type),
     badge: method.id === bestMethod ? 'Recomendado' : undefined,
   })), [paymentMethods, bestMethod])
-  const categoryOptions = categories.filter((category) => category.type === type).map((category) => ({
+  const categoryOptions = categories.filter((category) => category.type === type && (!category.archived || category.id === categoryId)).map((category) => ({
     id: category.id, label: category.name, icon: category.icon, color: category.color,
   }))
   const paymentReady = resolvedPayments.every((payment) => paymentMethods.some((method) => method.id === payment.method_id) &&
@@ -95,7 +95,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
   const hasMixedItems = new Set(scanItems.flatMap(item => item.categoryId ? [item.categoryId] : [])).size > 1
   const scanBreakdown = scanItems.map((item): ScannedBreakdownItem => {
     const detectedCategory = categories.find(category => category.id === item.categoryId &&
-      category.household_id === household?.id && category.type === 'expense')
+      category.household_id === household?.id && category.type === 'expense' && !category.archived)
     return {
       description: item.quantity && item.quantity !== 1 ? `${item.quantity} × ${item.description}` : item.description,
       amount: (item.amountCents ?? 0) / 100,
@@ -157,7 +157,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
     }
     if (!edited.has('category')) {
       const category = categories.find((option) =>
-        option.id === receipt.categoryId && option.type === 'expense' && option.household_id === household?.id)
+        option.id === receipt.categoryId && option.type === 'expense' && !option.archived && option.household_id === household?.id)
       setCategoryId(category?.id ?? null)
       if (!edited.has('breakdown')) setRequiresBreakdown(category?.requires_breakdown ?? false)
       if (category) suggested.push('category')

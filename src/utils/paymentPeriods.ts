@@ -30,11 +30,8 @@ import {
 /**
  * paymentPeriods.ts — arma los periodos de pago de UNA tarjeta de crédito.
  *
- * Regla clave:
- *   El filtro de fechas (mes/rango) selecciona periodos por su FECHA LÍMITE
- *   DE PAGO. Una vez seleccionado un periodo, se incluye su ciclo COMPLETO
- *   (aunque parte del ciclo caiga fuera del mes). Así los totales no quedan
- *   incompletos.
+ * El filtro de fechas selecciona periodos por su corte o vencimiento. Cada
+ * periodo incluye el ciclo completo, aunque empiece antes del rango.
  *
  * Proyecciones:
  *   • MSI: todas las parcialidades del plan (deuda real, plazo finito).
@@ -86,6 +83,8 @@ interface BuildCardPeriodGroupsParams {
   paymentMethods: PaymentMethod[]
   mode: PeriodMode
   bounds: { start?: string; end?: string }
+  /** Fecha que se compara con el rango. Por defecto se usa el vencimiento. */
+  filterBy?: 'closing' | 'due'
   /** Filtros que NO son de fecha (tipo, categoría, búsqueda, pendientes…) */
   includeTransaction?: (transaction: Transaction) => boolean
   /** Filtros aplicados a los compromisos recurrentes */
@@ -105,10 +104,9 @@ const endOfMonthAfter = (date: Date, months: number) =>
 /**
  * Construye los grupos de periodo de una tarjeta.
  *
- * En modo `month`/`range`, un periodo entra si su fecha límite de pago cae
- * dentro del rango. Sus movimientos se incluyen completos, sin volver a
- * aplicar el filtro de fechas. En modo `all` se muestran todos los periodos
- * con movimientos y las proyecciones dentro del horizonte.
+ * En modo `month`/`range`, se selecciona el periodo completo según `filterBy`.
+ * En modo `all` se incluyen todos los periodos con movimientos y las
+ * proyecciones dentro del horizonte.
  */
 export function buildCardPeriodGroups({
   card,
@@ -117,6 +115,7 @@ export function buildCardPeriodGroups({
   paymentMethods,
   mode,
   bounds,
+  filterBy = 'due',
   includeTransaction,
   includeRecurring,
   holidays = EMPTY_HOLIDAYS,
@@ -204,7 +203,8 @@ export function buildCardPeriodGroups({
         method,
         recurringFrom,
         recurringTo,
-        holidays
+        holidays,
+        filterBy
       )) {
         if (!occurrence.period) continue
         const period = ensurePeriod(occurrence.period)
@@ -223,13 +223,14 @@ export function buildCardPeriodGroups({
     }
   }
 
-  // ── 4. Elegir periodos por fecha límite de pago ─────────────────
+  // ── 4. Elegir periodos dentro del rango ─────────────────────────
   const selectedKeys = new Set<string>()
   if (mode === 'all') {
     for (const key of periods.keys()) selectedKeys.add(key)
   } else {
     for (const [key, period] of periods) {
-      if (isWithinISO(toISODate(period.dueDate), bounds.start, bounds.end)) {
+      const date = filterBy === 'closing' ? key : toISODate(period.dueDate)
+      if (isWithinISO(date, bounds.start, bounds.end)) {
         selectedKeys.add(key)
       }
     }

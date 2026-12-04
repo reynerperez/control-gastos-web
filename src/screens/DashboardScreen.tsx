@@ -5,6 +5,7 @@ import { Text, XStack, YStack } from 'tamagui'
 import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
 import { Card } from '@/components/ui/Card'
 import { CardRecommendation } from '@/components/dashboard/CardRecommendation'
+import { NotificationPrompt } from '@/components/dashboard/NotificationPrompt'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { DonutChart, type DonutSlice } from '@/components/ui/DonutChart'
 import { AppIcon } from '@/components/ui/Icon'
@@ -156,6 +157,8 @@ export default function DashboardScreen() {
           <AppIcon name="refresh" size={18} color={refreshing ? palette.primary : palette.muted} />
         </XStack>
       </XStack>
+
+      <NotificationPrompt />
 
       {/* Balance del periodo */}
       <Card

@@ -11,6 +11,7 @@ import { AppIcon } from '@/components/ui/Icon'
 import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { MonthSelector } from '@/components/ui/MonthSelector'
 import { ProgressBar } from '@/components/ui/ProgressBar'
+import { SearchSelect } from '@/components/ui/SearchSelect'
 import { palette } from '@/constants/theme'
 import { useModals } from '@/contexts/ModalsContext'
 import { usePeriod } from '@/contexts/PeriodContext'
@@ -24,7 +25,7 @@ import { formatCurrency, toMonthKey } from '@/utils/format'
  * diálogo para asignar / editar / eliminar el presupuesto mensual.
  */
 export default function BudgetsScreen() {
-  const { categories, transactions, paymentMethods, budgets, setBudget, deleteBudget } = useData()
+  const { categories, categoryGroups, categoryClassifications, transactions, paymentMethods, budgets, setBudget, deleteBudget } = useData()
   const { period } = usePeriod()
   const { holidays } = useHolidays()
   const { openPeriodPicker } = useModals()
@@ -33,6 +34,7 @@ export default function BudgetsScreen() {
   const [amountInput, setAmountInput] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [summaryMode, setSummaryMode] = useState<string | null>(null)
 
   const month = period.month
   const monthKey = toMonthKey(month)
@@ -45,13 +47,17 @@ export default function BudgetsScreen() {
   const monthEntries = useMemo(() => buildMovementEntries({ transactions, paymentMethods, holidays }).filter((entry) => entry.transaction.type === 'expense' && entry.date.startsWith(monthKey.slice(0, 7))), [transactions, paymentMethods, holidays, monthKey]);
 
   const rows = useMemo(() => {
+    const spentByCategory = new Map<string, number>()
+    for (const { categoryId, amount } of monthEntries.flatMap(getEntryCategoryAmounts)) {
+      if (categoryId) spentByCategory.set(categoryId, (spentByCategory.get(categoryId) ?? 0) + amount)
+    }
     return expenseCategories.map((category) => {
       const budget = budgets.find(
         (entry) => entry.category_id === category.id && entry.month === monthKey
       )
-      const spent = monthEntries.flatMap(getEntryCategoryAmounts).filter((allocation) => allocation.categoryId === category.id).reduce((sum, allocation) => sum + allocation.amount, 0);
+      const spent = spentByCategory.get(category.id) ?? 0
       return { category, budget, spent }
-    })
+    }).filter(({ category, budget, spent }) => !category.archived || budget || spent !== 0)
   }, [expenseCategories, budgets, monthEntries, monthKey])
 
   const totals = useMemo(
@@ -61,6 +67,23 @@ export default function BudgetsScreen() {
     }),
     [rows]
   )
+
+  const classification = categoryClassifications.find((entry) => entry.id === summaryMode)
+  const summaryGroups = summaryMode === 'families'
+    ? categoryGroups.map((group) => ({
+        id: group.id, name: group.name,
+        category_ids: expenseCategories.filter((category) => category.group_id === group.id).map((category) => category.id),
+      }))
+    : classification?.groups ?? []
+  const groupsByCategory = new Map(summaryGroups.flatMap((group) => group.category_ids.map((id) => [id, group.id] as const)))
+  const summarized = new Map(summaryGroups.map((group) => [group.id, { name: group.name, budgeted: 0, spent: 0 }]))
+  for (const row of rows) {
+    const groupId = groupsByCategory.get(row.category.id) ?? 'unassigned'
+    const entry = summarized.get(groupId) ?? { name: 'Sin asignar', budgeted: 0, spent: 0 }
+    entry.budgeted += row.budget?.amount ?? 0
+    entry.spent += row.spent
+    summarized.set(groupId, entry)
+  }
 
   const openEditor = (category: Category, currentAmount?: number) => {
     setEditing({ category, amount: currentAmount ?? null })
@@ -130,6 +153,25 @@ export default function BudgetsScreen() {
           </YStack>
         </XStack>
       </Card>
+
+      {categoryGroups.length > 0 || categoryClassifications.length > 0 ? (
+        <SearchSelect ariaLabel="Ver resumen por" placeholder="Resumen por grupo o clasificación" value={summaryMode}
+          options={[
+            { id: 'categories', label: 'Solo categorías' },
+            ...(categoryGroups.length ? [{ id: 'families', label: 'Grupos de categorías' }] : []),
+            ...categoryClassifications.map(({ id, name }) => ({ id, label: name })),
+          ]} onChange={(id) => setSummaryMode(id === 'categories' ? null : id)} />
+      ) : null}
+      {summaryMode === 'families' || classification ? (
+        <Card gap="$sm">
+          {[...summarized].map(([id, group]) => (
+            <XStack key={id} gap="$xs" justifyContent="space-between" alignItems="center" flexWrap="wrap">
+              <Text color="$text" fontWeight="700">{group.name}</Text>
+              <Text color="$textSecondary">{formatCurrency(group.spent)} gastado de {formatCurrency(group.budgeted)}</Text>
+            </XStack>
+          ))}
+        </Card>
+      ) : null}
 
       {monthEntries.some((entry) => (entry.transaction.operation?.transactions.length ?? 0) > 1) ? (
         <Text fontSize={12} color="$textSecondary">

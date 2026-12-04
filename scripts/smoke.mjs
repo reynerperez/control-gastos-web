@@ -480,13 +480,58 @@ try {
 
   // Categorías (página propia)
   await send('Page.navigate', { url: `${BASE}/ajustes/categorias` })
-  await waitFor('pantalla de categorías', `document.body.innerText.includes('Categorías de gastos')`)
-  check('Categorías: secciones de gastos e ingresos', await hasText('Categorías de gastos', 'Categorías de ingresos'))
-  check('Categorías: abre modal', await clickElement(byAriaLabel('Agregar categoría de gastos')))
+  await waitFor('pantalla de categorías', `!!document.querySelector('[role="group"][aria-label="Otras"]')`)
+  check('Categorías: Otras pertenece solo a Gastos y carece de botón Editar', await evaluate(`(() => {
+    const other = document.querySelector('[aria-label="Categorías de gastos"] [role="group"][aria-label="Otras"]')
+    const income = document.querySelector('[aria-label="Categorías de ingresos"]')
+    return !!other?.lastElementChild.querySelector('[aria-label="Añadir categoría de gastos a Otras"]') &&
+      !other.querySelector('[aria-label="Editar grupo Otras"]') &&
+      !!income?.querySelector('[aria-label="Añadir categoría de ingresos"]') && !income.querySelector('[role="group"]')
+  })()`))
+  check('Categorías: abre modal', await clickElement(byAriaLabel('Añadir categoría de gastos a Otras')))
   await waitFor('modal de categoría', `document.body.innerText.toLowerCase().includes('ícono')`)
   check('Modal categoría: nombre, color, ícono y desglose', await hasText('Nombre', 'Color', 'Ícono', 'Requiere desglose'))
   await escapeKey()
   await sleep(400)
+
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 480, deviceScaleFactor: 2, mobile: true })
+  const addCategory = byAriaLabel('Añadir categoría de gastos a Otras')
+  await evaluate(`(${addCategory}).scrollIntoView({ block: 'center' })`)
+  await clickElement(addCategory)
+  await send('Page.bringToFront')
+  const categoryPanel = `document.querySelector('.modal-panel[aria-label="Nueva categoría"]')`
+  await waitFor('hoja de categoría abierta', `!!(${categoryPanel})`)
+  await evaluate(`Promise.all((${categoryPanel}).getAnimations().map(animation => animation.finished))`)
+  check('Categorías: la hoja se abre sin enfocar el panel ni un campo', await evaluate(`
+    !(${categoryPanel}).contains(document.activeElement)
+  `))
+  const categorySheetBounds = await evaluate(`(() => {
+    const panel = ${categoryPanel}
+    const body = panel.querySelector('.modal-body').getBoundingClientRect()
+    return { x: body.left + body.width / 2, y: body.bottom - 30, top: panel.getBoundingClientRect().top,
+      footer: panel.querySelector('.modal-footer').getBoundingClientRect().top }
+  })()`)
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: categorySheetBounds.x, y: categorySheetBounds.y }] })
+  for (const distance of [25, 55, 95, 135]) {
+    await send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: [{ x: categorySheetBounds.x, y: categorySheetBounds.y - distance }],
+    })
+  }
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await waitFor('desplazamiento del cuerpo de la categoría', `(${categoryPanel}).querySelector('.modal-body').scrollTop > 0`)
+  check('Categorías en móvil: solo se desplaza el cuerpo y Guardar queda visible', await evaluate(`(() => {
+    const panel = ${categoryPanel}
+    const footer = panel.querySelector('.modal-footer').getBoundingClientRect()
+    return !!panel.closest('#sheet-root') && panel.scrollTop === 0 &&
+      panel.getBoundingClientRect().top >= 0 && footer.bottom <= innerHeight + 1 &&
+      Math.abs(panel.getBoundingClientRect().top - ${categorySheetBounds.top}) < 1 &&
+      Math.abs(footer.top - ${categorySheetBounds.footer}) < 1
+  })()`))
+  await escapeKey()
+  await waitFor('cierre de la hoja de categoría', `!(${categoryPanel})`)
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  await send('Emulation.clearDeviceMetricsOverride')
 
   // ── 8. Compromisos (MSI + recurrentes) ─────────────────────────
   await send('Page.navigate', { url: `${BASE}/compromisos` })
@@ -643,8 +688,25 @@ try {
       window.fetch = async (input, options) => {
         const url = new URL(input instanceof Request ? input.url : input, location.href)
         if (url.pathname.endsWith('/rest/v1/categories')) {
-          return Response.json([{ id: 'smoke-category', name: 'Despensa de prueba', type: 'expense',
-            icon: 'cart-outline', color: '#8A8A8A', requires_breakdown: false }])
+          return Response.json([
+            { id: 'smoke-category', name: 'Despensa de prueba', type: 'expense',
+              icon: 'cart-outline', color: '#8A8A8A', requires_breakdown: false },
+            { id: 'smoke-equipment', name: 'Equipo', type: 'expense',
+              icon: 'laptop', color: '#8A8A8A', requires_breakdown: false },
+            { id: 'smoke-salary', name: 'Salario', type: 'income', icon: 'cash', color: '#16A34A' },
+            { id: 'smoke-subscription', name: 'Ocio · Suscripciones', short_name: 'Suscripciones', group_id: 'smoke-leisure',
+              type: 'expense', icon: 'game-controller', color: '#F97316', requires_breakdown: false },
+            { id: 'smoke-archived', name: 'Compras anteriores', type: 'expense', archived: true },
+          ])
+        }
+        if (url.pathname.endsWith('/rest/v1/category_groups')) {
+          return Response.json([{ id: 'smoke-leisure', name: 'Ocio', icon: 'game-controller', color: '#F97316' }])
+        }
+        if (url.pathname.endsWith('/rest/v1/category_classifications')) {
+          return Response.json([{ id: 'smoke-classification', name: 'Presupuesto 50/30/20', groups: [
+            { id: 'smoke-essential', name: 'Esenciales', position: 0, assignments: [{ category_id: 'smoke-equipment' }] },
+            { id: 'smoke-wants', name: 'Deseos', position: 1, assignments: [{ category_id: 'smoke-subscription' }] },
+          ] }])
         }
         if (url.pathname.endsWith('/rest/v1/payment_methods')) {
           return Response.json([cash, card])
@@ -656,14 +718,19 @@ try {
           const month = monthKey(now)
           const previousMonth = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1))
           return Response.json([
-            movement('smoke-card-3', 'Otra fecha', 90, month + '-02', card),
+            movement('smoke-card-3', 'Otra fecha', 90, month + '-15', card, 'not_required', 'smoke-equipment'),
             movement('smoke-card-2', 'Otra compra', 50, month + '-01', card),
             movement('smoke-card-1', 'Compra con tarjeta', 30, month + '-01', card),
             movement('smoke-payment', 'Compra de prueba', 125, month + '-01', cash, 'pending'),
             movement('smoke-previous', 'Compra del mes anterior', 20, previousMonth + '-01', cash),
+            {
+              ...movement('smoke-msi', 'Compra financiada', 200, previousMonth + '-01', card, 'not_required', 'smoke-equipment'),
+              purchase_type: 'installments', installments_count: 2, installments_paid: 2,
+              installments_start_date: previousMonth + '-15',
+            },
           ])
 
-          function movement(id, merchant, amount, date, method, breakdownStatus = 'not_required') {
+          function movement(id, merchant, amount, date, method, breakdownStatus = 'not_required', categoryId) {
             const operationId = id + '-operation'
             const created_at = date + 'T12:00:00Z'
             return {
@@ -671,7 +738,9 @@ try {
               purchase_type: 'one_time', payment_method: method,
               operation: {
                 id: operationId, user_id: ${JSON.stringify(userId)}, type: 'expense', amount, merchant,
-                date, created_at, breakdown_status: breakdownStatus, version: 1, details: [],
+                date, created_at, breakdown_status: breakdownStatus, version: 1,
+                details: categoryId ? [{ id: id + '-detail', operation_id: operationId,
+                  category_id: categoryId, description: '', quantity: 1, unit_price: amount }] : [],
               },
             }
           }
@@ -822,6 +891,10 @@ try {
   await clickElement(byAriaLabel('Categoría'))
   const categoryOption = `document.querySelector('.search-select-sheet [role="option"][aria-label="Despensa de prueba"]')`
   await waitFor('categoría de prueba', `!!${categoryOption}`)
+  check('Categorías: el selector único muestra etiquetas completas y omite las archivadas', await evaluate(`
+    !!document.querySelector('.search-select-sheet [role="option"][aria-label="Ocio · Suscripciones"]') &&
+    !document.querySelector('.search-select-sheet [role="option"][aria-label="Compras anteriores"]')
+  `))
   await evaluate(`Promise.all(document.querySelector('${mobileSelector}').getAnimations().map(animation => animation.finished))`)
   await clickElement(categoryOption)
   await waitFor('categoría seleccionada y hoja cerrada', `
@@ -1021,7 +1094,7 @@ try {
   // ── 9c. Fechas dentro de los grupos de movimientos ─────────────
   const monthHeader = `document.querySelector('[role="button"][aria-label^="Contraer "][aria-controls]')`
   const periodHeader = `document.querySelector('[aria-label^="Contraer periodo con corte "]')`
-  const checkMovementDays = async (header, scope, sameDayCount, expectedTotal) => {
+  const checkMovementDays = async (header, scope, countsByDay, expectedTotal) => {
     await waitFor(`movimientos agrupados por ${scope}`, `!!(${header})`)
     check(`Móvil: ${scope} muestra el total y tarjetas diarias compactas sin sombra`, await evaluate(`(() => {
       const button = ${header}
@@ -1034,7 +1107,7 @@ try {
       const bounds = button.getBoundingClientRect()
       if (Math.abs(content.getBoundingClientRect().top - bounds.bottom - 16) >= 1) return false
       const dates = [...content.querySelectorAll('[role="heading"] time[datetime]')]
-      if (dates.length !== 2 || dates[0].dateTime <= dates[1].dateTime) return false
+      if (dates.length !== ${countsByDay.length} || dates.some((date, index) => index > 0 && date.dateTime >= dates[index - 1].dateTime)) return false
       const firstList = dates[0].parentElement.nextElementSibling
       if (Math.abs(dates[1].parentElement.getBoundingClientRect().top - firstList.getBoundingClientRect().bottom - 16) >= 1) return false
       const [countId, summaryId] = button.getAttribute('aria-describedby').split(' ')
@@ -1056,7 +1129,7 @@ try {
           heading.getBoundingClientRect().bottom < listBounds.top &&
           date.textContent.startsWith(weekday + ', ' + day + ' ') &&
           date.textContent.endsWith(' ' + year) &&
-          rows.length === (index === 0 ? 1 : ${sameDayCount}) &&
+          rows.length === ${JSON.stringify(countsByDay)}[index] &&
           getComputedStyle(list).boxShadow === 'none' &&
           rows.every(row => !row.innerText.includes(date.textContent) && row.getBoundingClientRect().height <= 64)
       })
@@ -1073,10 +1146,43 @@ try {
       (${expand})?.innerText.includes(${JSON.stringify(expectedTotal)})
     `))
     await clickElement(expand)
-    await waitFor(`días visibles al expandir ${scope}`, `document.querySelectorAll('[role="heading"] time[datetime]').length === 2`)
+    await waitFor(`días visibles al expandir ${scope}`, `document.querySelectorAll('[role="heading"] time[datetime]').length === ${countsByDay.length}`)
   }
 
-  await checkMovementDays(monthHeader, 'Mes', 3, '-$295.00')
+  const installmentRow = `document.querySelector('.screen-scroll a[href="/movimientos/smoke-msi"]')`
+  const installmentDay = `(${installmentRow}).closest('[role="group"][aria-labelledby]').previousElementSibling.querySelector('time').dateTime`
+  const hasInstallmentStyle = (showIcons = false) => evaluate(`(() => {
+    const link = ${installmentRow}
+    const row = link?.parentElement
+    const icon = link?.firstElementChild.firstElementChild.querySelector('svg')
+    const regular = document.querySelector('.screen-scroll a[href="/movimientos/smoke-card-3"]')
+    const categoryIcon = regular?.querySelector('svg')
+    const expenseAmount = regular?.firstElementChild.lastElementChild.firstElementChild
+    const amount = link?.firstElementChild.lastElementChild.firstElementChild
+    if (!amount || !expenseAmount || !icon || !categoryIcon) return false
+    const style = getComputedStyle(row)
+    const swatch = document.createElement('span')
+    swatch.style.color = '#7c83ff08'
+    return style.borderLeftColor === 'rgba(0, 0, 0, 0)' &&
+      style.backgroundColor === swatch.style.color && style.borderRadius === '0px' &&
+      (icon.getBoundingClientRect().width > 0) === ${showIcons} &&
+      (categoryIcon.getBoundingClientRect().width > 0) === ${showIcons} &&
+      icon.innerHTML === categoryIcon.innerHTML &&
+      getComputedStyle(icon).color === getComputedStyle(categoryIcon).color &&
+      getComputedStyle(amount).color === getComputedStyle(expenseAmount).color &&
+      Math.abs(row.getBoundingClientRect().width - row.parentElement.clientWidth) < 1
+  })()`)
+  await checkMovementDays(monthHeader, 'Mes', [1, 1, 3], '-$395.00')
+  const dueDate = await evaluate(installmentDay)
+  check('MSI en Meses: la parcialidad se agrupa por vencimiento', await evaluate(`
+    (${installmentRow}).innerText.includes('MSI 2/2') && Number(${installmentDay}.slice(-2)) >= 20
+  `))
+  check('Móvil: muestra el nombre completo del autor y omite la etiqueta Cubierta', await evaluate(`(() => {
+    const row = ${installmentRow}
+    const author = row.querySelector('[aria-label="Registrado por Usuario de Prueba"]')
+    return author?.innerText.trim() === 'Usuario de Prueba' && !row.innerText.includes('Cubierta')
+  })()`))
+  check('MSI en Meses: oculta el icono en móvil y conserva el color de gasto', await hasInstallmentStyle())
   await send('Emulation.setTouchEmulationEnabled', { enabled: false })
   try {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
@@ -1107,7 +1213,52 @@ try {
   await waitFor('selector de método cerrado', `!document.querySelector('.search-select-sheet')`)
   await escapeKey()
   await waitFor('filtros cerrados', `!document.querySelector('.modal-panel[aria-label="Filtros"]')`)
-  await checkMovementDays(periodHeader, 'Periodo de tarjeta', 2, '-$170.00')
+  await checkMovementDays(periodHeader, 'Periodo de tarjeta', [2, 2], '-$270.00')
+  check('MSI en Periodos: comparte la tarjeta del día de corte e indica el vencimiento', await evaluate(`
+    ${installmentDay} === ${JSON.stringify(dueDate.slice(0, 8) + '15')} &&
+    (${installmentRow}).closest('[role="group"][aria-labelledby]').querySelector('a[href="/movimientos/smoke-card-3"]') &&
+    (${installmentRow}).innerText.includes('MSI 2/2') &&
+    (${installmentRow}).innerText.includes('Vence ${Number(dueDate.slice(-2))} ')
+  `))
+  check('MSI en Periodos: oculta el icono en móvil y conserva el fondo de ancho completo', await hasInstallmentStyle())
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  check('MSI en Periodos: muestra el mismo icono de categoría que un gasto en escritorio', await hasInstallmentStyle(true))
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 600, deviceScaleFactor: 2, mobile: true })
+  check('MSI en Periodos: comparte el separador y la alineación con una fila común', await evaluate(`(() => {
+    const row = (${installmentRow}).parentElement
+    const regular = row.previousElementSibling
+    const bounds = row.getBoundingClientRect()
+    const regularBounds = regular.getBoundingClientRect()
+    const swatch = document.createElement('span')
+    swatch.style.color = '#7c83ff2e'
+    return !!regular.querySelector('a[href="/movimientos/smoke-card-3"]') &&
+      Math.abs(bounds.top - regularBounds.bottom) < 1 &&
+      bounds.left === regularBounds.left && bounds.right === regularBounds.right &&
+      getComputedStyle(row).borderTopWidth === '1px' &&
+      getComputedStyle(row).borderTopColor === swatch.style.color &&
+      getComputedStyle(row.parentElement).borderBottomColor === swatch.style.color
+  })()`))
+
+  const periodPicker = `document.querySelector('.modal-panel[aria-label="Elegir periodo"]')`
+  await clickElement(byAriaLabel('Elegir periodo'))
+  await waitFor('selector de rango abierto', `!!(${periodPicker})`)
+  await evaluate(`Promise.all((${periodPicker}).getAnimations().map(animation => animation.finished))`)
+  const cutoff = dueDate.slice(0, 8) + '15'
+  await evaluate(`(() => {
+    for (const label of ['Fecha inicial del rango', 'Fecha final del rango']) {
+      const input = (${periodPicker}).querySelector('input[aria-label="' + label + '"]')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(cutoff)})
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+  })()`)
+  await clickElement(`Array.from((${periodPicker}).querySelectorAll('.is_Text')).find(el => el.textContent === 'Aplicar rango')`)
+  await waitFor('selector de rango cerrado', `!(${periodPicker})`)
+  check('Periodos: un rango de un día incluye el ciclo completo de ese corte y muestra su vencimiento', await evaluate(`
+    (${periodHeader})?.innerText.includes('Pago ${Number(dueDate.slice(-2))} ') &&
+    !!document.querySelector('.screen-scroll a[href="/movimientos/smoke-card-1"]') &&
+    !!(${installmentRow})
+  `))
   await clickElement(byAriaLabel('Filtros'))
   await waitFor('filtros abiertos para limpiar', `!!document.querySelector('.modal-panel[aria-label="Filtros"]')`)
   await evaluate(`Promise.all(document.querySelector('.modal-panel[aria-label="Filtros"]').getAnimations().map(animation => animation.finished))`)
@@ -1131,8 +1282,14 @@ try {
     const summary = ${summarySelector}
     const firstGroup = ${monthHeader}
     const totalBottom = summary.lastElementChild.getBoundingClientRect().bottom
-    return summary.innerText.includes('5 movimientos') && summary.innerText.includes('-$315.00') &&
+    return summary.innerText.includes('6 movimientos + 2 parcialidades MSI') && summary.innerText.includes('-$515.00') &&
       firstGroup.getBoundingClientRect().top - totalBottom >= 31
+  })()`))
+  await chooseHistoryPreset('Mes pasado')
+  check('MSI en Meses: la compra original indica el primer pago sin etiqueta de conteo', await evaluate(`(() => {
+    const purchase = Array.from(document.querySelectorAll('.screen-scroll a[href="/movimientos/smoke-msi"]'))
+      .find(row => row.innerText.includes('Compra a 2 MSI'))
+    return purchase?.innerText.includes('1er pago') && !purchase.innerText.includes('No cuenta')
   })()`))
   await chooseHistoryPreset('Este mes')
   await waitFor('resumen oculto en un solo mes', `!(${summarySelector})`)
@@ -1222,6 +1379,55 @@ try {
     `location.pathname === '/movimientos' && !document.querySelector('[role="dialog"]') &&
       !document.body.classList.contains('modal-scroll-locked') && document.body.style.overflow !== 'hidden'`
   ))
+
+  await clickElement(byAriaLabel('Presupuestos'))
+  await waitFor('selector de resumen presupuestario', `!!(${byAriaLabel('Ver resumen por')})`)
+  await clickElement(byAriaLabel('Ver resumen por'))
+  await waitFor('clasificación disponible', `!!(${byAriaLabel('Presupuesto 50/30/20')})`)
+  await evaluate(`Promise.all(document.querySelector('.search-select-sheet .modal-panel').getAnimations().map(animation => animation.finished))`)
+  await clickElement(byAriaLabel('Presupuesto 50/30/20'))
+  await waitFor('resumen de la clasificación visible', `!document.querySelector('.search-select-sheet') &&
+    document.body.innerText.includes('Esenciales')`)
+  check('Presupuestos: suma por grupo y muestra las categorías sin asignar', await hasText('Esenciales', '$190.00 gastado', 'Deseos', 'Sin asignar'))
+
+  await clickElement(byAriaLabel('Ajustes'))
+  await waitFor('ajustes visibles', `!!(${byAriaLabel('Categorías')})`)
+  await clickElement(byAriaLabel('Categorías'))
+  const leisureGroup = `document.querySelector('[role="group"][aria-label="Ocio"]')`
+  await waitFor('grupo Ocio visible', `!!(${leisureGroup})`)
+  check('Categorías: Gastos usa Otras e Ingresos muestra su lista directa', await evaluate(`(() => {
+    const expense = document.querySelector('[aria-label="Categorías de gastos"] [role="group"][aria-label="Otras"]')
+    const income = document.querySelector('[aria-label="Categorías de ingresos"]')
+    return expense.innerText.includes('Despensa de prueba') && !expense.innerText.includes('Salario') &&
+      income.innerText.includes('Salario') && !income.innerText.includes('Despensa de prueba') && !income.querySelector('[role="group"]') &&
+      !expense.innerText.includes('Suscripciones')
+  })()`))
+  check('Categorías: el grupo contiene su lista, Editar y la acción Añadir al final', await evaluate(`(() => {
+    const group = ${leisureGroup}
+    return group.querySelector('[aria-label="Editar grupo Ocio"]')?.innerText === 'Editar' &&
+      group.querySelector('[aria-label="Editar categoría Ocio · Suscripciones"]')?.innerText === 'Suscripciones' &&
+      !!group.lastElementChild.querySelector('[aria-label="Añadir categoría a Ocio"]')
+  })()`))
+  const addToLeisure = byAriaLabel('Añadir categoría a Ocio')
+  await evaluate(`(${addToLeisure}).scrollIntoView({ block: 'center' })`)
+  await clickElement(addToLeisure)
+  await waitFor('alta dentro del grupo', `!!(${categoryPanel})`)
+  check('Categorías: el alta desde un grupo lo deja preseleccionado y evita el foco automático', await evaluate(`(() => {
+    const panel = ${categoryPanel}
+    return panel.querySelector('[aria-label="Grupo de la categoría"]')?.innerText.includes('Ocio') &&
+      !panel.contains(document.activeElement)
+  })()`))
+  await escapeKey()
+  await waitFor('cierre del alta del grupo', `!(${categoryPanel})`)
+  const addIncome = byAriaLabel('Añadir categoría de ingresos')
+  await evaluate(`(${addIncome}).scrollIntoView({ block: 'center' })`)
+  await clickElement(addIncome)
+  await waitFor('alta de ingreso desde su sección', `(${categoryPanel})?.innerText.includes('Categoría de ingresos')`)
+  check('Ingresos: el alta no muestra un selector de grupo', await evaluate(`
+    !(${categoryPanel}).querySelector('[aria-label="Grupo de la categoría"]')
+  `))
+  await escapeKey()
+  await waitFor('cierre del alta de ingreso', `!(${categoryPanel})`)
 
   // ── 10. Consola sin errores propios ────────────────────────────
   // Ignorables: fallos de red esperados por la sesión simulada, el aviso de

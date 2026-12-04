@@ -43,11 +43,34 @@ export interface Category {
   /** Hogar al que pertenece; desde la migración de espacios compartidos. */
   household_id?: string;
   name: string;
+  /** Nombre dentro del grupo. `name` conserva la etiqueta completa para los selectores. */
+  short_name?: string | null;
+  group_id?: string | null;
+  archived?: boolean;
   icon: string; // Ionicons name
   color: string;
   type: TransactionType;
   requires_breakdown: boolean;
   created_at: string;
+}
+
+export interface CategoryGroup {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+}
+
+export interface CategoryClassificationGroup {
+  id: string;
+  name: string;
+  category_ids: string[];
+}
+
+export interface CategoryClassification {
+  id: string;
+  name: string;
+  groups: CategoryClassificationGroup[];
 }
 
 export interface PaymentMethod {

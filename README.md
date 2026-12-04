@@ -20,12 +20,12 @@ Versión **web** del control de gastos personal. Se conecta a la **misma base de
 | Fecha de pago de tarjetas: días de gracia naturales o hábiles (con calendario CNBV) o día fijo del mes | Ajustes → Métodos de pago |
 | Compras a Meses Sin Intereses: compra informativa en su mes y parcialidad contada en su mes de pago | Check «Comprar a meses sin intereses» en el alta |
 | Compromisos recurrentes (servicios, renta, suscripciones) y saldos MSI | `/compromisos` (pestañas MSI / Recurrentes) |
-| Proyección de MSI y servicios en la fecha límite de pago de cada tarjeta | Acordeón de «Periodos» en Movimientos |
+| Proyección de MSI y servicios por corte de cada tarjeta | Acordeón de «Periodos» en Movimientos |
 | Detalle del movimiento (incluye ubicación con enlace a mapas); edición inline con candado y guardado explícito en la web | `/movimientos/:id` (página completa) y side peek en la misma pestaña |
 | Desglose de ticket (ítems, sugerencias de compras pasadas, cierre rápido) | Modal «Desglosar ticket» |
 | Presupuestos mensuales por categoría con progreso | `/presupuestos` |
 | Ajustes: perfil y accesos | `/ajustes` |
-| Categorías (CRUD propio) | `/ajustes/categorias` |
+| Categorías, grupos con estilo compartido y clasificaciones configurables | `/ajustes/categorias` |
 | Métodos de pago (CRUD propio) | `/ajustes/metodos-de-pago` |
 | — (solo web) | DevTools: playground de notificaciones web push en `/ajustes/devtools` |
 | Selector de periodo (mes, rango, todo el historial) | Modal de periodo, compartido entre pantallas |
@@ -63,12 +63,11 @@ Consecuencias en los totales:
 
 ### Agrupación por periodos de pago
 
-Con una sola tarjeta de crédito filtrada, la vista «Periodos» cambia el significado del
-selector de fechas: selecciona periodos por su **fecha límite de pago**, no por la fecha de
-compra. Así cada grupo incluye el ciclo completo (aunque parte del ciclo caiga en el mes
-anterior) y los totales no quedan incompletos.
+Con una sola tarjeta de crédito filtrada, la vista «Periodos» selecciona estados de cuenta
+por su **fecha de corte**. Cada grupo incluye el ciclo completo y muestra la fecha límite
+de pago, incluso cuando el ciclo empieza en el mes anterior o vence en el siguiente.
 
-- **Mes/rango:** muestra los periodos cuya fecha límite cae en el rango y todas las compras
+- **Mes/rango:** muestra los periodos cuyo corte cae en el rango y todas las compras
   de su ciclo.
 - **Todo el historial:** muestra todo el historial real y las parcialidades MSI completas
   (plazo finito). Los compromisos recurrentes se proyectan **solo 12 meses** desde el mes
@@ -151,7 +150,7 @@ pendientes y revisa que sumen el total antes de guardar. Si la categoría requie
 desglose, el formulario abre los artículos detectados para revisarlos al guardar el
 movimiento. También ofrece el desglose al detectar artículos de varias categorías.
 
-La función `scan-receipt` verifica la sesión, consulta las categorías de gasto del espacio con RLS y envía al modelo una clave temporal y el nombre de cada categoría. El navegador convierte la foto a JPEG y limita su lado mayor a 1800 px, con reducciones adicionales si hace falta para enviarla en 2 MiB o menos. La foto se procesa sin guardarla. La migración limita a seis solicitudes por usuario y minuto.
+La función `scan-receipt` verifica la sesión, consulta las categorías de gasto del espacio con RLS y envía al modelo una clave temporal y la etiqueta completa de cada categoría, como **Mascotas · Salud** o **Despensa**. El navegador convierte la foto a JPEG y limita su lado mayor a 1800 px, con reducciones adicionales si hace falta para enviarla en 2 MiB o menos. La foto se procesa sin guardarla. La migración limita a seis solicitudes por usuario y minuto.
 
 Para activar la función en el proyecto de Supabase vinculado:
 
@@ -358,6 +357,32 @@ supabase/
   migrations/              # fuente principal del esquema (MSI, recurrentes, RLS)
   config.toml              # configuración local de Supabase CLI
 ```
+
+## Catálogo y clasificaciones de categorías
+
+En **Ajustes → Categorías**, cada grupo muestra sus categorías y permite añadir
+una desde su última fila. El botón **Editar** del grupo ajusta su nombre, color e icono.
+Las clasificaciones se editan en la misma pantalla. En los
+selectores, **Ocio · Suscripciones** ocupa una opción y el movimiento guarda una
+sola categoría. Los gastos sin grupo tienen su propia apariencia y se muestran en
+el grupo virtual **Otras**. Las categorías de ingresos aparecen directamente en su sección.
+
+Cada clasificación tiene sus propios grupos y admite una asignación por categoría.
+Por ejemplo, una suscripción puede quedar en **Deseos** en el presupuesto 50/30/20
+y en **Fijos** en otra clasificación. En **Presupuestos** se puede consultar el
+resumen de la clasificación elegida o el de los grupos visuales.
+
+La [migración del catálogo](supabase/migrations/20261203090000_category_catalog.sql)
+se aplica desde el repositorio web. Si dos nombres coinciden con la misma categoría,
+conserva una referencia, reasigna movimientos y recurrentes, y suma presupuestos
+del mismo mes. Elimina las categorías de gasto sin una equivalencia clara y sus
+presupuestos. Los conceptos y recurrentes asociados conservan sus datos y quedan sin
+categoría. Los ingresos existentes conservan sus categorías. Los hogares nuevos
+reciben el catálogo automáticamente al crearse.
+
+Aplica la migración de Supabase antes de publicar la web o la función de escaneo
+actualizada. Los clientes móviles leen la etiqueta y el estilo efectivos desde la
+misma base. La administración de grupos y clasificaciones está en la web.
 
 ## Cambios compartidos con la app móvil
 

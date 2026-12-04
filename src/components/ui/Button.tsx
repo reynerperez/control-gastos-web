@@ -6,6 +6,7 @@ type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 
 type Props = {
   title: string
+  ariaLabel?: string
   onPress: () => void
   variant?: Variant
   loading?: boolean
@@ -20,6 +21,7 @@ type Props = {
  */
 export function Button({
   title,
+  ariaLabel = title,
   onPress,
   variant = 'primary',
   loading = false,
@@ -83,7 +85,7 @@ export function Button({
       tabIndex={isDisabled ? -1 : 0}
       role="button"
       aria-disabled={isDisabled}
-      aria-label={title}>
+      aria-label={ariaLabel}>
       {loading ? (
         <Spinner
           size="small"

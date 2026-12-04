@@ -11,6 +11,7 @@ import {
   IoBus,
   IoCafe,
   IoCalendar,
+  IoCall,
   IoCar,
   IoCard,
   IoCart,
@@ -91,6 +92,7 @@ export const ICON_MAP: Record<string, IconType> = {
   medkit: IoMedkit,
   'game-controller': IoGameController,
   cart: IoCart,
+  call: IoCall,
   flash: IoFlash,
   cash: IoCash,
   'cash-outline': IoCash,
@@ -195,6 +197,12 @@ export const ICON_OPTIONS = [
   'cafe',
   'bus',
   'wallet',
+  'call',
+  'person',
+  'sparkles',
+  'receipt-outline',
+  'warning',
+  'alert-circle-outline',
 ]
 
 type Props = {

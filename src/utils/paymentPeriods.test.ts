@@ -132,6 +132,23 @@ describe('buildCardPeriodGroups', () => {
     expect(group.total).toBe(-1000)
   })
 
+  it.each([
+    { mode: 'month', bounds: { start: '2026-11-01', end: '2026-11-30' } },
+    { mode: 'range', bounds: { start: '2026-11-15', end: '2026-11-15' } },
+  ] as const)('incluye el ciclo completo del corte de noviembre en modo $mode', (selection) => {
+    const groups = buildCardPeriodGroups({ ...base, ...selection, filterBy: 'closing' })
+
+    expect(groups).toHaveLength(1)
+    const group = groups[0]
+    expect(toISODate(group.period.startDate)).toBe('2026-10-16')
+    expect(group.period.key).toBe('2026-11-15')
+    expect(toISODate(group.period.dueDate)).toBe('2026-12-07')
+    expect(group.transactions.map((transaction) => transaction.id)).toEqual(['msi'])
+    expect(group.installmentLines).toHaveLength(0)
+    expect(group.recurringLines.map((line) => line.occurrence.occurrenceDate)).toEqual(['2026-10-20'])
+    expect(group.total).toBe(-1500)
+  })
+
   it('mueve el pago de diciembre al lunes 7 y deduplica la primera parcialidad', () => {
     const groups = buildCardPeriodGroups({
       ...base,
