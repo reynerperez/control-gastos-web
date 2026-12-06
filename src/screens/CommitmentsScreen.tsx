@@ -20,6 +20,7 @@ import { DEFAULT_COMMITMENT_ORDER, getVisibleCommitments, type CommitmentOrder }
 import { getMonthlyInstallmentSummary } from '@/utils/commitmentSummary'
 import {
   formatCurrency,
+  formatNumber,
   formatDateLabel,
   formatMonthLabel,
   startOfMonth,
@@ -118,7 +119,7 @@ export default function CommitmentsScreen() {
   const monthLabel = formatMonthLabel(currentMonth)
   const installmentCountLabel = monthlyInstallments.count === 1
     ? '1 parcialidad'
-    : `${monthlyInstallments.count} parcialidades`
+    : `${formatNumber(monthlyInstallments.count)} parcialidades`
 
   return (
     <YStack gap="$lg">
@@ -151,7 +152,7 @@ export default function CommitmentsScreen() {
           minWidth={210}
           label="Deuda MSI pendiente"
           value={formatCurrency(totalDebt)}
-          hint={`${activePlans.length} plan${activePlans.length === 1 ? '' : 'es'} activo${activePlans.length === 1 ? '' : 's'}`}
+          hint={`${formatNumber(activePlans.length)} plan${activePlans.length === 1 ? '' : 'es'} activo${activePlans.length === 1 ? '' : 's'}`}
           color={palette.expense}
           icon="card"
         />
@@ -160,7 +161,7 @@ export default function CommitmentsScreen() {
           minWidth={210}
           label="Compromisos al mes"
           value={formatCurrency(monthlyCommitment)}
-          hint={`${activeRecurring.length} activo${activeRecurring.length === 1 ? '' : 's'} · anuales prorrateados`}
+          hint={`${formatNumber(activeRecurring.length)} activo${activeRecurring.length === 1 ? '' : 's'} · anuales prorrateados`}
           color={palette.warning}
           icon="repeat"
         />
@@ -184,8 +185,8 @@ export default function CommitmentsScreen() {
         <XStack gap={2} padding={3} borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background">
           {(
             [
-              { key: 'msi' as const, label: `MSI (${visible.activePlans.length})` },
-              { key: 'recurring' as const, label: `Recurrentes (${visibleActiveRecurringCount})` },
+              { key: 'msi' as const, label: `MSI (${formatNumber(visible.activePlans.length)})` },
+              { key: 'recurring' as const, label: `Recurrentes (${formatNumber(visibleActiveRecurringCount)})` },
             ]
           ).map((option) => {
             const active = tab === option.key
@@ -323,7 +324,7 @@ function MsiSection({
         <CollapsibleGroup
           key={title}
           title={title}
-          countLabel={`${plans.length} ${plans.length === 1 ? 'plan' : 'planes'}`}
+          countLabel={`${formatNumber(plans.length)} ${plans.length === 1 ? 'plan' : 'planes'}`}
           expanded={expanded}
           onToggle={() => setExpanded((wasExpanded) => !wasExpanded)}>
           <YStack gap="$md" padding="$md" borderTopWidth={1} borderTopColor="$border">
@@ -358,7 +359,7 @@ function MsiPlanCard({ plan, onSettle }: {
     ? 'Liquidado'
     : plan.paidCount >= plan.count
       ? 'Concluido'
-      : `${plan.count - plan.paidCount} restantes`
+      : `${formatNumber(plan.count - plan.paidCount)} restantes`
   const statusColor = plan.settled
     ? palette.income
     : plan.paidCount >= plan.count
@@ -391,7 +392,7 @@ function MsiPlanCard({ plan, onSettle }: {
             ) : null}
           </XStack>
           <Text fontSize={12} color="$tabIconDefault" numberOfLines={1}>
-            {plan.method.name} · {plan.count} parcialidades ·{' '}
+            {plan.method.name} · {formatNumber(plan.count)} parcialidades ·{' '}
             {detail?.category?.name ?? 'Sin categoría'}
           </Text>
           <XStack alignItems="center" gap="$xs">
@@ -420,7 +421,7 @@ function MsiPlanCard({ plan, onSettle }: {
         <ProgressBar progress={Math.min(1, progress)} color={statusColor} />
         <XStack justifyContent="space-between" gap="$md">
           <Text fontSize={11} color="$tabIconDefault">
-            {plan.paidCount} de {plan.count} pagadas · {Math.round(progress * 100)}%
+            {formatNumber(plan.paidCount)} de {formatNumber(plan.count)} pagadas · {formatNumber(Math.round(progress * 100))}%
           </Text>
           <Text fontSize={11} fontWeight="700" color={plan.remainingAmount > 0 ? '$expense' : '$income'}>
             Saldo: {formatCurrency(plan.remainingAmount)}
@@ -466,7 +467,7 @@ function MsiPlanCard({ plan, onSettle }: {
             onPress={() => {
               if (
                 window.confirm(
-                  `¿Liquidar anticipadamente «${label}»? Se dejarán de proyectar las ${plan.count - plan.paidCount} parcialidades restantes. Registra el pago real como movimiento.`
+                  `¿Liquidar anticipadamente «${label}»? Se dejarán de proyectar las ${formatNumber(plan.count - plan.paidCount)} parcialidades restantes. Registra el pago real como movimiento.`
                 )
               ) {
                 onSettle(plan.transaction.id)

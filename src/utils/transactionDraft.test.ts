@@ -104,7 +104,7 @@ describe('borrador de edición', () => {
     const draft = createTransactionDraft(transaction)
 
     expect(draft).toEqual({
-      amount: '1234.50',
+      amount: '1,234.50',
       merchant: 'Liverpool',
       description: 'Compra de ropa',
       categoryId: 'cat1',
@@ -141,6 +141,11 @@ describe('borrador de edición', () => {
         { ...fields, amount: false }
       )
     ).toBe(false)
+  })
+
+  it('acepta comas de miles al interpretar el monto', () => {
+    expect(parseDraftAmount('1,250')).toBe(1250)
+    expect(parseDraftAmount('1,250,000.50')).toBe(1250000.5)
   })
 
   it('acepta coma decimal al interpretar el monto', () => {

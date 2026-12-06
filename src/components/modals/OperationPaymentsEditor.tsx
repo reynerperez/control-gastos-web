@@ -1,3 +1,4 @@
+import { groupAmountInput, normalizeAmountInput } from '@/utils/amountInput'
 import { useId, type ReactNode } from 'react'
 import { Switch, Text, XStack, YStack } from 'tamagui'
 
@@ -28,7 +29,7 @@ export type PaymentDraft = {
 }
 
 export const amountInCents = (text: string) => {
-  const normalized = text.trim().replace(',', '.')
+  const normalized = normalizeAmountInput(text)
   if (!/^\d+(\.\d{0,2})?$/.test(normalized)) return Number.NaN
   return Math.round(Number(normalized) * 100)
 }
@@ -172,6 +173,7 @@ export function OperationPaymentsEditor({ rows, onChange, total, options, method
                   ) : (
                     <ReceiptControl suggested={row.amountSuggested}>
                       <TextInput value={row.amount} onChangeText={(amount) => patch(index, { amount, amountSuggested: false })}
+                        onBlur={() => patch(index, { amount: groupAmountInput(row.amount) })}
                         placeholder="0.00" inputMode="decimal"
                         aria-label={index === 0 ? 'Importe del primer pago' : `Importe del pago ${index + 1}`} />
                     </ReceiptControl>

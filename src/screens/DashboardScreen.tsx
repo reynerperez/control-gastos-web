@@ -20,7 +20,6 @@ import { useData } from '@/hooks/useData'
 import { useMovementLedger } from '@/hooks/useMovementLedger'
 import { useModals } from '@/contexts/ModalsContext'
 import {
-  formatCompactCurrency,
   formatCurrency,
   formatDateLabel,
   toISODate,
@@ -194,7 +193,7 @@ export default function DashboardScreen() {
                   Ingresos
                 </Text>
                 <Text fontSize={16} fontWeight="800" color="$income">
-                  {formatCompactCurrency(income)}
+                  {formatCurrency(income)}
                 </Text>
               </YStack>
             </XStack>
@@ -214,7 +213,7 @@ export default function DashboardScreen() {
                   Gastos
                 </Text>
                 <Text fontSize={16} fontWeight="800" color="$expense">
-                  {formatCompactCurrency(expense)}
+                  {formatCurrency(expense)}
                 </Text>
               </YStack>
             </XStack>
@@ -245,7 +244,7 @@ export default function DashboardScreen() {
               <XStack gap="$lg" alignItems="center" flexWrap="wrap">
                 <DonutChart
                   data={slices}
-                  centerValue={formatCompactCurrency(expense)}
+                  centerValue={formatCurrency(expense)}
                   centerLabel="Total gastos"
                 />
                 <YStack flex={1} minWidth={200} gap="$sm">
@@ -463,7 +462,7 @@ export default function DashboardScreen() {
                     fontSize={13}
                     fontWeight="700"
                     color={progress > 1 ? '$expense' : '$textSecondary'}>
-                    {formatCompactCurrency(spent)} / {formatCompactCurrency(budget.amount)}
+                    {formatCurrency(spent)} / {formatCurrency(budget.amount)}
                   </Text>
                 </XStack>
                 <ProgressBar progress={progress} color={budget.category?.color} />

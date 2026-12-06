@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -32,6 +33,8 @@ export default function PaymentMethodsScreen() {
   const navigate = useNavigate()
   const { paymentMethods } = useData()
   const [editing, setEditing] = useState<PaymentMethod | null | undefined>(undefined)
+
+  const sheetHost = editing !== undefined ? document.getElementById('sheet-root') : null
 
   return (
     <YStack gap="$lg">
@@ -76,6 +79,8 @@ export default function PaymentMethodsScreen() {
                 style={{ transition: CSS_TRANSITION }}
                 hoverStyle={{ backgroundColor: '$surfaceHover' }}
                 pressStyle={{ opacity: 0.85 }}
+                role="button"
+                aria-label={`Editar ${formatPaymentMethodName(method)}`}
                 onPress={() => setEditing(method)}>
                 <YStack
                   width={40}
@@ -107,12 +112,13 @@ export default function PaymentMethodsScreen() {
         </Card>
       </YStack>
 
-      {editing !== undefined ? (
+      {editing !== undefined && sheetHost ? createPortal(
         <PaymentMethodEditorModal
           key={editing?.id ?? 'nuevo'}
           editing={editing}
           onClose={() => setEditing(undefined)}
-        />
+        />,
+        sheetHost
       ) : null}
     </YStack>
   )

@@ -1,3 +1,4 @@
+import { formatNumber } from '@/utils/format'
 import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -60,7 +61,7 @@ export default function SettingsScreen() {
             icon="pricetag"
             iconColor={palette.primary}
             title="Categorías"
-            subtitle={`${expenseCount} de gastos · ${incomeCount} de ingresos`}
+            subtitle={`${formatNumber(expenseCount)} de gastos · ${formatNumber(incomeCount)} de ingresos`}
             ariaLabel="Categorías"
             onPress={() => navigate('/ajustes/categorias')}
           />
@@ -68,7 +69,7 @@ export default function SettingsScreen() {
             icon="card-outline"
             iconColor={palette.primary}
             title="Métodos de pago"
-            subtitle={`${paymentMethods.length} registrados`}
+            subtitle={`${formatNumber(paymentMethods.length)} registrados`}
             ariaLabel="Métodos de pago"
             onPress={() => navigate('/ajustes/metodos-de-pago')}
           />
@@ -78,7 +79,7 @@ export default function SettingsScreen() {
             title="Espacio compartido"
             subtitle={
               household
-                ? `${householdMembers.length} ${
+                ? `${formatNumber(householdMembers.length)} ${
                     householdMembers.length === 1 ? 'miembro' : 'miembros'
                   } · Código ${household.invite_code}`
                 : 'Comparte los datos con otra persona'

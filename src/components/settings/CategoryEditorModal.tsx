@@ -89,7 +89,6 @@ export function CategoryEditorModal({ editing, creating, initialGroupId, onClose
     <Modal
       ref={modal}
       open
-      focusSheetOnOpen={false}
       onClose={onClose}
       title={editing ? 'Editar categoría' : 'Nueva categoría'}
       subtitle={type === 'expense' ? 'Categoría de gastos' : 'Categoría de ingresos'}
@@ -121,7 +120,6 @@ export function CategoryEditorModal({ editing, creating, initialGroupId, onClose
           <SectionLabel>Grupo de categorías</SectionLabel>
           <SearchSelect
             ariaLabel="Grupo de la categoría"
-            focusSheetOnOpen={false}
             value={groupId}
             options={[{ id: 'standalone', label: 'Sin grupo' }, ...categoryGroups.map((group) => ({
               id: group.id, label: group.name, icon: group.icon, color: group.color,

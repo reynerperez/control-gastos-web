@@ -6,6 +6,7 @@ import { BorderedView } from '@/components/ui/BorderedStack'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
+import { HistoryInput } from '@/components/ui/HistoryInput'
 import { AppIcon } from '@/components/ui/Icon'
 import type { SelectOption } from '@/components/ui/SearchSelect'
 import { palette } from '@/constants/theme'
@@ -19,7 +20,7 @@ import type { TransactionEditController } from '@/hooks/useTransactionEdit'
 import type {
   Transaction,
 } from '@/types'
-import { formatCurrency, formatDateLabel, toISODate } from '@/utils/format'
+import { formatCurrency, formatDateLabel, formatNumber, toISODate } from '@/utils/format'
 import { getInstallmentPlan } from '@/utils/installments'
 import { getTransactionAuthorName } from '@/utils/transactionAuthor'
 import {
@@ -28,7 +29,6 @@ import {
   InlineNoteField,
   InlineRow,
   InlineSelectField,
-  InlineTextField,
   InlineTypeField,
 } from '@/components/transaction/InlineFields'
 import { activateInlineField } from '@/utils/inlineFocus'
@@ -268,12 +268,17 @@ export function TransactionDetailBody({
             label="Concepto"
             editable={edit.unlocked && edit.fields.description}
             cursor="text">
-            <InlineTextField
+            <HistoryInput
+              inline
+              field="concept"
+              type={type}
+              merchant={edit.draft.merchant}
+              excludeId={transaction.operation_id}
               value={edit.draft.description}
-              onChange={(value) => edit.setField('description', value)}
+              onChangeText={(value) => edit.setField('description', value)}
               placeholder="Sin concepto"
-              ariaLabel="Concepto"
-              editable={edit.unlocked && edit.fields.description}
+              aria-label="Concepto"
+              readOnly={!edit.unlocked || !edit.fields.description}
             />
           </InlineRow>
         ) : null}
@@ -283,12 +288,16 @@ export function TransactionDetailBody({
           label={type === 'income' ? 'Origen del ingreso' : 'Comercio'}
           editable={edit.unlocked}
           cursor="text">
-          <InlineTextField
+          <HistoryInput
+            inline
+            field="merchant"
+            type={type}
+            excludeId={transaction.operation_id}
             value={edit.draft.merchant}
-            onChange={(value) => edit.setField('merchant', value)}
+            onChangeText={(value) => edit.setField('merchant', value)}
             placeholder="Sin comercio"
-            ariaLabel="Comercio"
-            editable={edit.unlocked}
+            aria-label="Comercio"
+            readOnly={!edit.unlocked}
           />
         </InlineRow>
 
@@ -381,7 +390,7 @@ export function TransactionDetailBody({
             <XStack alignItems="center" gap="$xs">
               <AppIcon name="receipt-outline" size={16} color={palette.muted} />
               <Text fontSize={13} fontWeight="700" color="$tabIconDefault">
-                {(transaction.operation?.transactions.length ?? 0) > 1 ? 'Desglose compartido' : `Desglose (${details.length} ${details.length === 1 ? 'ítem' : 'ítems'})`}
+                {(transaction.operation?.transactions.length ?? 0) > 1 ? 'Desglose compartido' : `Desglose (${formatNumber(details.length)} ${details.length === 1 ? 'ítem' : 'ítems'})`}
               </Text>
             </XStack>
             {isPending ? (
@@ -433,7 +442,7 @@ export function TransactionDetailBody({
                       {detail.description || detail.category?.name || 'Ítem'}
                     </Text>
                     <Text fontSize={12} color="$tabIconDefault">
-                      {detail.quantity} × {formatCurrency(detail.unit_price)}
+                      {formatNumber(detail.quantity)} × {formatCurrency(detail.unit_price)}
                     </Text>
                   </YStack>
                   <Text fontSize={14} fontWeight="700" color="$text">

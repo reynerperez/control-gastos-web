@@ -1,8 +1,28 @@
 import { CURRENCY } from '@/constants/theme';
 
+const numberFormatter = new Intl.NumberFormat(CURRENCY.locale, {
+  useGrouping: true,
+  maximumFractionDigits: 20,
+});
+
+const amountFormatter = new Intl.NumberFormat(CURRENCY.locale, {
+  useGrouping: true,
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+export function formatNumber(value: number): string {
+  return numberFormatter.format(value);
+}
+
+export function formatAmount(value: number): string {
+  return amountFormatter.format(value);
+}
+
 export function formatCurrency(amount: number): string {
   return new Intl.NumberFormat(CURRENCY.locale, {
     style: 'currency',
+    useGrouping: true,
     currency: CURRENCY.code,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

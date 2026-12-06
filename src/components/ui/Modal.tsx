@@ -13,8 +13,6 @@ type Props = {
   ref?: Ref<ModalHandle>
   className?: string
   initialFocus?: string
-  /** En móvil, permite abrir la hoja sin enfocar automáticamente el panel. */
-  focusSheetOnOpen?: boolean
   bodyHeader?: React.ReactNode
   open: boolean
   onClose: () => void
@@ -42,7 +40,6 @@ export function Modal({
   ref,
   className,
   initialFocus,
-  focusSheetOnOpen = true,
   bodyHeader,
   open,
   onClose,
@@ -298,7 +295,6 @@ export function Modal({
     const touch = window.matchMedia(TOUCH_QUERY).matches
     const restoreShell = input && touch ? freezeShell() : undefined
     if (input) input.focus({ preventScroll: true })
-    else if (mobileAtOpen && focusSheetOnOpen) sheet.focus({ preventScroll: true })
     const play = () => {
       if (isMobileSheet() && !element.hasAttribute('data-exiting')) {
         motion.current = sheet.animate([
@@ -354,7 +350,7 @@ export function Modal({
       element.style.removeProperty('--drag-offset')
       drag.current = null
     }
-  }, [open, initialFocus, focusSheetOnOpen])
+  }, [open, initialFocus])
 
   if (!open) return null
 
@@ -393,7 +389,6 @@ export function Modal({
           ref={(node) => { panel.current = node instanceof HTMLDivElement ? node : null }}
           className="modal-panel"
           role="dialog"
-          tabIndex={-1}
           aria-modal
           aria-label={title}
           position="relative"

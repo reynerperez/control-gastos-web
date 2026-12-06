@@ -1,3 +1,4 @@
+import { groupAmountInput } from '@/utils/amountInput'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import {
   Input,
@@ -113,49 +114,6 @@ export function InlineRow({
   )
 }
 
-export function InlineTextField({
-  value,
-  onChange,
-  placeholder,
-  editable,
-  ariaLabel,
-}: {
-  value: string
-  onChange: (value: string) => void
-  placeholder: string
-  editable: boolean
-  ariaLabel: string
-}) {
-  return (
-    <XStack alignItems="center" gap="$xs" width="100%">
-      <Input
-        unstyled
-        flex={1}
-        minWidth={0}
-        height={26}
-        paddingVertical={0}
-        paddingHorizontal={4}
-        value={value}
-        onChangeText={onChange}
-        readOnly={!editable}
-        tabIndex={editable ? 0 : -1}
-        placeholder={placeholder}
-        aria-label={ariaLabel}
-        aria-readonly={!editable}
-        fontSize={15}
-        fontWeight="600"
-        color="$text"
-        placeholderTextColor="$tabIconDefault"
-        cursor={editable ? 'text' : 'default'}
-        style={{
-          transition: CSS_TRANSITION,
-          caretColor: editable ? 'currentColor' : 'transparent',
-        }}
-      />
-    </XStack>
-  )
-}
-
 export function InlineSelectField({
   options,
   value,
@@ -240,6 +198,10 @@ export function InlineAmountField({
         padding={0}
         value={value}
         onChangeText={onChange}
+        onBlur={() => {
+          const grouped = groupAmountInput(value)
+          if (editable && grouped !== value) onChange(grouped)
+        }}
         readOnly={!editable}
         tabIndex={editable ? 0 : -1}
         inputMode="decimal"

@@ -1,3 +1,4 @@
+import { formatNumber } from '@/utils/format'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Input, Popover, Text, View, XStack, YStack } from 'tamagui'
@@ -52,8 +53,6 @@ type BaseProps = {
   showLeadingIcon?: boolean
   /** Notifica apertura/cierre para que la fila contenedora siga resaltada. */
   onOpenChange?: (open: boolean) => void
-  /** Permite abrir la hoja móvil sin mover el foco al panel. */
-  focusSheetOnOpen?: boolean
 }
 
 type SingleProps = BaseProps & {
@@ -242,7 +241,6 @@ export function SearchSelect(props: SearchSelectProps) {
     readOnly = false,
     showLeadingIcon = true,
     onOpenChange,
-    focusSheetOnOpen,
   } = props
   const mobile = useMobileSheet()
   const multiple = props.multiple === true
@@ -369,7 +367,7 @@ export function SearchSelect(props: SearchSelectProps) {
       ? placeholder
       : selectedOptions.length <= 2
         ? selectedOptions.map((option) => option.label).join(', ')
-        : `${selectedOptions.length} seleccionados`
+        : `${formatNumber(selectedOptions.length)} seleccionados`
     : selectedOptions[0]?.label ?? placeholder
 
   const hasSelection = selectedOptions.length > 0
@@ -556,7 +554,7 @@ export function SearchSelect(props: SearchSelectProps) {
         {trigger}
         {host ? createPortal(
           <Modal ref={sheet} open onClose={finishSheet} title={ariaLabel}
-            className="search-select-sheet" bodyHeader={search} focusSheetOnOpen={focusSheetOnOpen}>
+            className="search-select-sheet" bodyHeader={search}>
             {results}
           </Modal>,
           host

@@ -1,3 +1,4 @@
+import { formatNumber } from '@/utils/format'
 import { useMemo, type ReactNode } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -62,7 +63,7 @@ export function FilterButton({ count, onPress, size = 'md' }: {
           justifyContent="center"
           backgroundColor="$primary">
           <Text fontSize={10} fontWeight="800" color="#FFFFFF">
-            {count}
+            {formatNumber(count)}
           </Text>
         </YStack>
       ) : null}

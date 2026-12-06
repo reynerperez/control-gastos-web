@@ -1,3 +1,4 @@
+import { groupAmountInput, parseAmountInput } from '@/utils/amountInput'
 import { useRef, useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -12,7 +13,7 @@ import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { useData } from '@/hooks/useData'
 import { RecurringFrequency } from '@/types'
-import { formatCurrency, toISODate } from '@/utils/format'
+import { formatAmount, formatCurrency, toISODate } from '@/utils/format'
 
 type Props = {
   open: boolean
@@ -59,7 +60,7 @@ function RecurringChargeDialog({
     : undefined
 
   const [name, setName] = useState(editing?.name ?? '')
-  const [amount, setAmount] = useState(editing ? String(editing.amount) : '')
+  const [amount, setAmount] = useState(editing ? formatAmount(editing.amount) : '')
   const [categoryId, setCategoryId] = useState<string | null>(
     editing?.category_id ?? null
   )
@@ -118,7 +119,7 @@ function RecurringChargeDialog({
   )
 
   const selectedMethod = paymentMethods.find((method) => method.id === paymentMethodId)
-  const parsedAmount = parseFloat(amount.replace(',', '.')) || 0
+  const parsedAmount = parseAmountInput(amount) || 0
   const isCredit = isFinancedPaymentMethod(selectedMethod?.type)
 
   const onSave = async () => {
@@ -235,6 +236,7 @@ function RecurringChargeDialog({
             <TextInput
               value={amount}
               onChangeText={setAmount}
+              onBlur={() => setAmount(groupAmountInput(amount))}
               placeholder="0.00"
               inputMode="decimal"
               aria-label="Monto estimado"

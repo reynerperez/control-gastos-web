@@ -42,7 +42,7 @@ export function CategoryClassificationEditor({ classification, onClose }: {
   }
 
   return (
-    <Modal open focusSheetOnOpen={false} onClose={onClose} title={classification ? 'Editar clasificación' : 'Nueva clasificación'} width={620}
+    <Modal open onClose={onClose} title={classification ? 'Editar clasificación' : 'Nueva clasificación'} width={620}
       footer={<XStack gap="$sm">
         {classification ? <Button title="Eliminar" variant="ghost" disabled={saving} onPress={() => {
           if (window.confirm('¿Eliminar esta clasificación y sus asignaciones?')) {
@@ -73,7 +73,7 @@ export function CategoryClassificationEditor({ classification, onClose }: {
               {groups.length > 1 ? <Button title="Quitar grupo" variant="ghost" size="sm"
                 onPress={() => setGroups((current) => current.filter((entry) => entry.id !== group.id))} /> : null}
             </XStack>
-            <SearchSelect multiple focusSheetOnOpen={false} ariaLabel={`Categorías del grupo ${index + 1}`}
+            <SearchSelect multiple ariaLabel={`Categorías del grupo ${index + 1}`}
               placeholder="Asignar categorías" options={options} value={group.category_ids}
               onChange={(ids) => {
                 const selectedIds = new Set(ids)

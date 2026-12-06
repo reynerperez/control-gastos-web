@@ -1,3 +1,4 @@
+import { formatNumber } from '@/utils/format'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
@@ -148,7 +149,7 @@ export default function SharedSpaceScreen() {
                   {household.name}
                 </Text>
                 <Text fontSize={12} color="$tabIconDefault">
-                  {householdMembers.length}{' '}
+                  {formatNumber(householdMembers.length)}{' '}
                   {householdMembers.length === 1 ? 'miembro' : 'miembros'} · Todo se comparte
                 </Text>
               </YStack>

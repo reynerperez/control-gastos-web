@@ -1,3 +1,4 @@
+import { groupAmountInput, parseAmountInput } from '@/utils/amountInput'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { buildMovementEntries, getEntryCategoryAmounts } from '@/utils/movementLedger';
 import { useMemo, useRef, useState } from 'react'
@@ -17,7 +18,7 @@ import { useModals } from '@/contexts/ModalsContext'
 import { usePeriod } from '@/contexts/PeriodContext'
 import { useData } from '@/hooks/useData'
 import { Category } from '@/types'
-import { formatCurrency, toMonthKey } from '@/utils/format'
+import { formatAmount, formatCurrency, formatNumber, toMonthKey } from '@/utils/format'
 
 /**
  * Presupuestos — equivale a `app/(tabs)/budgets.tsx`:
@@ -87,13 +88,13 @@ export default function BudgetsScreen() {
 
   const openEditor = (category: Category, currentAmount?: number) => {
     setEditing({ category, amount: currentAmount ?? null })
-    setAmountInput(currentAmount ? String(currentAmount) : '')
+    setAmountInput(currentAmount ? formatAmount(currentAmount) : '')
     setError(null)
   }
 
   const onSave = async () => {
     if (!editing) return
-    const parsed = parseFloat(amountInput.replace(',', '.'))
+    const parsed = parseAmountInput(amountInput)
     if (!parsed || parsed <= 0) {
       setError('Ingresa un presupuesto mayor a cero.')
       return
@@ -201,7 +202,7 @@ export default function BudgetsScreen() {
 
               {hasBudget ? (
                 <Text fontSize={14} fontWeight="800" color={progress > 1 ? '$expense' : '$textSecondary'}>
-                  {Math.round(progress * 100)}%
+                  {formatNumber(Math.round(progress * 100))}%
                 </Text>
               ) : null}
 
@@ -283,6 +284,7 @@ export default function BudgetsScreen() {
                 <TextInput
                   value={amountInput}
                   onChangeText={setAmountInput}
+                  onBlur={() => setAmountInput(groupAmountInput(amountInput))}
                   placeholder="0.00"
                   inputMode="decimal"
                   autoFocus

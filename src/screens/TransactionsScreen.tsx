@@ -24,7 +24,7 @@ import { useData } from '@/hooks/useData'
 import { useMovementLedger } from '@/hooks/useMovementLedger'
 import { RecurringCharge, Transaction } from '@/types'
 import { parseISODate } from '@/utils/bankingDates'
-import { formatCurrency, formatDateLabel, formatMonthLabel, toISODate } from '@/utils/format'
+import { formatCurrency, formatDateLabel, formatMonthLabel, formatNumber, toISODate } from '@/utils/format'
 import {
   getTransactionDisplayAmount,
   isInstallmentTransaction,
@@ -595,9 +595,9 @@ function MovementTotal({ amount }: { amount: number }) {
 }
 
 function formatMovementSummary(count: number, extra: number) {
-  const movements = `${count} movimiento${count === 1 ? '' : 's'}`
+  const movements = `${formatNumber(count)} movimiento${count === 1 ? '' : 's'}`
   if (extra <= 0) return movements
-  const extraText = `${extra} parcialidad${extra === 1 ? '' : 'es'} MSI`
+  const extraText = `${formatNumber(extra)} parcialidad${extra === 1 ? '' : 'es'} MSI`
   if (count === 0) return extraText
   return `${movements} + ${extraText}`
 }
@@ -605,13 +605,13 @@ function formatMovementSummary(count: number, extra: number) {
 function formatPeriodSummary(transactions: number, installments: number, recurring: number) {
   const parts: string[] = []
   if (transactions > 0) {
-    parts.push(`${transactions} movimiento${transactions === 1 ? '' : 's'} del ciclo`)
+    parts.push(`${formatNumber(transactions)} movimiento${transactions === 1 ? '' : 's'} del ciclo`)
   }
   if (installments > 0) {
-    parts.push(`${installments} parcialidad${installments === 1 ? '' : 'es'} MSI`)
+    parts.push(`${formatNumber(installments)} parcialidad${installments === 1 ? '' : 'es'} MSI`)
   }
   if (recurring > 0) {
-    parts.push(`${recurring} cargo${recurring === 1 ? '' : 's'} recurrente${recurring === 1 ? '' : 's'}`)
+    parts.push(`${formatNumber(recurring)} cargo${recurring === 1 ? '' : 's'} recurrente${recurring === 1 ? '' : 's'}`)
   }
   return parts.join(' + ')
 }
@@ -824,19 +824,6 @@ const TransactionRow = memo(function TransactionRow({
                 · {secondary}
               </Text>
             ) : null}
-            {installment ? (
-              <XStack
-                alignSelf="center"
-                paddingHorizontal={6}
-                paddingVertical={1}
-                borderRadius="$full"
-                backgroundColor="$primaryLight"
-                flexShrink={0}>
-                <Text fontSize={10} fontWeight="800" letterSpacing={0.1} color="$primary">
-                  MSI {installment.number}/{transaction.installments_count}
-                </Text>
-              </XStack>
-            ) : null}
             {isPending && !secondary ? (
               <XStack
                 flexShrink={0}
@@ -870,12 +857,12 @@ const TransactionRow = memo(function TransactionRow({
             ) : null}
           </XStack>
 
-          <XStack alignItems="center" gap={8} flexWrap="wrap" minWidth={0}>
+          <XStack alignItems="center" gap={installment ? "$xs" : 8} flexWrap="wrap" minWidth={0}>
             <CategoryTag color={categoryColor} label={categoryName} />
             <XStack
               alignItems="center"
               gap={4}
-              paddingHorizontal={7}
+              paddingHorizontal={installment ? "$xs" : 7}
               paddingVertical={1}
               borderRadius="$full"
               backgroundColor="$background"
@@ -952,14 +939,26 @@ const TransactionRow = memo(function TransactionRow({
                 }}
                 role="button"
                 aria-expanded={expanded}
-                aria-label={expanded ? 'Ocultar desglose' : (transaction.operation?.transactions.length ?? 0) > 1 ? `Ver ticket compartido (${details.length})` : `Ver desglose (${details.length})`}>
+                aria-label={expanded ? 'Ocultar desglose' : (transaction.operation?.transactions.length ?? 0) > 1 ? `Ver ticket compartido (${formatNumber(details.length)})` : `Ver desglose (${formatNumber(details.length)})`}>
                 <AppIcon
                   name={expanded ? 'chevron-up' : 'chevron-down'}
                   size={12}
                   color={palette.muted}
                 />
                 <Text fontSize={11} fontWeight="600" color="$tabIconDefault">
-                  {expanded ? 'Ocultar desglose' : (transaction.operation?.transactions.length ?? 0) > 1 ? `Ver ticket compartido (${details.length})` : `Ver desglose (${details.length})`}
+                  {expanded ? 'Ocultar desglose' : (transaction.operation?.transactions.length ?? 0) > 1 ? `Ver ticket compartido (${formatNumber(details.length)})` : `Ver desglose (${formatNumber(details.length)})`}
+                </Text>
+              </XStack>
+            ) : null}
+            {installment ? (
+              <XStack
+                paddingHorizontal="$xs"
+                paddingVertical={1}
+                borderRadius="$full"
+                backgroundColor="$primaryLight"
+                flexShrink={0}>
+                <Text fontSize={10} fontWeight="800" letterSpacing={0.1} color="$primary">
+                  MSI {installment.number}/{transaction.installments_count}
                 </Text>
               </XStack>
             ) : null}
@@ -979,7 +978,7 @@ const TransactionRow = memo(function TransactionRow({
           </Text>
           {paymentMethod ? (
             <Text fontSize={10} color="$tabIconDefault" numberOfLines={1} maxWidth={130}>
-              {showAllPayments ? `${operation!.transactions.length} medios de pago` : paymentMethod.name}
+              {showAllPayments ? `${formatNumber(operation!.transactions.length)} medios de pago` : paymentMethod.name}
             </Text>
           ) : null}
           {installment && showInstallmentDueDate ? (

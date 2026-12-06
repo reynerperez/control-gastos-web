@@ -1,6 +1,7 @@
 import type { Transaction, UpdateTransactionInput } from '@/types'
 
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
+import { formatAmount } from '@/utils/format'
 import { isInstallmentTransaction } from '@/utils/installments'
 
 /**
@@ -57,7 +58,7 @@ export function getEditableTransactionFields(
 
 export function createTransactionDraft(transaction: Transaction): TransactionDraft {
   return {
-    amount: transaction.amount.toFixed(2),
+    amount: formatAmount(transaction.amount),
     merchant: transaction.merchant ?? '',
     description: transaction.details?.[0]?.description ?? '',
     categoryId: transaction.details?.[0]?.category_id ?? null,
@@ -70,6 +71,9 @@ export function createTransactionDraft(transaction: Transaction): TransactionDra
 export function parseDraftAmount(value: string): number {
   const text = value.replace(/[^\d.,-]/g, '').replace(/\s/g, '')
   if (!text) return Number.NaN
+  if (/^-?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(text)) {
+    return Number(text.replace(/,/g, ''))
+  }
 
   const lastComma = text.lastIndexOf(',')
   const lastDot = text.lastIndexOf('.')

@@ -354,7 +354,17 @@ try {
   await send('Page.navigate', { url: `${BASE}/ajustes` })
   await waitFor('pantalla de ajustes', `document.body.innerText.includes('Configuración')`)
   check('Ajustes: perfil y accesos a secciones', await hasText('smoke@test.local', 'Cerrar sesión', 'Categorías', 'Métodos de pago', 'Espacio compartido', 'DevTools'))
-  check('Ajustes: preferencias de notificaciones', await hasText('Notificaciones', 'Este dispositivo', 'Recordatorios de pago', 'Cambio de tarjeta recomendada'))
+  check('Ajustes: preferencias de notificaciones', await hasText('Notificaciones', 'En este dispositivo', 'Recordatorios de pago', 'Cambio de tarjeta recomendada'))
+  check('Ajustes: preferencias deshabilitadas con notificaciones apagadas', await evaluate(`(() => {
+    const control = (label) => document.querySelector('[role="switch"][aria-label="' + label + '"]')
+    const master = control('Notificaciones en este dispositivo')
+    return master?.getAttribute('aria-checked') === 'false' &&
+      ['Recordatorios de pago', 'Cambio de tarjeta recomendada'].every((label) => {
+        const preference = control(label)
+        return preference?.disabled || preference?.getAttribute('aria-disabled') === 'true'
+      })
+  })()`))
+
 
   check(
     'Versión: etiquetas consistentes en título y Ajustes',
@@ -749,6 +759,33 @@ try {
       }
     })()`,
   })
+  await send('Page.navigate', { url: `${BASE}/ajustes/metodos-de-pago` })
+  await waitFor('datos simulados de métodos de pago', '!!window.releaseSmokeHistory')
+  await evaluate('window.releaseSmokeHistory()')
+  const editCard = byAriaLabel('Editar Tarjeta de prueba')
+  await waitFor('tarjeta de prueba', `!!(${editCard})`)
+  await clickElement(editCard)
+  const cardEditor = `document.querySelector('[role="dialog"][aria-label="Editar método de pago"]')`
+  await waitFor('editor de tarjeta', `!!(${cardEditor})`)
+  await evaluate(`Promise.all((${cardEditor}).getAnimations().map(animation => animation.finished))`)
+  check('Móvil: editar tarjeta abre la hoja sin tomar foco', await evaluate(`
+    !(${cardEditor}).contains(document.activeElement)
+  `))
+  check('Móvil: Guardar y Eliminar quedan visibles y reciben toques', await evaluate(`(() => {
+    const panel = ${cardEditor}
+    const nav = document.querySelector('.primary-nav').getBoundingClientRect()
+    const footer = panel.querySelector('.modal-footer')
+    return footer.getBoundingClientRect().top < nav.bottom &&
+      ['Guardar', 'Eliminar'].every(label => {
+        const button = footer.querySelector('[aria-label="' + label + '"]')
+        const bounds = button.getBoundingClientRect()
+        return bounds.top >= 0 && bounds.bottom <= innerHeight &&
+          button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2))
+      })
+  })()`))
+  await escapeKey()
+  await waitFor('cierre del editor de tarjeta', `!(${cardEditor})`)
+
   await send('Page.navigate', { url: `${BASE}/movimientos` })
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: delayHistoryScript })
   await waitFor('historial cargando', `document.body.innerText.includes('Cargando movimientos…')`)
@@ -1047,6 +1084,17 @@ try {
     concept.focus({ preventScroll: true })
     return locked && documentStill && window.scrollY === 0
   })()`))
+  const merchantHistoryInput = '[role="dialog"] input[aria-label="Comercio"]'
+  await evaluate(`document.querySelector(${JSON.stringify(merchantHistoryInput)}).focus({ preventScroll: true })`)
+  await send('Input.insertText', { text: 'compra de pr' })
+  const merchantOption = `document.querySelector('[role="dialog"] [role="listbox"] [role="option"]')`
+  check('Historial: Comercio sugiere una coincidencia guardada', await evaluate(
+    `${merchantOption}?.textContent === 'Compra de prueba'`
+  ))
+  await clickElement(merchantOption)
+  check('Historial: elegir la sugerencia rellena Comercio y cierra la lista', await evaluate(
+    `document.querySelector(${JSON.stringify(merchantHistoryInput)}).value === 'Compra de prueba' && !(${merchantOption})`
+  ))
   const grip = await evaluate(`(() => {
     document.querySelector('input[aria-label="Monto"]').focus({ preventScroll: true })
     const r = document.querySelector('.sheet-header').getBoundingClientRect()
@@ -1177,6 +1225,15 @@ try {
   check('MSI en Meses: la parcialidad se agrupa por vencimiento', await evaluate(`
     (${installmentRow}).innerText.includes('MSI 2/2') && Number(${installmentDay}.slice(-2)) >= 20
   `))
+  check('MSI en Meses: la etiqueta va debajo del título y después del autor', await evaluate(`(() => {
+    const row = ${installmentRow}
+    const badge = [...row.querySelectorAll('span')].find((element) => element.textContent.trim() === 'MSI 2/2')
+    const titleLine = badge?.parentElement.parentElement.previousElementSibling
+    const author = row.querySelector('[aria-label^="Registrado por "]')
+    return !!titleLine && !!author && badge.parentElement === badge.parentElement.parentElement.lastElementChild &&
+      badge.getBoundingClientRect().top >= titleLine.getBoundingClientRect().bottom &&
+      Boolean(author.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING)
+  })()`))
   check('Móvil: muestra el nombre completo del autor y omite la etiqueta Cubierta', await evaluate(`(() => {
     const row = ${installmentRow}
     const author = row.querySelector('[aria-label="Registrado por Usuario de Prueba"]')

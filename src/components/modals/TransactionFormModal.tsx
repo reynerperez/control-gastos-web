@@ -1,3 +1,4 @@
+import { groupAmountInput } from '@/utils/amountInput'
 import { applyReceiptDiscounts } from '@/utils/receiptDiscounts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Switch, Text, XStack, YStack } from 'tamagui'
@@ -5,6 +6,7 @@ import { Switch, Text, XStack, YStack } from 'tamagui'
 import { Button } from '@/components/ui/Button'
 import { DateField } from '@/components/ui/DateField'
 import { FormError, FormSection, MultilineInput, SectionLabel, TextInput } from '@/components/ui/Field'
+import { HistoryInput } from '@/components/ui/HistoryInput'
 import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
 import { CURRENCY, palette } from '@/constants/theme'
@@ -15,7 +17,7 @@ import { useData, type ReceiptScan } from '@/hooks/useData'
 import type { AddTransactionInput, TransactionType } from '@/types'
 import { createUuid } from '@/utils/createUuid'
 import { getBestCreditCard, getStatementPeriod } from '@/utils/creditCardRecommendation'
-import { formatCurrency, toISODate } from '@/utils/format'
+import { formatAmount, formatCurrency, formatNumber, toISODate } from '@/utils/format'
 import { formatPaymentMethodName, getPaymentMethodColor, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
 import { getCurrentCoords } from '@/utils/location'
@@ -48,7 +50,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
   const expectedVersion = useRef(operation?.version)
   const [requestId] = useState(createUuid)
   const [type, setType] = useState<TransactionType>(editing?.type ?? 'expense')
-  const [amount, setAmount] = useState(String(operation?.amount ?? editing?.amount ?? ''))
+  const [amount, setAmount] = useState(editing ? formatAmount(operation?.amount ?? editing.amount) : '')
   const [merchant, setMerchant] = useState(editing?.merchant ?? '')
   const [concept, setConcept] = useState(editing?.details?.[0]?.description ?? '')
   const [categoryId, setCategoryId] = useState<string | null>(editing?.details?.[0]?.category_id ?? null)
@@ -67,7 +69,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
   const [payments, setPayments] = useState<PaymentDraft[]>(() => operation
     ? operation.transactions.map((payment) => ({
         key: payment.id, id: payment.id, methodId: payment.payment_method_id,
-        amount: String(payment.amount), financed: payment.purchase_type === 'installments',
+        amount: formatAmount(payment.amount), financed: payment.purchase_type === 'installments',
         installments: String(payment.installments_count ?? 3),
       }))
     : [{ key: createUuid(), methodId: bestMethod, amount: '', financed: false, installments: '3' }])
@@ -97,7 +99,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
     const detectedCategory = categories.find(category => category.id === item.categoryId &&
       category.household_id === household?.id && category.type === 'expense' && !category.archived)
     return {
-      description: item.quantity && item.quantity !== 1 ? `${item.quantity} × ${item.description}` : item.description,
+      description: item.quantity && item.quantity !== 1 ? `${formatNumber(item.quantity)} × ${item.description}` : item.description,
       amount: (item.amountCents ?? 0) / 100,
       category_id: detectedCategory?.id ?? categoryId,
       categorySuggested: !!detectedCategory,
@@ -150,7 +152,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
     }
     const otherCurrency = receipt.currency && receipt.currency !== CURRENCY.code
     if (!edited.has('amount')) {
-      const suggestedAmount = receipt.totalCents && !otherCurrency ? (receipt.totalCents / 100).toFixed(2) : ''
+      const suggestedAmount = receipt.totalCents && !otherCurrency ? formatAmount(receipt.totalCents / 100) : ''
       setAmount(suggestedAmount)
       if (suggestedAmount) suggested.push('amount')
       else missing.push('monto')
@@ -179,7 +181,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
       const match = matches.length === 1 ? matches[0].id : null
       const methodId = match && !usedMethods.has(match) ? match : null
       if (methodId) usedMethods.add(methodId)
-      const amount = !otherCurrency && payment.amountCents !== null ? (payment.amountCents / 100).toFixed(2) : ''
+      const amount = !otherCurrency && payment.amountCents !== null ? formatAmount(payment.amountCents / 100) : ''
       return {
         key: createUuid(), methodId, amount,
         explicitAmount: split, methodSuggested: !!methodId, amountSuggested: split && !!amount,
@@ -287,7 +289,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         </YStack>
       }>
       <form className="movement-form" onSubmit={event => event.preventDefault()}
-        onKeyDownCapture={event => {
+        onKeyDown={event => {
           if (!touch || event.key !== 'Enter' || event.nativeEvent.isComposing ||
               !(event.target instanceof HTMLInputElement) || event.target.type !== 'text' ||
               !event.currentTarget.contains(event.target)) return
@@ -349,7 +351,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
             receiptControl('amount', <TextInput value={amount} onChangeText={(value) => {
               markEdited('amount')
               setAmount(value)
-            }} placeholder="0.00" inputMode="decimal"
+            }} onBlur={() => setAmount(groupAmountInput(amount))} placeholder="0.00" inputMode="decimal"
               textAlign="center" fontSize={34} fontWeight="800" height={56} width={220} aria-label="Monto" className="movement-amount" enterKeyHint={touch ? "next" : "done"} />)
           )}
           {detailed && editing ? <Button title="Editar desglose" variant="secondary" onPress={() => modal.current?.(() => onOpenBreakdown(editing.id))} /> : null}
@@ -357,18 +359,20 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         <XStack gap="$md" flexWrap="wrap">
           <YStack flex={1} minWidth={200} gap="$sm">
             <SectionLabel>{type === 'expense' ? 'Comercio' : 'Origen del ingreso'}</SectionLabel>
-            {receiptControl('merchant', <TextInput enterKeyHint={touch ? (detailed ? 'done' : 'next') : undefined} autoCapitalize="words" value={merchant} onChangeText={(value) => {
+            <HistoryInput field="merchant" type={type} excludeId={operation?.id}
+              decorate={(input) => receiptControl('merchant', input)} enterKeyHint={touch ? (detailed ? 'done' : 'next') : undefined} autoCapitalize="words" value={merchant} onChangeText={(value) => {
               markEdited('merchant')
               setMerchant(value)
-            }} placeholder={type === 'expense' ? 'Ej. Supermercado' : 'Ej. Mi empresa'} aria-label="Comercio" />)}
+            }} placeholder={type === 'expense' ? 'Ej. Supermercado' : 'Ej. Mi empresa'} aria-label="Comercio" />
           </YStack>
           {!detailed ? (
             <YStack flex={1} minWidth={200} gap="$sm">
               <SectionLabel>Concepto</SectionLabel>
-              {receiptControl('concept', <TextInput enterKeyHint={touch ? "done" : undefined} autoCapitalize="sentences" value={concept} onChangeText={(value) => {
+              <HistoryInput field="concept" type={type} merchant={merchant} excludeId={operation?.id}
+                decorate={(input) => receiptControl('concept', input)} enterKeyHint={touch ? "done" : undefined} autoCapitalize="sentences" value={concept} onChangeText={(value) => {
                 markEdited('concept')
                 setConcept(value)
-              }} placeholder={type === 'expense' ? 'Ej. Despensa' : 'Ej. Sueldo y bono'} aria-label="Concepto" />)}
+              }} placeholder={type === 'expense' ? 'Ej. Despensa' : 'Ej. Sueldo y bono'} aria-label="Concepto" />
             </YStack>
           ) : null}
         </XStack>
@@ -416,7 +420,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
           <Text role="status" fontSize={13} color="$warning">El ticket no identifica un método de pago. Revisa la selección.</Text>
         ) : null}
         {requiresBreakdown && scanItems.length ? (
-          <Text color="$textSecondary" fontSize={13}>Artículos detectados: {scanItems.length}. Podrás revisarlos al agregar el movimiento.</Text>
+          <Text color="$textSecondary" fontSize={13}>Artículos detectados: {formatNumber(scanItems.length)}. Podrás revisarlos al agregar el movimiento.</Text>
         ) : hasMixedItems ? (
           <Button title="Desglosar artículos del ticket" variant="secondary" onPress={() => setRequiresBreakdown(true)} />
         ) : null}

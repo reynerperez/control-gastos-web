@@ -33,7 +33,7 @@ export function CategoryGroupEditor({ group, onClose }: { group: CategoryGroup |
   }
 
   return (
-    <Modal open focusSheetOnOpen={false} onClose={onClose} title={group ? 'Editar grupo de categorías' : 'Nuevo grupo de categorías'} width={560}
+    <Modal open onClose={onClose} title={group ? 'Editar grupo de categorías' : 'Nuevo grupo de categorías'} width={560}
       footer={<XStack gap="$sm">
         {group ? <Button title="Eliminar" variant="ghost" disabled={saving} onPress={() => {
           if (window.confirm('Las categorías de este grupo conservarán su etiqueta y apariencia. ¿Eliminar el grupo?')) {

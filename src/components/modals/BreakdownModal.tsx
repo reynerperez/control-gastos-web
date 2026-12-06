@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { HistoryInput } from '@/components/ui/HistoryInput'
+import { groupAmountInput, normalizeAmountInput, parseAmountInput } from '@/utils/amountInput'
+import { useMemo, useRef, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { Button } from '@/components/ui/Button'
@@ -11,8 +13,8 @@ import { ProgressBar } from '@/components/ui/ProgressBar'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
 import { palette } from '@/constants/theme'
 import { useData } from '@/hooks/useData'
-import { BreakdownItemInput, PastPurchaseSuggestion } from '@/types'
-import { formatCurrency } from '@/utils/format'
+import { BreakdownItemInput } from '@/types'
+import { formatAmount, formatCurrency, formatNumber } from '@/utils/format'
 import { getTransactionLabel } from '@/utils/text'
 
 import { ReceiptControl } from './ReceiptControl'
@@ -31,15 +33,6 @@ type DraftItem = {
 
 let uid = 0
 const nextKey = () => `item-${Date.now()}-${uid++}`
-
-const MERCHANT_SUGGESTIONS = [
-  { icon: 'cart', label: 'Walmart' },
-  { icon: 'storefront-outline', label: 'OXXO' },
-  { icon: 'cart', label: 'Tianguis' },
-  { icon: 'storefront-outline', label: 'Amazon' },
-  { icon: 'car', label: 'Gasolinera' },
-  { icon: 'cafe', label: 'Restaurante' },
-]
 
 /**
  * Desglose de ticket — misma lógica que `app/breakdown-modal.tsx`:
@@ -63,7 +56,7 @@ export function BreakdownModal({
 
 function BreakdownDialog({ transactionId, scannedItems, onClose }: { transactionId: string; scannedItems?: ScannedBreakdownItem[]; onClose: () => void }) {
   const modal = useRef<ModalHandle>(null)
-  const { transactions, categories, saveBreakdown, searchPastDetails } = useData()
+  const { transactions, categories, saveBreakdown } = useData()
   const editing = transactions.find((item) => item.id === transactionId || item.operation_id === transactionId)
 
   const operation = editing?.operation
@@ -97,7 +90,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
   const [items, setItems] = useState<DraftItem[]>(() =>
     scannedItems?.map(item => ({
       key: nextKey(), description: item.description ?? '', category_id: item.category_id,
-      amount: item.amount, amountText: item.amount > 0 ? String(item.amount) : '',
+      amount: item.amount, amountText: item.amount > 0 ? formatAmount(item.amount) : '',
       amountSuggested: item.amount > 0, categorySuggested: item.categorySuggested,
     })) ?? (isUnbroken
       ? []
@@ -115,7 +108,6 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
     return details[0]?.category_id ?? preferred?.id ?? availableCategories[0]?.id ?? null
   })
   const [amountText, setAmountText] = useState('')
-  const [suggestions, setSuggestions] = useState<PastPurchaseSuggestion[]>([])
   const [quickCatId, setQuickCatId] = useState<string | null>(() => {
     const preferred = availableCategories.find((category) => category.name === (editing?.type === 'income' ? 'Salario' : 'Despensa'))
     return details[0]?.category_id ?? preferred?.id ?? availableCategories[0]?.id ?? null
@@ -129,20 +121,6 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
   const pct = total > 0 ? assigned / total : 0
   const isOver = remaining < 0
   const isComplete = remaining === 0
-
-  // Autocompletado de compras pasadas (debounce 250ms)
-  useEffect(() => {
-    const query = concepto.trim()
-    if (query.length < 2) {
-      setSuggestions([])
-      return
-    }
-    const timer = setTimeout(async () => {
-      const results = await searchPastDetails(query, transactionId)
-      setSuggestions(results.filter((result) => !result.category || result.category.type === editing?.type))
-    }, 250)
-    return () => clearTimeout(timer)
-  }, [concepto, searchPastDetails, transactionId, editing?.type])
 
   if (!editing) {
     return (
@@ -160,7 +138,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
 
   const addItem = () => {
     setError(null)
-    const amount = parseFloat(amountText.replace(',', '.'))
+    const amount = parseAmountInput(amountText)
     if (!amount || amount <= 0) {
       setError('Monto inválido: ingresa un monto mayor a cero.')
       return
@@ -181,7 +159,6 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
     ])
     setConcepto('')
     setAmountText('')
-    setSuggestions([])
   }
 
   const removeItem = (key: string) => setItems((previous) => previous.filter((item) => item.key !== key))
@@ -297,7 +274,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
               {label}
             </Text>
             <Text fontSize={12} color="$tabIconDefault">
-              {operation && operation.transactions.length > 1 ? `${operation.transactions.length} medios de pago` : editing.payment_method?.name ?? 'Sin método de pago'} ·{' '}
+              {operation && operation.transactions.length > 1 ? `${formatNumber(operation.transactions.length)} medios de pago` : editing.payment_method?.name ?? 'Sin método de pago'} ·{' '}
               {editing.details?.length ?? 0} ítems actuales
             </Text>
           </YStack>
@@ -322,42 +299,16 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
             </Text>
           ) : null}
         </XStack>
-        <TextInput
+        <HistoryInput
+          field="merchant"
+          type={editing.type}
+          excludeId={operation?.id}
           value={merchant}
           onChangeText={setMerchant}
           placeholder={editing.type === 'income' ? 'Ej. Mi empresa' : 'Ej. Walmart, OXXO, Amazon'}
           borderColor={editing.type === 'expense' && !merchant.trim() ? palette.warning + '66' : undefined}
           aria-label="Comercio"
         />
-        <XStack display={editing.type === 'income' ? 'none' : 'flex'} flexWrap="wrap" gap="$sm">
-          {MERCHANT_SUGGESTIONS.map((suggestion) => {
-            const active = merchant === suggestion.label
-            return (
-              <XStack
-                key={suggestion.label}
-                alignItems="center"
-                gap="$xs"
-                paddingHorizontal="$md"
-                paddingVertical="$sm"
-                borderRadius="$full"
-                borderWidth={1}
-                cursor="pointer"
-                pressStyle={{ opacity: 0.7 }}
-                backgroundColor={active ? palette.primary + '18' : '$background'}
-                borderColor={active ? palette.primary : palette.borderStrong}
-                onPress={() => setMerchant(suggestion.label)}>
-                <AppIcon
-                  name={suggestion.icon}
-                  size={14}
-                  color={active ? palette.primary : '#8A8A8A'}
-                />
-                <Text fontSize={13} fontWeight={active ? '700' : '500'} color={active ? '$primary' : '$textSecondary'}>
-                  {suggestion.label}
-                </Text>
-              </XStack>
-            )
-          })}
-        </XStack>
       </YStack>
 
       {/* Estado del desglose */}
@@ -374,7 +325,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
                 : `Por asignar: ${formatCurrency(remaining)}`}
           </Text>
           <Text fontSize={14} fontWeight="800" color="$tabIconDefault">
-            {Math.round(pct * 100)}%
+            {formatNumber(Math.round(pct * 100))}%
           </Text>
         </XStack>
         <ProgressBar
@@ -391,45 +342,26 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
           <Text fontSize={13} fontWeight="600" color="$textSecondary">
             Concepto
           </Text>
-          <TextInput
+          <HistoryInput
+            field="concept"
+            type={editing.type}
+            merchant={merchant}
+            excludeId={operation?.id}
             value={concepto}
             onChangeText={setConcepto}
             placeholder="Ej. Colágeno hidrolizado, Arena de gato…"
             aria-label="Concepto del ítem"
+            onSelectSuggestion={({ detail }) => {
+              if (!detail) return
+              if (availableCategories.some((category) => !category.archived && category.id === detail.category_id)) {
+                setCategoryId(detail.category_id)
+              }
+              if (detail.unit_price > 0) setAmountText(formatAmount(detail.unit_price))
+            }}
+            renderSuggestionDetail={({ detail }) => detail ? (
+              <Text fontSize={13} color="$tabIconDefault">{formatCurrency(detail.unit_price)}</Text>
+            ) : null}
           />
-          {suggestions.length > 0 ? (
-            <YStack borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background" overflow="hidden">
-              {suggestions.map((suggestion) => (
-                <XStack
-                  key={suggestion.description}
-                  alignItems="center"
-                  gap="$sm"
-                  paddingHorizontal="$md"
-                  paddingVertical="$sm"
-                  cursor="pointer"
-                  hoverStyle={{ backgroundColor: '$card' }}
-                  pressStyle={{ opacity: 0.7 }}
-                  onPress={() => {
-                    setConcepto(suggestion.description)
-                    if (suggestion.category_id) setCategoryId(suggestion.category_id)
-                    if (suggestion.unit_price > 0) setAmountText(String(suggestion.unit_price))
-                    setSuggestions([])
-                  }}>
-                  <AppIcon
-                    name={suggestion.category?.icon ?? 'pricetag'}
-                    size={16}
-                    color={suggestion.category?.color ?? palette.muted}
-                  />
-                  <Text flex={1} fontSize={14} color="$text" numberOfLines={1}>
-                    {suggestion.description}
-                  </Text>
-                  <Text fontSize={13} fontWeight="600" color="$tabIconDefault">
-                    {formatCurrency(suggestion.unit_price)}
-                  </Text>
-                </XStack>
-              ))}
-            </YStack>
-          ) : null}
         </YStack>
 
         <YStack gap="$sm">
@@ -455,6 +387,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
           <TextInput
             value={amountText}
             onChangeText={setAmountText}
+            onBlur={() => setAmountText(groupAmountInput(amountText))}
             placeholder="0.00"
             inputMode="decimal"
             aria-label="Monto del ítem"
@@ -472,7 +405,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
               backgroundColor={palette.primary + '12'}
               cursor="pointer"
               pressStyle={{ opacity: 0.7 }}
-              onPress={() => setAmountText(String(Math.round(remaining * 100) / 100))}>
+              onPress={() => setAmountText(formatAmount(remaining))}>
               <AppIcon name="return-down-back" size={15} color={palette.primary} />
               <Text fontSize={13} fontWeight="700" color="$primary">
                 Usar el resto: {formatCurrency(remaining)}
@@ -487,7 +420,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
       {/* Ítems agregados */}
       {items.length > 0 ? (
         <>
-          <SectionLabel>Ítems desglosados ({items.length})</SectionLabel>
+          <SectionLabel>Ítems desglosados ({formatNumber(items.length)})</SectionLabel>
           <YStack gap="$sm">
             {items.map((item) => {
               const category = categories.find((entry) => entry.id === item.category_id)
@@ -523,10 +456,12 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
                     <ReceiptControl suggested={item.amountSuggested}>
                       <TextInput width={95} value={item.amountText} inputMode="decimal" placeholder="0.00"
                         aria-label={`Importe de ${item.description}`} onChangeText={(value) => {
-                          const normalized = value.trim().replace(',', '.')
+                          const normalized = normalizeAmountInput(value)
                           const amount = /^\d+(\.\d{0,2})?$/.test(normalized) ? Number(normalized) : 0
                           setItems(previous => previous.map(row => row.key === item.key ? { ...row, amountText: value, amount, amountSuggested: false } : row))
-                        }} />
+                        }}
+                        onBlur={() => setItems(previous => previous.map(row => row.key === item.key && row.amountText !== undefined
+                          ? { ...row, amountText: groupAmountInput(row.amountText) } : row))} />
                     </ReceiptControl>
                   ) : <Text fontSize={15} fontWeight="700" color="$text">{formatCurrency(item.amount)}</Text>}
                   <XStack
