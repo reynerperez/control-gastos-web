@@ -103,11 +103,26 @@ export function interpretMovementDictation(text: string, options: {
       (!!name && ` ${paymentText} `.includes(` ${name} `))))
   })
 
+  const category = categories.length === 1 ? categories[0] : undefined
+  const method = methods.length === 1 ? methods[0] : undefined
+  const model = options.model
+  const agreesWithModel = (value?: string | null, suggestion?: string | null) =>
+    !!value && !!suggestion && normalize(value) === normalize(suggestion)
   return {
     type, merchant, concept, date, note, foreignCurrency,
     amount: Number.isFinite(amount) && amount > 0 ? amount : undefined,
-    categoryId: categories.length === 1 ? categories[0].id : undefined,
-    methodId: methods.length === 1 ? methods[0].id : undefined,
+    categoryId: category?.id,
+    methodId: method?.id,
     paymentMentioned: !!modelPayment || /\b(?:tarjeta|efectivo|transferencia|credito|debito)\b/.test(paymentText) || methods.length > 0,
+    ai: {
+      type: !!type && type === model?.type,
+      amount: Number.isFinite(amount) && amount === model?.amount,
+      merchant: agreesWithModel(merchant, model?.merchant),
+      concept: agreesWithModel(concept, model?.concept),
+      date: !!date && date === model?.date,
+      note: agreesWithModel(note, model?.note),
+      category: agreesWithModel(category?.name, model?.categoryName) || agreesWithModel(category?.short_name, model?.categoryName),
+      method: agreesWithModel(method?.name, model?.paymentName),
+    },
   }
 }

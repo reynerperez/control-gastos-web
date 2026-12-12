@@ -28,7 +28,7 @@ import { ReceiptScanner } from './ReceiptScanner'
 import { ReceiptControl } from './ReceiptControl'
 import type { ScannedBreakdownItem } from './BreakdownModal'
 
-type ReceiptField = 'concept' | 'amount' | 'merchant' | 'date' | 'category'
+type SuggestedField = 'concept' | 'amount' | 'merchant' | 'date' | 'category' | 'type' | 'note'
 
 type Props = {
   open: boolean
@@ -62,7 +62,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
-  const editedFields = useRef(new Set<ReceiptField | 'breakdown' | 'type' | 'note'>())
+  const editedFields = useRef(new Set<SuggestedField | 'breakdown'>())
   const paymentEdited = useRef(false)
   const [paymentReview, setPaymentReview] = useState(false)
   const [dictationReview, setDictationReview] = useState('')
@@ -112,12 +112,12 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
     resolvedPayments.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0) === total &&
     (merchant.trim().length > 0 || concept.trim().length > 0)
 
-  const [suggestedFields, setSuggestedFields] = useState<ReceiptField[]>([])
-  const markEdited = (field: ReceiptField) => {
+  const [suggestedFields, setSuggestedFields] = useState<SuggestedField[]>([])
+  const markEdited = (field: SuggestedField) => {
     editedFields.current.add(field)
     setSuggestedFields(previous => previous.includes(field) ? previous.filter(value => value !== field) : previous)
   }
-  const receiptControl = (field: ReceiptField, control: ReactNode) => (
+  const receiptControl = (field: SuggestedField, control: ReactNode) => (
     <ReceiptControl field={field} selector={field === 'category'} suggested={suggestedFields.includes(field)}>
       {control}
     </ReceiptControl>
@@ -125,7 +125,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
 
 
   const handleTypeChange = (nextType: TransactionType, manual = true) => {
-    if (manual) editedFields.current.add('type')
+    if (manual) markEdited('type')
     setType(nextType)
     setPaymentReview(false)
     setScanItems(null)
@@ -147,36 +147,43 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
     const canChangeType = !edited.has('type') && !edited.has('category')
     const nextType = canChangeType ? draft.type ?? type : type
     const filled: string[] = []
-    const apply = (field: ReceiptField, label: string, value: string | undefined, update: (value: string) => void) => {
+    let appliedAI = false
+    const markSuggestion = (field: SuggestedField) => {
+      if (draft.ai[field]) appliedAI = true
+      setSuggestedFields(previous => {
+        const remaining = previous.filter(item => item !== field)
+        return draft.ai[field] ? [...remaining, field] : remaining
+      })
+    }
+    const apply = (field: SuggestedField, label: string, value: string | undefined, update: (value: string) => void) => {
       if (!value || edited.has(field)) return
       update(value)
       filled.push(label)
-      setSuggestedFields(previous => previous.filter(item => item !== field))
+      markSuggestion(field)
     }
 
     if (nextType !== type) {
       handleTypeChange(nextType, false)
       filled.push('tipo')
+      markSuggestion('type')
     }
     apply('amount', 'monto', draft.amount !== undefined ? formatAmount(draft.amount) : undefined, setAmount)
     apply('merchant', 'origen o comercio', draft.merchant, setMerchant)
     apply('concept', 'concepto', draft.concept, setConcept)
     apply('date', 'fecha', draft.date, setDate)
-    if (draft.note && !edited.has('note')) {
-      setNote(draft.note)
-      filled.push('nota')
-    }
+    apply('note', 'nota', draft.note, setNote)
     const category = activeCategories.find(item => item.id === draft.categoryId && item.type === nextType)
     if (category && !edited.has('category')) {
       setCategoryId(category.id)
       if (!edited.has('breakdown')) setRequiresBreakdown(category.requires_breakdown)
       filled.push('categoría')
-      setSuggestedFields(previous => previous.filter(field => field !== 'category'))
+      markSuggestion('category')
     }
     const canChangePayment = !paymentEdited.current && payments.length === 1
     if (canChangePayment && (draft.methodId || draft.paymentMentioned)) {
       paymentEdited.current = true
-      setPayments(rows => rows.map(row => ({ ...row, methodId: draft.methodId ?? null, methodSuggested: false })))
+      setPayments(rows => rows.map(row => ({ ...row, methodId: draft.methodId ?? null, methodSuggested: draft.ai.method })))
+      if (draft.ai.method) appliedAI = true
       if (draft.methodId) filled.push('método de pago')
     }
     const review = [
@@ -184,12 +191,12 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
       draft.paymentMentioned && !draft.methodId ? 'Selecciona el método de pago.' : '',
     ].filter(Boolean).join(' ')
     if (!filled.length && !review) return false
-    setDictationReview(`${model ? '' : 'Interpretación local. '}${filled.length ? `Campos del dictado: ${filled.join(', ')}. ` : ''}Revisa los datos antes de guardar.${review ? ` ${review}` : ''}`)
+    setDictationReview(`${appliedAI ? 'Las sugerencias de Gemini están resaltadas. ' : 'Se aplicaron reglas locales. '}${filled.length ? `Campos del dictado: ${filled.join(', ')}. ` : ''}Revisa los datos antes de guardar.${review ? ` ${review}` : ''}`)
     return true
   }
 
   const applyReceipt = (receipt: ReceiptScan) => {
-    const suggested: ReceiptField[] = []
+    const suggested: SuggestedField[] = []
     const missing: string[] = []
     const edited = editedFields.current
     if (!edited.has('merchant')) {
@@ -370,7 +377,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
           }
         }}>
       <FormSection title="Datos del movimiento" first>
-        {!editing ? (
+        {!editing ? receiptControl('type', (
           <XStack gap="$xs" padding={3} borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background"
             role="radiogroup" aria-label="Tipo de movimiento">
             {(['expense', 'income'] as const).map((option) => {
@@ -401,7 +408,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
               )
             })}
           </XStack>
-        ) : null}
+        )) : null}
         <YStack gap="$sm" alignItems="center">
           <SectionLabel>{payments.length > 1 ? 'Total de la operación' : 'Monto'}</SectionLabel>
           {detailed || existingPlan ? <Text fontSize={32} fontWeight="800" color="$text">{formatCurrency(total / 100)}</Text> : (
@@ -497,8 +504,8 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         </YStack>
         <YStack gap="$sm">
           <SectionLabel>Nota (opcional)</SectionLabel>
-          <MultilineInput value={note} onChangeText={value => { editedFields.current.add('note'); setNote(value) }}
-            placeholder="Agrega una nota" aria-label="Nota" minHeight={80} />
+          {receiptControl('note', <MultilineInput value={note} onChangeText={value => { markEdited('note'); setNote(value) }}
+            placeholder="Agrega una nota" aria-label="Nota" minHeight={80} />)}
         </YStack>
       </FormSection>
       </form>
