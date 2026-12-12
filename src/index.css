@@ -341,8 +341,147 @@ body.modal-scroll-locked {
 }
 
 .modal-panel {
+  --sheet-radius: 48px;
   pointer-events: auto;
   animation: modal-in 140ms ease-out;
+}
+
+.modal-layer-centered > .modal-overlay {
+  top: var(--visible-top, 0px) !important;
+  bottom: auto !important;
+  height: var(--visible-height, 100dvh);
+}
+
+.modal-layer-centered .modal-panel {
+  max-height: min(92dvh, calc(var(--visible-height, 100dvh) - 2 * var(--t-space-lg))) !important;
+  border-radius: var(--sheet-radius) !important;
+  corner-shape: squircle;
+}
+
+.modal-layer-centered .sheet-grip { display: none; }
+
+.movement-dictation { z-index: 10001; }
+
+.movement-dictation > .modal-overlay {
+  container-type: inline-size;
+}
+
+.movement-dictation.modal-layer-centered .modal-panel {
+  height: min(320px, 100cqi);
+  max-height: calc(var(--visible-height, 100dvh) - 2 * var(--t-space-lg)) !important;
+  overflow-y: hidden !important;
+}
+
+.movement-dictation .sheet-header {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+
+.movement-dictation .modal-body {
+  min-height: 0;
+  flex: 1;
+  padding-block-start: clamp(var(--t-space-lg), 6dvh, var(--t-space-xxl));
+  padding-block-end: var(--sheet-radius);
+  padding-inline: var(--t-space-xxl);
+}
+
+.dictation-layout {
+  --dictation-footer-space: 0px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto var(--dictation-transcript-space, 0px) minmax(0, 1fr) var(--dictation-footer-space);
+  flex: 1;
+  min-height: 0;
+  transition: grid-template-rows 220ms ease-in-out;
+}
+
+.dictation-layout[data-has-transcript] {
+  --dictation-footer-space: 44px;
+}
+
+.dictation-layout[data-finished] {
+  --dictation-footer-space: 52px;
+}
+
+.dictation-heading {
+  grid-row: 2;
+}
+
+.dictation-content {
+  grid-row: 3 / 5;
+  padding-block-start: var(--t-space-sm);
+}
+
+.dictation-interpret {
+  grid-row: 5;
+  align-content: end;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 220ms ease-in-out, visibility 220ms;
+}
+
+.dictation-layout[data-finished] .dictation-interpret {
+  opacity: 1;
+  visibility: visible;
+}
+
+.dictation-interpret > [role=button] {
+  border-radius: var(--t-radius-full) !important;
+}
+
+.dictation-microphone {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border: 0;
+  padding: 0;
+  border-radius: var(--t-radius-full);
+  background: var(--primaryLight);
+  color: var(--primary);
+}
+
+.dictation-microphone:enabled { cursor: pointer; }
+
+.dictation-microphone[data-listening]::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid currentColor;
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+  animation: dictation-pulse 1.4s ease-out infinite;
+}
+
+@keyframes dictation-pulse {
+  from { transform: scale(1); opacity: 0.8; }
+  to { transform: scale(1.35); opacity: 0; }
+}
+
+.dictation-transcript {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior-y: contain;
+}
+
+.dictation-transcript > * { display: block; }
+
+.dictation-transcript[data-fade-top] {
+  mask-image: linear-gradient(to bottom, transparent, black var(--t-space-xl));
+}
+
+.dictation-transcript-new { animation: dictation-text-in 180ms ease-out; }
+
+@keyframes dictation-text-in {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
 }
 
 .modal-panel:has(.receipt-scan-trigger) {
@@ -355,7 +494,7 @@ body.modal-scroll-locked {
 
 @media (max-width: 767px),
 (pointer: coarse) and (max-height: 500px) {
-  .modal-overlay {
+  :where(.modal-layer:not(.modal-layer-centered)) > .modal-overlay {
     top: var(--visible-top, 0px) !important;
     bottom: auto !important;
     height: var(--visible-height, 100dvh);
@@ -363,8 +502,7 @@ body.modal-scroll-locked {
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left) !important;
   }
 
-  .modal-panel {
-    --sheet-radius: 48px;
+  :where(.modal-layer:not(.modal-layer-centered) > .modal-overlay) > .modal-panel {
     --sheet-bleed: 0px;
     animation: none;
     border-radius: var(--sheet-radius) var(--sheet-radius) 0 0 !important;
@@ -379,7 +517,7 @@ body.modal-scroll-locked {
   /* Safari sin corner-shape: la curva conserva la tangencia con ambos bordes. */
   @supports not (corner-shape: squircle) {
     @supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
-      .modal-panel {
+      :where(.modal-layer:not(.modal-layer-centered) > .modal-overlay) > .modal-panel {
         --sheet-control: calc(var(--sheet-radius) * 0.15);
         border-radius: 0 !important;
         clip-path: shape(from 0 var(--sheet-radius),
@@ -479,8 +617,61 @@ body.modal-scroll-locked {
   gap: var(--space-md, 12px);
 }
 
+.more-back { display: none; }
+
+@keyframes more-slide-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes more-slide-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(100vw); }
+}
+
 @media (max-width: 767px),
 (pointer: coarse) and (max-height: 500px) {
+  .app-shell[data-more-screen] {
+    overflow-x: clip;
+  }
+
+  .app-shell[data-more-screen] > .app-sidebar,
+  .app-shell[data-more-screen] .movement-launcher {
+    display: none !important;
+  }
+
+  .app-shell[data-more-screen] > .screen-frame {
+    animation: more-slide-in 240ms ease-out;
+  }
+
+  .app-shell[data-more-screen] .screen-content {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .more-back {
+    position: fixed;
+    right: max(var(--t-space-lg), env(safe-area-inset-right));
+    bottom: max(var(--t-space-sm), env(safe-area-inset-bottom));
+    z-index: 21;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--t-radius-full);
+    background: var(--card);
+    color: var(--text);
+    cursor: pointer;
+    animation: more-slide-in 240ms ease-out;
+  }
+
+  .app-shell[data-more-screen="leaving"] > .screen-frame,
+  .app-shell[data-more-screen="leaving"] > .more-back {
+    animation: more-slide-out 240ms ease-in both;
+    pointer-events: none;
+  }
+
   .primary-nav {
     position: fixed !important;
     top: auto !important;
@@ -704,4 +895,194 @@ body.modal-scroll-locked {
   color: var(--receipt-accent);
   pointer-events: none;
   display: flex;
+}
+.primary-nav .nav-more { display: none !important; }
+
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  .primary-nav .nav-more { display: flex !important; }
+  .primary-nav .nav-secondary { display: none !important; }
+}
+
+.calendar-layout {
+  container: calendar-layout / inline-size;
+}
+
+.calendar-layout-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--t-space-lg);
+}
+
+.calendar-grid {
+  --calendar-week-width: 3.5ch;
+  --calendar-grid-gap: 1px;
+  --calendar-day-size: calc((100cqi - var(--calendar-week-width) - 7 * var(--calendar-grid-gap)) / 7);
+  display: grid;
+  container-type: inline-size;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) var(--calendar-week-width);
+  grid-template-rows: auto;
+  grid-auto-rows: 1fr;
+  gap: var(--calendar-grid-gap);
+  border-radius: inherit;
+  background: var(--border);
+}
+
+.calendar-grid > * {
+  background: var(--card);
+}
+
+.calendar-weekday {
+  padding-block: var(--t-space-sm);
+}
+
+.calendar-week {
+  align-content: center;
+}
+
+.calendar-day,
+.calendar-adjacent-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-xs);
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  border: 1px solid transparent;
+  padding: var(--t-space-xs) 0;
+  min-height: 54px;
+  min-height: var(--calendar-day-size);
+}
+.calendar-adjacent-day {
+  background: var(--surfaceHover);
+}
+
+.calendar-week,
+.calendar-adjacent-day {
+  color: color-mix(in srgb, var(--textSecondary) 78%, var(--card));
+}
+
+.calendar-day { cursor: pointer; }
+.calendar-day:hover { background: var(--surfaceHover); }
+.calendar-day[aria-pressed=true] {
+  background: var(--primaryLight);
+  border-color: var(--primary);
+}
+
+.calendar-day[aria-current=date] { font-weight: 800; }
+.calendar-day-number { align-self: center; }
+.calendar-day:focus-visible { outline-offset: -2px; }
+
+.calendar-markers {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--t-space-1);
+  min-height: 11px;
+}
+
+.calendar-marker {
+  flex: 0 0 6px;
+  height: 6px;
+  border-radius: var(--t-radius-full);
+  background: var(--primary);
+}
+
+.calendar-marker[data-concept="income"] { background: var(--income); }
+
+.calendar-marker-overflow {
+  color: var(--textSecondary);
+  font-size: 10px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.calendar-event {
+  border-radius: var(--t-radius-sm);
+  padding-block: var(--t-space-xs);
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-expense {
+  display: none;
+  color: var(--expense);
+  margin-block-start: auto;
+  text-align: end;
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.calendar-expense-track {
+  display: flex;
+  height: var(--t-space-xs);
+  margin-inline: var(--t-space-xs);
+  overflow: hidden;
+  border-radius: var(--t-radius-full);
+  background: var(--expenseLight);
+}
+
+.calendar-expense-track > span {
+  border-radius: inherit;
+  background: var(--expense);
+}
+.calendar-expense-track:empty { visibility: hidden; }
+
+.calendar-event,
+.calendar-event-overflow { display: none; }
+
+.calendar-event-overflow {
+  align-self: flex-end;
+  padding-inline: var(--t-space-xs);
+  color: var(--textSecondary);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.calendar-event-overflow[data-concept="income"] { color: var(--income); }
+
+@media (min-width: 768px) and (pointer: fine), (min-width: 768px) and (min-height: 501px) {
+  @container calendar-layout (min-width: 956px) {
+    .calendar-layout-grid {
+      grid-template-columns: minmax(640px, 1fr) 300px;
+    }
+
+    .calendar-month { grid-area: 2 / 1; }
+    .calendar-day-details { grid-area: 2 / 2; }
+  }
+
+  .calendar-day,
+  .calendar-adjacent-day {
+    padding-inline: var(--t-space-xs);
+    min-height: min(100px, var(--calendar-day-size));
+  }
+  .calendar-day-number { align-self: flex-end; }
+  .calendar-markers { display: none; }
+  .calendar-expense { display: block; }
+  .calendar-expense-track { display: none; }
+  .calendar-event {
+    display: flex;
+    flex-direction: column;
+    padding-inline: var(--t-space-xs);
+    text-align: start;
+    font-size: 12px;
+  }
+  .calendar-card-payment {
+    background: var(--primaryLight);
+    color: var(--primary);
+  }
+  .calendar-card-income {
+    background: var(--incomeLight);
+    color: var(--income);
+  }
+  .calendar-event > strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .calendar-event-overflow { display: block; }
 }

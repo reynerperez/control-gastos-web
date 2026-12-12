@@ -21,6 +21,7 @@ import { formatAmount, formatCurrency, formatNumber, toISODate } from '@/utils/f
 import { formatPaymentMethodName, getPaymentMethodColor, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
 import { getCurrentCoords } from '@/utils/location'
+import { MovementDictation } from './MovementDictation'
 import { OperationPaymentsEditor, amountInCents, resolvePaymentDrafts, type PaymentDraft } from './OperationPaymentsEditor'
 import { ReceiptScanner } from './ReceiptScanner'
 import { ReceiptControl } from './ReceiptControl'
@@ -356,6 +357,12 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
           )}
           {detailed && editing ? <Button title="Editar desglose" variant="secondary" onPress={() => modal.current?.(() => onOpenBreakdown(editing.id))} /> : null}
         </YStack>
+        {!transactionId && (
+          <XStack gap="$sm" flexWrap="wrap" alignItems="flex-start" justifyContent="center">
+            {type === 'expense' && household ? <ReceiptScanner key={household.id} disabled={saving} onResult={applyReceipt} /> : null}
+            <MovementDictation disabled={saving} />
+          </XStack>
+        )}
         <XStack gap="$md" flexWrap="wrap">
           <YStack flex={1} minWidth={200} gap="$sm">
             <SectionLabel>{type === 'expense' ? 'Comercio' : 'Origen del ingreso'}</SectionLabel>
@@ -436,9 +443,6 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
           <MultilineInput value={note} onChangeText={setNote} placeholder="Agrega una nota" aria-label="Nota" minHeight={80} />
         </YStack>
       </FormSection>
-      {!transactionId && type === 'expense' && household ? (
-        <ReceiptScanner key={household.id} disabled={saving} onResult={applyReceipt} />
-      ) : null}
       </form>
     </Modal>
   )

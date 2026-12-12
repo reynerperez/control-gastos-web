@@ -1,4 +1,5 @@
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack, ScrollView } from 'tamagui'
 
 import { Button } from '@/components/ui/Button'
@@ -21,12 +22,32 @@ import { getUserDisplayName } from '@/utils/user'
 const NAV_ITEMS = [
   { to: '/', label: 'Resumen', icon: 'pie-chart-outline' },
   { to: '/movimientos', label: 'Movimientos', icon: 'swap-horiz' },
+  { to: '/calendario', label: 'Calendario', icon: 'calendar-outline' },
+]
+
+const secondaryItems = [
   { to: '/compromisos', label: 'Compromisos', icon: 'repeat' },
   { to: '/presupuestos', label: 'Presupuestos', icon: 'wallet' },
   { to: '/ajustes', label: 'Ajustes', icon: 'settings-outline' },
 ]
 
+const moreItem = { to: '/mas', label: 'Más', icon: 'ellipsis-horizontal' }
+
+export function MoreScreen() {
+  return <YStack gap="$sm">{secondaryItems.map(item => (
+    <Link key={item.to} to={item.to} aria-label={item.label} style={{ textDecoration: 'none' }}>
+      <XStack padding="$lg" gap="$md" alignItems="center" backgroundColor="$card" borderRadius="$lg" borderColor="$border" borderWidth={1}>
+        <AppIcon name={item.icon} size={20} color={palette.primary} />
+        <Text color="$text" flex={1} fontWeight="600">{item.label}</Text>
+        <AppIcon name="chevron-forward" size={18} color={palette.muted} />
+      </XStack>
+    </Link>
+  ))}</YStack>
+}
+
 const PAGE_TITLES: { match: (path: string) => boolean; title: string; subtitle?: string }[] = [
+  { match: p => p === '/calendario', title: 'Calendario', subtitle: 'Pagos de tarjetas, ingresos y gastos por día' },
+  { match: p => p === '/mas', title: 'Más' },
   { match: (p) => p === '/', title: 'Resumen', subtitle: 'Balance, gastos por categoría y presupuestos' },
   {
     match: (p) => p === '/movimientos',
@@ -53,6 +74,7 @@ const PAGE_TITLES: { match: (path: string) => boolean; title: string; subtitle?:
 export function AppShell({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
+  const [isMoreLeaving, setIsMoreLeaving] = useState(false)
   const { user } = useAuth()
   const { openTransactionForm } = useModals()
   const { signOutThisDevice } = useData()
@@ -61,9 +83,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useAutoRefresh()
 
   const page = PAGE_TITLES.find((item) => item.match(location.pathname)) ?? PAGE_TITLES[0]
+  const currentPath = location.pathname.replace(/\/$/, '') || '/'
+  const isMore = currentPath === moreItem.to
+
+  function navigateTo(path: string) {
+    if (path === currentPath) return
+    navigate(path, path === moreItem.to ? { state: { openedFromNavigation: true } } : undefined)
+  }
+
+  function goBackFromMore() {
+    setIsMoreLeaving(false)
+    if (location.state?.openedFromNavigation === true) navigate(-1)
+    else navigate('/', { replace: true })
+  }
 
   return (
-    <YStack className="app-shell" height="100vh" backgroundColor="$background" flexDirection="column" $gtSm={{ flexDirection: 'row' }}>
+    <YStack className="app-shell" data-more-screen={isMore ? (isMoreLeaving ? 'leaving' : 'active') : undefined} height="100vh" backgroundColor="$background" flexDirection="column" $gtSm={{ flexDirection: 'row' }}>
       {/* ═══════ Sidebar / barra superior en mobile ═══════ */}
       <YStack
         className="app-sidebar"
@@ -100,12 +135,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Navegación */}
         <XStack className="primary-nav" gap="$xs" paddingHorizontal="$md" paddingBottom="$md" $gtSm={{ flexDirection: 'column', paddingBottom: 0 }}>
-          {NAV_ITEMS.map((item) => {
+          {[...NAV_ITEMS, ...secondaryItems, moreItem].map((item) => {
             const active =
-              item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
+              item === moreItem ? location.pathname === '/mas' || secondaryItems.some(i => location.pathname.startsWith(i.to)) : item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
             return (
               <XStack
                 key={item.to}
+                className={item === moreItem ? 'nav-more' : secondaryItems.includes(item) ? 'nav-secondary' : undefined}
+                tabIndex={0}
+                onKeyDown={event => { if ((event as unknown as KeyboardEvent).key === 'Enter') navigateTo(item.to) }}
                 alignItems="center"
                 justifyContent="center"
                 gap="$sm"
@@ -122,11 +160,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 backgroundColor={active ? '$primaryLight' : 'transparent'}
                 hoverStyle={{ backgroundColor: active ? '$primaryLight' : '$surfaceHover' }}
                 pressStyle={{ opacity: 0.7 }}
-                onPress={() => navigate(item.to)}
+                onPress={() => navigateTo(item.to)}
                 role="link"
                 aria-current={active ? 'page' : undefined}
                 aria-label={item.label}>
-                <AppIcon name={item.icon} size={18} color={active ? palette.primary : '#8A8A8A'} />
+                <AppIcon name={item.icon} size={18} color={active ? palette.primary : palette.muted} />
                 {/* En pantallas chicas la barra superior muestra solo iconos
                     (el aria-label mantiene la accesibilidad) */}
                 <Text
@@ -234,6 +272,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {children}
       </YStack>
+      {isMore && <button className="more-back" type="button" aria-label="Volver" disabled={isMoreLeaving}
+        onClick={() => setIsMoreLeaving(true)}
+        onAnimationEnd={event => {
+          if (event.animationName === 'more-slide-out') goBackFromMore()
+        }}>
+        <AppIcon name="chevron-back" size={24} color="currentColor" />
+      </button>}
     </YStack>
   )
 }

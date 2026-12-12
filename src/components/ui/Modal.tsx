@@ -12,11 +12,13 @@ export type ModalHandle = (afterClose?: () => void) => void
 type Props = {
   ref?: Ref<ModalHandle>
   className?: string
+  centered?: boolean
   initialFocus?: string
   bodyHeader?: React.ReactNode
   open: boolean
   onClose: () => void
   title: string
+  hideTitle?: boolean
   subtitle?: string
   children: React.ReactNode
   footer?: React.ReactNode
@@ -39,11 +41,13 @@ const isEditable = (node: Element | null): node is HTMLElement =>
 export function Modal({
   ref,
   className,
+  centered = false,
   initialFocus,
   bodyHeader,
   open,
   onClose,
   title,
+  hideTitle = false,
   subtitle,
   children,
   footer,
@@ -56,7 +60,8 @@ export function Modal({
   const motion = useRef<Animation | null>(null)
   const exitTimer = useRef<number | undefined>(undefined)
   const drag = useRef<{ id: number; y: number; offset: number } | null>(null)
-  const mobile = useMobileSheet()
+  const mobileSheet = useMobileSheet()
+  const mobile = mobileSheet && !centered
 
   const close: ModalHandle = (afterClose = onClose) => {
     const element = overlay.current
@@ -290,10 +295,10 @@ export function Modal({
     const element = overlay.current
     if (!open || !sheet || !element) return
     const input = initialFocus ? sheet.querySelector<HTMLElement>(initialFocus) : null
-    const mobileAtOpen = isMobileSheet()
+    const mobileAtOpen = !centered && isMobileSheet()
     const viewport = window.visualViewport
     const touch = window.matchMedia(TOUCH_QUERY).matches
-    const restoreShell = input && touch ? freezeShell() : undefined
+    const restoreShell = input && touch && !centered ? freezeShell() : undefined
     if (input) input.focus({ preventScroll: true })
     const play = () => {
       if (isMobileSheet() && !element.hasAttribute('data-exiting')) {
@@ -350,14 +355,14 @@ export function Modal({
       element.style.removeProperty('--drag-offset')
       drag.current = null
     }
-  }, [open, initialFocus])
+  }, [open, initialFocus, centered])
 
   if (!open) return null
 
   return (
     <div
       ref={layer}
-      className={className ? `modal-layer ${className}` : 'modal-layer'}
+      className={['modal-layer', centered && 'modal-layer-centered', className].filter(Boolean).join(' ')}
       onClick={(event) => event.stopPropagation()}>
       <YStack
         className="modal-backdrop"
@@ -458,12 +463,12 @@ export function Modal({
               paddingHorizontal="$lg"
               paddingVertical={mobile ? '$sm' : '$md'}
               backgroundColor="$card"
-              borderBottomWidth={1}
+              borderBottomWidth={hideTitle ? 0 : 1}
               borderBottomColor="$border">
               <YStack flex={1}>
-                <Text fontSize={17} fontWeight="800" color="$text">
+                {!hideTitle && <Text fontSize={17} fontWeight="800" color="$text">
                   {title}
-                </Text>
+                </Text>}
                 {subtitle ? (
                   <Text fontSize={13} color="$tabIconDefault">
                     {subtitle}

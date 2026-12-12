@@ -133,11 +133,11 @@ export function ReceiptScanner({ disabled, onResult }: Props) {
   }
 
   return (
-    <YStack gap="$sm" alignItems="center" paddingTop="$lg" borderTopWidth={1} borderTopColor="$border">
+    <YStack gap="$sm" alignItems="flex-start" flexShrink={1} minWidth={0}>
       <BorderedChip ref={(node) => { trigger.current = node instanceof HTMLElement ? node : null }}
         className="receipt-scan-trigger" size="sm" role="button" aria-label="Escanear ticket"
         aria-haspopup="dialog" aria-expanded={open}
-        borderColor="$primary"
+        borderColor="$primary" paddingHorizontal="$sm"
         aria-disabled={disabled} tabIndex={disabled ? -1 : 0} opacity={disabled ? 0.48 : 1}
         cursor={disabled ? 'not-allowed' : 'pointer'} focusVisibleStyle={focusOutline}
         hoverStyle={disabled ? undefined : { backgroundColor: '$surfaceHover' }}

@@ -2,7 +2,7 @@ import { Activity, useCallback, useEffect, useLayoutEffect, useRef } from 'react
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { Spinner, YStack } from 'tamagui'
 
-import { AppShell, ScreenScroll } from '@/components/layout/AppShell'
+import { AppShell, MoreScreen, ScreenScroll } from '@/components/layout/AppShell'
 import { TransactionPeek } from '@/components/modals/TransactionPeek'
 import type { TransactionLinkState } from '@/components/ui/TransactionLink'
 import { palette } from '@/constants/theme'
@@ -12,6 +12,7 @@ import { HolidaysProvider } from '@/contexts/HolidaysContext'
 import { ModalsProvider, useModals } from '@/contexts/ModalsContext'
 import { PeriodProvider } from '@/contexts/PeriodContext'
 import { DataProvider } from '@/hooks/useData'
+import CalendarScreen from '@/screens/CalendarScreen'
 import BudgetsScreen from '@/screens/BudgetsScreen'
 import CategoriesScreen from '@/screens/CategoriesScreen'
 import CommitmentsScreen from '@/screens/CommitmentsScreen'
@@ -89,6 +90,8 @@ function AppRoutes() {
           <Route index element={null} />
           <Route path="/movimientos" element={null} />
           <Route path="/movimientos/:id" element={<TransactionDetailScreen />} />
+          <Route path="/calendario" element={<CalendarScreen />} />
+          <Route path="/mas" element={<MoreScreen />} />
           <Route path="/compromisos" element={<CommitmentsScreen />} />
           <Route path="/presupuestos" element={<BudgetsScreen />} />
           <Route path="/ajustes" element={<SettingsScreen />} />

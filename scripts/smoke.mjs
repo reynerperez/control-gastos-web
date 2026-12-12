@@ -585,14 +585,33 @@ try {
 
   // ── 9. Layout móvil ────────────────────────────────────────────
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
-  for (const path of ['/', '/movimientos', '/compromisos', '/presupuestos', '/ajustes', '/ajustes/espacio', '/ajustes/devtools']) {
+  await clickElement(byAriaLabel('Calendario'))
+  await waitFor('calendario en móvil', `location.pathname === '/calendario' && !!document.querySelector('.calendar-day')`)
+  const calendarHistorySize = await evaluate('history.length')
+  await clickElement(byAriaLabel('Calendario'))
+  check('Móvil: volver a pulsar la página activa no agrega una entrada', await evaluate(`history.length === ${calendarHistorySize}`))
+  await clickElement(byAriaLabel('Más'))
+  await waitFor('Más en móvil', `location.pathname === '/mas' && !!(${byAriaLabel('Volver')})`)
+  check('Móvil: Más entra con deslizamiento y reemplaza la navegación flotante por Volver', await evaluate(`(() => {
+    const frame = document.querySelector('.screen-frame')
+    return getComputedStyle(frame).animationName === 'more-slide-in' &&
+      !document.querySelector('.primary-nav').getClientRects().length &&
+      !document.querySelector('.movement-launcher').getClientRects().length &&
+      (${byAriaLabel('Volver')}).getBoundingClientRect().height >= 44
+  })()`))
+  await evaluate(`Promise.all(document.querySelector('.more-back').getAnimations().map(animation => animation.finished))`)
+  await clickElement(byAriaLabel('Volver'))
+  check('Móvil: Volver desde Más recupera la página anterior sin agregar una entrada', await waitFor(
+    'regreso al calendario', `location.pathname === '/calendario' && history.length === ${calendarHistorySize + 1}`
+  ))
+  for (const path of ['/', '/movimientos', '/calendario', '/mas', '/compromisos', '/presupuestos', '/ajustes', '/ajustes/espacio', '/ajustes/devtools']) {
     await send('Page.navigate', { url: `${BASE}${path}` })
     await sleep(1800)
     check(`Mobile: sin desbordes en ${path}`, await evaluate('document.documentElement.scrollWidth <= 391'))
   }
   check(
     'Mobile: navegación de iconos visible',
-    await evaluate(`['Resumen', 'Movimientos', 'Compromisos', 'Presupuestos', 'Ajustes'].every((label) => {
+    await evaluate(`['Resumen', 'Movimientos', 'Calendario', 'Más'].every((label) => {
       const el = [...document.querySelectorAll('[aria-label]')].find((n) => n.getAttribute('aria-label') === label)
       return !!el && el.getBoundingClientRect().height > 20
     })`)
@@ -1437,7 +1456,83 @@ try {
       !document.body.classList.contains('modal-scroll-locked') && document.body.style.overflow !== 'hidden'`
   ))
 
-  await clickElement(byAriaLabel('Presupuestos'))
+  await clickElement(byAriaLabel('Calendario'))
+  const firstCalendarDay = "document.querySelector('.calendar-day')"
+  await waitFor('mes del calendario', `!!(${firstCalendarDay})`)
+  const equalCalendarWeeks = `(() => {
+    const heights = [...document.querySelectorAll('.calendar-week')].map(week => week.getBoundingClientRect().height)
+    return heights.length > 1 && Math.max(...heights) - Math.min(...heights) < 1
+  })()`
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  check('Calendario de escritorio: todas las semanas tienen la misma altura', await evaluate(equalCalendarWeeks))
+  check('Calendario: números de semana a la derecha y encabezado con espacio vertical', await evaluate(`(() => {
+    const weekday = document.querySelector('.calendar-weekday')
+    const week = document.querySelector('.calendar-week')
+    const sunday = document.querySelectorAll('.calendar-weekday')[6]
+    const { paddingTop, paddingBottom, color } = getComputedStyle(weekday)
+    return weekday.textContent === 'Lun' && week.getBoundingClientRect().left > sunday.getBoundingClientRect().right &&
+      parseFloat(paddingTop) > 0 && parseFloat(paddingBottom) > 0 && getComputedStyle(week).color !== color
+  })()`))
+  check('Calendario: separadores visibles, contorno redondeado y semanas completas sin encabezado', await evaluate(`(() => {
+    const grid = document.querySelector('.calendar-grid')
+    const { gap, backgroundColor, borderTopLeftRadius } = getComputedStyle(grid)
+    return gap === '1px' && parseFloat(borderTopLeftRadius) > 0 && !grid.textContent.includes('Sem.') &&
+      backgroundColor !== 'rgba(0, 0, 0, 0)' && backgroundColor !== getComputedStyle(${firstCalendarDay}).backgroundColor &&
+      grid.querySelectorAll('.calendar-day, .calendar-adjacent-day').length === grid.querySelectorAll('.calendar-week').length * 7
+  })()`))
+  check('Calendario: las fechas de los meses vecinos completan semanas y se muestran atenuadas', await evaluate(`(() => {
+    const grid = document.querySelector('.calendar-grid')
+    const dates = [...grid.querySelectorAll('.calendar-day, .calendar-adjacent-day')]
+    const mutedColor = getComputedStyle(grid.querySelector('.calendar-week')).color
+    const index = dates.indexOf(${firstCalendarDay})
+    const first = new Date()
+    first.setDate(1)
+    const offset = (first.getDay() + 6) % 7
+    return index === offset && dates.every((cell, slot) => {
+      const date = new Date(first.getFullYear(), first.getMonth(), 1 - offset + slot)
+      const adjacent = date.getMonth() !== first.getMonth()
+      return cell.classList.contains('calendar-adjacent-day') === adjacent &&
+        cell.querySelector('.calendar-day-number').textContent === String(date.getDate()) &&
+        (!adjacent || getComputedStyle(cell).color === mutedColor)
+    })
+  })()`))
+  check('Calendario de escritorio: oculta los puntos', await evaluate(`getComputedStyle(document.querySelector('.calendar-markers')).display === 'none'`))
+  check('Calendario de escritorio: cada pago muestra la tarjeta y debajo su importe', await evaluate(`(() => {
+    const pago = document.querySelector('.calendar-card-payment')
+    if (!pago) return false
+    const [nombre, importe] = pago.children
+    return nombre.textContent.includes('Tarjeta de prueba') && importe.textContent.includes('$') &&
+      nombre.getBoundingClientRect().height > 0 && importe.getBoundingClientRect().top >= nombre.getBoundingClientRect().bottom
+  })()`))
+  check('Calendario de escritorio: el nombre largo se acorta y conserva el texto completo', await evaluate(`(() => {
+    const nombre = document.querySelector('.calendar-card-payment > strong')
+    nombre.closest('.calendar-card-payment').style.width = '50px'
+    const { textOverflow, whiteSpace } = getComputedStyle(nombre)
+    const ok = textOverflow === 'ellipsis' && whiteSpace === 'nowrap' &&
+      nombre.scrollWidth > nombre.clientWidth && nombre.title === nombre.textContent
+    nombre.closest('.calendar-card-payment').style.removeProperty('width')
+    return ok
+  })()`))
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 600, deviceScaleFactor: 2, mobile: true })
+  check('Calendario móvil: todas las semanas tienen la misma altura', await evaluate(equalCalendarWeeks))
+  check('Calendario móvil: muestra una barra en lugar del importe de gastos', await evaluate(`(() => {
+    const day = ${firstCalendarDay}
+    const bar = day.querySelector('.calendar-expense-track > span')
+    return bar?.getBoundingClientRect().width > 0 && getComputedStyle(day.querySelector('.calendar-expense')).display === 'none'
+  })()`))
+  await clickElement(firstCalendarDay)
+  check('Calendario: suma los gastos del primer día', await hasText('$205.00', 'Compra con tarjeta', 'Compra de prueba'))
+  const expenseFilter = "[...document.querySelectorAll('label')].find(label => label.textContent.trim() === 'Gastos')?.querySelector('input')"
+  await clickElement(expenseFilter)
+  check('Calendario: ocultar gastos actualiza el detalle', await hasText('Sin actividad para los conceptos visibles.'))
+  check('Calendario: ocultar gastos quita sus importes de la cuadrícula', await evaluate(`!document.querySelector('.calendar-expense')`))
+  await clickElement(byAriaLabel('Mes siguiente'))
+  await clickElement(byAriaLabel('Mes anterior'))
+  check('Calendario: mantiene la selección de conceptos al cambiar de mes', await evaluate(`!(${expenseFilter}).checked`))
+  await clickElement(expenseFilter)
+
+  await clickElement(byAriaLabel('Más'))
+  await clickElement(`document.querySelector('a[aria-label="Presupuestos"]')`)
   await waitFor('selector de resumen presupuestario', `!!(${byAriaLabel('Ver resumen por')})`)
   await clickElement(byAriaLabel('Ver resumen por'))
   await waitFor('clasificación disponible', `!!(${byAriaLabel('Presupuesto 50/30/20')})`)
@@ -1447,7 +1542,8 @@ try {
     document.body.innerText.includes('Esenciales')`)
   check('Presupuestos: suma por grupo y muestra las categorías sin asignar', await hasText('Esenciales', '$190.00 gastado', 'Deseos', 'Sin asignar'))
 
-  await clickElement(byAriaLabel('Ajustes'))
+  await clickElement(byAriaLabel('Más'))
+  await clickElement(`document.querySelector('a[aria-label="Ajustes"]')`)
   await waitFor('ajustes visibles', `!!(${byAriaLabel('Categorías')})`)
   await clickElement(byAriaLabel('Categorías'))
   const leisureGroup = `document.querySelector('[role="group"][aria-label="Ocio"]')`
