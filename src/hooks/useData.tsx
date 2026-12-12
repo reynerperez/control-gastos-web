@@ -30,7 +30,8 @@ import {
   SplitPayment,
 } from '@/types';
 import { createUuid } from '@/utils/createUuid';
-import { toMonthKey } from '@/utils/format';
+import { toISODate, toMonthKey } from '@/utils/format';
+import type { MovementModelDraft } from '@/utils/movementDictation';
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown';
 import { isInstallmentTransaction } from '@/utils/installments';
 import { supabase } from '@/utils/supabase';
@@ -71,6 +72,7 @@ type DataContextValue = {
   signOutThisDevice: () => Promise<void>;
   sendHouseholdPushTest: (householdId: string) => Promise<PushTestResult>;
   scanReceipt: (image: Blob, signal: AbortSignal) => Promise<ReceiptScan>;
+  interpretDictation: (transcript: string, currentType: TransactionType, categories: Pick<Category, 'name' | 'type'>[], signal: AbortSignal) => Promise<MovementModelDraft | null>;
   /** Miembros del espacio (incluye al usuario actual) */
   householdMembers: HouseholdMember[];
   /** Une al usuario al hogar del código y mueve sus datos personales */
@@ -474,6 +476,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         }
         if (!data) throw new Error('El servidor no devolvió el resultado del escaneo.');
         return data;
+      },
+      interpretDictation: async (transcript, currentType, categories, signal) => {
+        const { data, error } = await supabase.functions.invoke<MovementModelDraft>('scan-receipt', {
+          body: { transcript, currentType, today: toISODate(new Date()), categories: categories.slice(0, 100) },
+          signal,
+        });
+        return error ? null : data;
       },
       joinHousehold: async (code) => {
         const clean = code.trim().toUpperCase();

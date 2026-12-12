@@ -60,12 +60,16 @@ function playDictationTone(audio: AudioContext | null, frequency: number, onEnde
   return true
 }
 
-export function MovementDictation({ disabled }: { disabled: boolean }) {
+export function MovementDictation({ disabled, onInterpret }: {
+  disabled: boolean
+  onInterpret: (text: string, signal: AbortSignal) => Promise<boolean>
+}) {
   const trigger = useRef<HTMLElement>(null)
   const layout = useRef<HTMLDivElement>(null)
   const transcriptScroll = useRef<HTMLDivElement>(null)
   const cue = useRef<SpeechSynthesisUtterance | null>(null)
   const recognition = useRef<Recognition | null>(null)
+  const interpretation = useRef<AbortController | null>(null)
   const audio = useRef<AudioContext | null>(null)
   const sessionTimer = useRef<number | undefined>(undefined)
   const stopRequested = useRef(false)
@@ -74,11 +78,13 @@ export function MovementDictation({ disabled }: { disabled: boolean }) {
   const [phase, setPhase] = useState<'starting' | 'listening' | 'stopping' | 'finished' | 'unsupported'>('starting')
   const [status, setStatus] = useState('Iniciando micrófono…')
   const [transcript, setTranscript] = useState({ text: '', unchanged: 0 })
+  const [interpreting, setInterpreting] = useState(false)
   const host = open ? document.getElementById('sheet-root') : null
   const isListening = phase === 'listening'
-  const canRetry = phase === 'finished' && !disabled
+  const canRetry = phase === 'finished' && !disabled && !interpreting
 
   useEffect(() => () => {
+    interpretation.current?.abort()
     window.clearTimeout(sessionTimer.current)
     if (cue.current) {
       cue.current = null
@@ -114,6 +120,9 @@ export function MovementDictation({ disabled }: { disabled: boolean }) {
   }, [transcript.text, phase])
 
   function close() {
+    interpretation.current?.abort()
+    interpretation.current = null
+    setInterpreting(false)
     window.clearTimeout(sessionTimer.current)
     if (cue.current) {
       cue.current = null
@@ -126,6 +135,26 @@ export function MovementDictation({ disabled }: { disabled: boolean }) {
     audio.current = null
     restoreFocus.current = true
     setOpen(false)
+  }
+
+  async function interpret() {
+    if (!transcript.text || disabled || phase !== 'finished' || interpretation.current) return
+    const request = new AbortController()
+    interpretation.current = request
+    setInterpreting(true)
+    try {
+      const applied = await onInterpret(transcript.text, request.signal)
+      if (request.signal.aborted) return
+      if (applied) close()
+      else setStatus('No se identificaron datos nuevos. Puedes volver a dictar o completar el formulario.')
+    } catch {
+      if (!request.signal.aborted) setStatus('No se pudo interpretar el dictado. Intenta de nuevo.')
+    } finally {
+      if (interpretation.current === request) {
+        interpretation.current = null
+        setInterpreting(false)
+      }
+    }
   }
 
   function start() {
@@ -340,7 +369,8 @@ export function MovementDictation({ disabled }: { disabled: boolean }) {
             )}
           </YStack>
           <div className="dictation-interpret" aria-hidden={phase !== 'finished'}>
-            <Button title="Interpretar" disabled onPress={() => {}} />
+            <Button title="Interpretar" disabled={!transcript.text || disabled || phase !== 'finished'}
+              loading={interpreting} onPress={() => void interpret()} />
           </div>
         </div>
       </Modal>,

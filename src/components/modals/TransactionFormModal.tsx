@@ -21,6 +21,7 @@ import { formatAmount, formatCurrency, formatNumber, toISODate } from '@/utils/f
 import { formatPaymentMethodName, getPaymentMethodColor, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
 import { getCurrentCoords } from '@/utils/location'
+import { interpretMovementDictation } from '@/utils/movementDictation'
 import { MovementDictation } from './MovementDictation'
 import { OperationPaymentsEditor, amountInCents, resolvePaymentDrafts, type PaymentDraft } from './OperationPaymentsEditor'
 import { ReceiptScanner } from './ReceiptScanner'
@@ -44,7 +45,7 @@ export function TransactionFormModal({ open, ...props }: Props) {
 function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit<Props, 'open'>) {
   const modal = useRef<ModalHandle>(null)
   const touch = useTouchInput()
-  const { household, transactions, categories, paymentMethods, addTransaction, updateOperation, deleteTransaction } = useData()
+  const { household, transactions, categories, paymentMethods, addTransaction, updateOperation, deleteTransaction, interpretDictation } = useData()
   const { holidays } = useHolidays()
   const editing = transactions.find((item) => item.id === transactionId)
   const operation = editing?.operation
@@ -61,9 +62,10 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
-  const editedFields = useRef(new Set<ReceiptField | 'breakdown'>())
+  const editedFields = useRef(new Set<ReceiptField | 'breakdown' | 'type' | 'note'>())
   const paymentEdited = useRef(false)
   const [paymentReview, setPaymentReview] = useState(false)
+  const [dictationReview, setDictationReview] = useState('')
   const [scannedItems, setScanItems] = useState<NonNullable<ReceiptScan['items']> | null>(null)
   const scanItems = scannedItems ?? []
   const bestMethod = getBestCreditCard(paymentMethods, holidays)?.method.id ?? paymentMethods[0]?.id ?? null
@@ -122,7 +124,8 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
   )
 
 
-  const handleTypeChange = (nextType: TransactionType) => {
+  const handleTypeChange = (nextType: TransactionType, manual = true) => {
+    if (manual) editedFields.current.add('type')
     setType(nextType)
     setPaymentReview(false)
     setScanItems(null)
@@ -130,6 +133,59 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
     setCategoryId(null)
     setRequiresBreakdown(false)
     if (nextType === 'income') setPayments((rows) => rows.map((row) => ({ ...row, financed: false, methodSuggested: false, amountSuggested: false })))
+  }
+
+  const applyDictation = async (text: string, signal: AbortSignal) => {
+    const activeCategories = categories.filter(category => !category.archived)
+    const catalog = activeCategories.map(({ name, type }) => ({ name, type }))
+    const model = text.length <= 2_000 ? await interpretDictation(text, type, catalog, signal).catch(() => null) : null
+    if (signal.aborted) return false
+    const draft = interpretMovementDictation(text, { type, categories: activeCategories, paymentMethods, model: model ?? undefined })
+    if (!draft) return false
+
+    const edited = editedFields.current
+    const canChangeType = !edited.has('type') && !edited.has('category')
+    const nextType = canChangeType ? draft.type ?? type : type
+    const filled: string[] = []
+    const apply = (field: ReceiptField, label: string, value: string | undefined, update: (value: string) => void) => {
+      if (!value || edited.has(field)) return
+      update(value)
+      filled.push(label)
+      setSuggestedFields(previous => previous.filter(item => item !== field))
+    }
+
+    if (nextType !== type) {
+      handleTypeChange(nextType, false)
+      filled.push('tipo')
+    }
+    apply('amount', 'monto', draft.amount !== undefined ? formatAmount(draft.amount) : undefined, setAmount)
+    apply('merchant', 'origen o comercio', draft.merchant, setMerchant)
+    apply('concept', 'concepto', draft.concept, setConcept)
+    apply('date', 'fecha', draft.date, setDate)
+    if (draft.note && !edited.has('note')) {
+      setNote(draft.note)
+      filled.push('nota')
+    }
+    const category = activeCategories.find(item => item.id === draft.categoryId && item.type === nextType)
+    if (category && !edited.has('category')) {
+      setCategoryId(category.id)
+      if (!edited.has('breakdown')) setRequiresBreakdown(category.requires_breakdown)
+      filled.push('categoría')
+      setSuggestedFields(previous => previous.filter(field => field !== 'category'))
+    }
+    const canChangePayment = !paymentEdited.current && payments.length === 1
+    if (canChangePayment && (draft.methodId || draft.paymentMentioned)) {
+      paymentEdited.current = true
+      setPayments(rows => rows.map(row => ({ ...row, methodId: draft.methodId ?? null, methodSuggested: false })))
+      if (draft.methodId) filled.push('método de pago')
+    }
+    const review = [
+      draft.foreignCurrency ? `Revisa la moneda y captura el monto en ${CURRENCY.code}.` : '',
+      draft.paymentMentioned && !draft.methodId ? 'Selecciona el método de pago.' : '',
+    ].filter(Boolean).join(' ')
+    if (!filled.length && !review) return false
+    setDictationReview(`${model ? '' : 'Interpretación local. '}${filled.length ? `Campos del dictado: ${filled.join(', ')}. ` : ''}Revisa los datos antes de guardar.${review ? ` ${review}` : ''}`)
+    return true
   }
 
   const applyReceipt = (receipt: ReceiptScan) => {
@@ -360,9 +416,10 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         {!transactionId && (
           <XStack gap="$sm" flexWrap="wrap" alignItems="flex-start" justifyContent="center">
             {type === 'expense' && household ? <ReceiptScanner key={household.id} disabled={saving} onResult={applyReceipt} /> : null}
-            <MovementDictation disabled={saving} />
+            <MovementDictation disabled={saving} onInterpret={applyDictation} />
           </XStack>
         )}
+        {dictationReview && <Text role="status" color="$textSecondary" fontSize={13}>{dictationReview}</Text>}
         <XStack gap="$md" flexWrap="wrap">
           <YStack flex={1} minWidth={200} gap="$sm">
             <SectionLabel>{type === 'expense' ? 'Comercio' : 'Origen del ingreso'}</SectionLabel>
@@ -440,7 +497,8 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         </YStack>
         <YStack gap="$sm">
           <SectionLabel>Nota (opcional)</SectionLabel>
-          <MultilineInput value={note} onChangeText={setNote} placeholder="Agrega una nota" aria-label="Nota" minHeight={80} />
+          <MultilineInput value={note} onChangeText={value => { editedFields.current.add('note'); setNote(value) }}
+            placeholder="Agrega una nota" aria-label="Nota" minHeight={80} />
         </YStack>
       </FormSection>
       </form>
