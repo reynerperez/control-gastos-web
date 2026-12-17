@@ -1,3 +1,4 @@
+import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { groupAmountInput } from '@/utils/amountInput'
 import { applyReceiptDiscounts } from '@/utils/receiptDiscounts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -9,7 +10,7 @@ import { FormError, FormSection, MultilineInput, SectionLabel, TextInput } from 
 import { HistoryInput } from '@/components/ui/HistoryInput'
 import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
-import { CURRENCY, palette } from '@/constants/theme'
+import { CURRENCY } from '@/constants/theme'
 import { CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import { useTouchInput } from '@/hooks/useTouchInput'
 import { useHolidays } from '@/contexts/HolidaysContext'
@@ -18,7 +19,7 @@ import type { AddTransactionInput, TransactionType } from '@/types'
 import { createUuid } from '@/utils/createUuid'
 import { getBestCreditCard, getStatementPeriod } from '@/utils/creditCardRecommendation'
 import { formatAmount, formatCurrency, formatNumber, toISODate } from '@/utils/format'
-import { formatPaymentMethodName, getPaymentMethodColor, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
+import { formatPaymentMethodName, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
 import { getCurrentCoords } from '@/utils/location'
 import { interpretMovementDictation } from '@/utils/movementDictation'
@@ -385,9 +386,9 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
               const activeColor = option === 'expense' ? palette.expense : palette.income
               return (
                 <XStack key={option} flex={1} height={36} borderRadius="$sm" borderWidth={1}
-                  borderColor={active ? activeColor + '66' : 'transparent'} alignItems="center" justifyContent="center"
+                  borderColor={active ? translucent(activeColor, 40) : 'transparent'} alignItems="center" justifyContent="center"
                   cursor="pointer" style={{ transition: CSS_TRANSITION }} pressStyle={{ opacity: 0.8 }}
-                  backgroundColor={active ? activeColor + '1F' : 'transparent'} focusVisibleStyle={focusOutline}
+                  backgroundColor={active ? translucent(activeColor, 12) : 'transparent'} focusVisibleStyle={focusOutline}
                   role="radio" aria-checked={active} aria-label={option === 'expense' ? 'Gasto' : 'Ingreso'}
                   tabIndex={active ? 0 : -1} onPress={() => handleTypeChange(option)}
                   onKeyDown={(event) => {
@@ -426,7 +427,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
             <MovementDictation disabled={saving} onInterpret={applyDictation} />
           </XStack>
         )}
-        {dictationReview && <Text role="status" color="$textSecondary" fontSize={13}>{dictationReview}</Text>}
+        {!!dictationReview && <Text role="status" color="$textSecondary" fontSize={13}>{dictationReview}</Text>}
         <XStack gap="$md" flexWrap="wrap">
           <YStack flex={1} minWidth={200} gap="$sm">
             <SectionLabel>{type === 'expense' ? 'Comercio' : 'Origen del ingreso'}</SectionLabel>
@@ -488,7 +489,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
           ) : null}
         />
         {paymentReview ? (
-          <Text role="status" fontSize={13} color="$warning">El ticket no identifica un método de pago. Revisa la selección.</Text>
+          <Text role="status" fontSize={13} color={palette.warningText}>El ticket no identifica un método de pago. Revisa la selección.</Text>
         ) : null}
         {requiresBreakdown && scanItems.length ? (
           <Text color="$textSecondary" fontSize={13}>Artículos detectados: {formatNumber(scanItems.length)}. Podrás revisarlos al agregar el movimiento.</Text>

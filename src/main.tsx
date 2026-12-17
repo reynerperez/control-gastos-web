@@ -5,20 +5,28 @@ import { createRoot } from 'react-dom/client'
 import { TamaguiProvider, Theme } from 'tamagui'
 
 import App from './App'
+import { themeStyles } from './constants/webTheme'
+import { AppearanceContext, useAppearanceSettings } from './hooks/useTheme'
 // Design system compartido con la app móvil (archivo copiado del proyecto Expo)
 import tamaguiConfig from './tamagui.config'
 import './index.css'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <TamaguiProvider config={tamaguiConfig} defaultTheme="dark">
-      <Theme name="dark">
-        <App />
-        <div id="sheet-root" />
-      </Theme>
-    </TamaguiProvider>
-  </StrictMode>
-)
+function Root() {
+  const appearance = useAppearanceSettings()
+  return (
+    <AppearanceContext.Provider value={appearance}>
+      <style>{themeStyles}</style>
+      <TamaguiProvider config={tamaguiConfig} defaultTheme={appearance.scheme}>
+        <Theme name={appearance.scheme}>
+          <App />
+          <div id="sheet-root" />
+        </Theme>
+      </TamaguiProvider>
+    </AppearanceContext.Provider>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>)
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

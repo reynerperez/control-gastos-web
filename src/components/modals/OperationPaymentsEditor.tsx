@@ -1,3 +1,4 @@
+import { palette } from '@/constants/webTheme'
 import { groupAmountInput, normalizeAmountInput } from '@/utils/amountInput'
 import { useId, type ReactNode } from 'react'
 import { Switch, Text, XStack, YStack } from 'tamagui'
@@ -165,7 +166,7 @@ export function OperationPaymentsEditor({ rows, onChange, total, options, method
                   {remainder || readOnly ? (
                     <YStack height={CONTROL_HEIGHT} justifyContent="center" paddingHorizontal="$sm"
                       borderWidth={1} borderColor="$border" borderRadius="$md">
-                      <Text fontSize={15} fontWeight="700" color={validAmounts ? '$text' : '$warning'} numberOfLines={1}
+                      <Text fontSize={15} fontWeight="700" color={validAmounts ? '$text' : palette.warningText} numberOfLines={1}
                         aria-label={`Importe del pago ${index + 1}`}>
                         {Number.isFinite(payment.amount) ? formatCurrency(payment.amount) : '—'}
                       </Text>
@@ -191,15 +192,15 @@ export function OperationPaymentsEditor({ rows, onChange, total, options, method
           </XStack>
         ) : null}
         {rows.some(row => !row.methodId) ? (
-          <Text fontSize={12} color="$warning">Selecciona el método de cada pago pendiente.</Text>
+          <Text fontSize={12} color={palette.warningText}>Selecciona el método de cada pago pendiente.</Text>
         ) : null}
         {rows.some(row => row.explicitAmount) && !validAmounts ? (
-          <Text fontSize={12} color="$warning">Completa los importes de los pagos pendientes.</Text>
+          <Text fontSize={12} color={palette.warningText}>Completa los importes de los pagos pendientes.</Text>
         ) : validAmounts && Number.isFinite(total) &&
           resolved.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0) !== total ? (
-          <Text fontSize={12} color="$warning">Revisa el reparto. Los importes deben sumar el total del ticket.</Text>
+          <Text fontSize={12} color={palette.warningText}>Revisa el reparto. Los importes deben sumar el total del ticket.</Text>
         ) : resolved.some((payment) => Number.isFinite(payment.amount) && payment.amount <= 0) ? (
-          <Text fontSize={12} color="$warning">Cada pago debe ser mayor a cero.</Text>
+          <Text fontSize={12} color={palette.warningText}>Cada pago debe ser mayor a cero.</Text>
         ) : null}
         {readOnly ? <Text fontSize={12} color="$textSecondary">Pagos y fecha bloqueados por el plan MSI.</Text> : null}
       </YStack>

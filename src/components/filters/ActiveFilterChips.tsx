@@ -1,3 +1,4 @@
+import { getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import type { ReactNode } from 'react'
 import { Text, XStack } from 'tamagui'
 
@@ -5,7 +6,7 @@ import { BorderedChip } from '@/components/ui/BorderedStack'
 import { AppIcon } from '@/components/ui/Icon'
 import { CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import type { PaymentMethod } from '@/types'
-import { getPaymentMethodColor, getPaymentMethodIcon } from '@/utils/paymentMethod'
+import { getPaymentMethodIcon } from '@/utils/paymentMethod'
 
 export function ActiveFilterChips({ children, onClear }: { children: ReactNode; onClear: () => void }) {
   return (
@@ -51,8 +52,8 @@ export function RemovableFilterChip({ label, icon, color, onRemove }: {
       pressStyle={{ opacity: 0.7 }}
       hoverStyle={{ opacity: 0.9 }}
       focusVisibleStyle={focusOutline}
-      backgroundColor={color + '18'}
-      borderColor={color + '55'}
+      backgroundColor={translucent(color, 9)}
+      borderColor={translucent(color, 33)}
       onPress={onRemove}
       onKeyDown={(event) => {
         const key = (event as unknown as { key?: string }).key

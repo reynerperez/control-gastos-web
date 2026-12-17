@@ -1,3 +1,4 @@
+import { palette, translucent } from '@/constants/webTheme'
 import { HistoryInput } from '@/components/ui/HistoryInput'
 import { groupAmountInput, normalizeAmountInput, parseAmountInput } from '@/utils/amountInput'
 import { useMemo, useRef, useState } from 'react'
@@ -11,7 +12,6 @@ import { AppIcon } from '@/components/ui/Icon'
 import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { ProgressBar } from '@/components/ui/ProgressBar'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
-import { palette } from '@/constants/theme'
 import { useData } from '@/hooks/useData'
 import { BreakdownItemInput } from '@/types'
 import { formatAmount, formatCurrency, formatNumber } from '@/utils/format'
@@ -234,8 +234,8 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
               padding="$md"
               borderRadius="$md"
               borderWidth={1}
-              backgroundColor={palette.warning + '18'}
-              borderColor={palette.warning + '44'}>
+              backgroundColor={translucent(palette.warning, 9)}
+              borderColor={translucent(palette.warning, 27)}>
               <AppIcon name="information-circle" size={18} color={palette.warning} />
               <Text flex={1} fontSize={13} lineHeight={18} color="$text">
                 La suma de los productos ({formatCurrency(assigned)}) supera el total registrado (
@@ -294,7 +294,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
         <XStack alignItems="center" justifyContent="space-between">
           <SectionLabel>{editing.type === 'income' ? 'Origen del ingreso (opcional)' : 'Comercio / Tienda *'}</SectionLabel>
           {editing.type === 'expense' && !merchant.trim() ? (
-            <Text fontSize={11} fontWeight="700" color="$warning">
+            <Text fontSize={11} fontWeight="700" color={palette.warningText}>
               Requerido para finalizar
             </Text>
           ) : null}
@@ -306,7 +306,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
           value={merchant}
           onChangeText={setMerchant}
           placeholder={editing.type === 'income' ? 'Ej. Mi empresa' : 'Ej. Walmart, OXXO, Amazon'}
-          borderColor={editing.type === 'expense' && !merchant.trim() ? palette.warning + '66' : undefined}
+          borderColor={editing.type === 'expense' && !merchant.trim() ? translucent(palette.warning, 40) : undefined}
           aria-label="Comercio"
         />
       </YStack>
@@ -317,7 +317,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
           <Text
             fontSize={14}
             fontWeight="800"
-            color={isOver ? '$expense' : isComplete ? '$income' : '$warning'}>
+            color={isOver ? '$expense' : isComplete ? '$income' : palette.warningText}>
             {isOver
               ? `Sobran ${formatCurrency(-remaining)} en el desglose`
               : isComplete
@@ -330,7 +330,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
         </XStack>
         <ProgressBar
           progress={Math.min(pct, 1)}
-          color={isOver ? palette.warning : isComplete ? '#849e77' : palette.warning}
+          color={isOver ? palette.warning : isComplete ? palette.income : palette.warning}
           height={10}
         />
       </Card>
@@ -401,8 +401,8 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
               paddingVertical="$sm"
               borderRadius="$full"
               borderWidth={1}
-              borderColor={palette.primary + '55'}
-              backgroundColor={palette.primary + '12'}
+              borderColor={translucent(palette.primary, 33)}
+              backgroundColor={translucent(palette.primary, 7)}
               cursor="pointer"
               pressStyle={{ opacity: 0.7 }}
               onPress={() => setAmountText(formatAmount(remaining))}>
@@ -481,7 +481,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
 
       {/* Cierre rápido */}
       {remaining > 0 ? (
-        <Card borderColor={palette.primary + '44'} gap="$sm">
+        <Card borderColor={translucent(palette.primary, 27)} gap="$sm">
           <XStack alignItems="center" gap="$xs">
             <AppIcon name="flash" size={18} color={palette.warning} />
             <Text fontSize={15} fontWeight="800" color="$text">

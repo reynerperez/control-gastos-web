@@ -1,3 +1,4 @@
+import { palette, getPaymentMethodColor } from '@/constants/webTheme'
 import { formatNumber } from '@/utils/format'
 import { useMemo, type ReactNode } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
@@ -5,10 +6,9 @@ import { Text, XStack, YStack } from 'tamagui'
 import { AppIcon } from '@/components/ui/Icon'
 import { Modal } from '@/components/ui/Modal'
 import { SearchSelect } from '@/components/ui/SearchSelect'
-import { palette } from '@/constants/theme'
 import { COMPACT_CONTROL_HEIGHT, CONTROL_HEIGHT, CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import type { PaymentMethod } from '@/types'
-import { getPaymentMethodColor, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
+import { getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
 
 export function FilterButton({ count, onPress, size = 'md' }: {
   count: number
@@ -19,6 +19,7 @@ export function FilterButton({ count, onPress, size = 'md' }: {
 
   return (
     <XStack
+      className="field-control"
       width={height}
       flexShrink={0}
       height={height}
@@ -48,7 +49,7 @@ export function FilterButton({ count, onPress, size = 'md' }: {
       <AppIcon
         name="options-outline"
         size={size === 'sm' ? 15 : 19}
-        color={count > 0 ? palette.primary : '#8A8A8A'}
+        color={count > 0 ? palette.primary : palette.muted}
       />
       {count > 0 ? (
         <YStack
@@ -62,7 +63,7 @@ export function FilterButton({ count, onPress, size = 'md' }: {
           alignItems="center"
           justifyContent="center"
           backgroundColor="$primary">
-          <Text fontSize={10} fontWeight="800" color="#FFFFFF">
+          <Text fontSize={10} fontWeight="800" color={palette.onAction}>
             {formatNumber(count)}
           </Text>
         </YStack>

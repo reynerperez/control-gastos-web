@@ -1,5 +1,6 @@
+import { getCardStatementTotals } from '@/utils/cardStatementAmounts'
 import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
-import { PaymentMethod, Transaction } from '@/types'
+import type { CardStatement, PaymentMethod, Transaction } from '@/types'
 
 import {
   DEFAULT_GRACE_DAYS,
@@ -116,7 +117,8 @@ export function getInstallmentPlan(
   transaction: Transaction,
   method: PaymentMethod | null | undefined,
   today: Date = new Date(),
-  holidays: HolidaySet = EMPTY_HOLIDAYS
+  holidays: HolidaySet = EMPTY_HOLIDAYS,
+  cardStatements: CardStatement[] = []
 ): InstallmentPlan | null {
   if (!isInstallmentTransaction(transaction) || !method) return null
   if (!isFinancedPaymentMethod(method.type) || method.closing_day == null) return null
@@ -138,33 +140,34 @@ export function getInstallmentPlan(
   const settled = transaction.installments_settled_at != null
   const reference = startOfDay(today)
 
-  // Las parcialidades cuyo pago ya venció se consideran cubiertas, salvo
-  // que el usuario haya registrado un avance manual mayor.
-  let elapsed = 0
-  const temp = amounts.map((_, index) => {
-    const closingDate = addMonthsKeepingDay(firstClosing, index)
-    const due = nextDueDate(closingDate, method, holidays)
-    if (due.dueDate.getTime() < reference.getTime()) elapsed += 1
-    return { closingDate, due }
-  })
-
-  const paidCount = settled
-    ? count
-    : Math.min(count, Math.max(transaction.installments_paid ?? 0, elapsed))
+  const statements = new Map(
+    cardStatements.filter((statement) => statement.payment_method_id === method.id)
+      .map((statement) => [statement.closing_date, statement])
+  )
+  const firstTracked = [...statements.keys()].sort()[0]
 
   const installments: Installment[] = amounts.map((amount, index) => {
-    const { closingDate, due } = temp[index]
+    const closingDate = addMonthsKeepingDay(firstClosing, index)
+    const due = nextDueDate(closingDate, method, holidays)
+    const periodKey = toISODate(closingDate)
+    const statement = statements.get(periodKey)
+    // En los cortes anteriores al seguimiento se conserva el cálculo histórico.
+    const paid = settled || index < (transaction.installments_paid ?? 0) ||
+      (firstTracked && periodKey >= firstTracked
+        ? Boolean(statement && getCardStatementTotals(statement).remaining === 0)
+        : due.dueDate < reference)
     return {
       number: index + 1,
       amount,
       closingDate,
       dueDate: due.dueDate,
       estimated: due.estimated,
-      periodKey: toISODate(closingDate),
-      paid: index < paidCount,
+      periodKey,
+      paid,
     }
   })
 
+  const paidCount = installments.filter((installment) => installment.paid).length
   const paidAmount = installments
     .filter((installment) => installment.paid)
     .reduce((sum, installment) => sum + installment.amount, 0)

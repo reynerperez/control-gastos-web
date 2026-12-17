@@ -1,10 +1,10 @@
+import { palette, translucent } from '@/constants/webTheme'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { Card } from '@/components/ui/Card'
 import { AppIcon } from '@/components/ui/Icon'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION, focusOutline, TYPO } from '@/constants/ui'
 import type { PaymentMethod } from '@/types'
 import type { HolidaySet } from '@/utils/bankingDates'
@@ -51,9 +51,9 @@ export function CardRecommendation({ paymentMethods, holidays, loading }: {
   const hasCommonRange = !!commonRange && currentRanges.every((range) => range?.startDate?.getTime() === commonRange.startDate?.getTime() && range?.endDate?.getTime() === commonRange.endDate?.getTime())
 
   return (
-    <Card gap="$lg" borderColor={palette.primary + '44'} role="region" aria-label="Tarjeta recomendada">
+    <Card gap="$lg" borderColor={translucent(palette.primary, 27)} role="region" aria-label="Tarjeta recomendada">
       <XStack alignItems="center" gap="$sm">
-        <AppIcon name="card-outline" size={18} color={palette.primary} />
+        <AppIcon name="card-outline" size={18} color={palette.credit} />
         <Text {...TYPO.bodyStrong} color="$text">Tarjeta recomendada</Text>
       </XStack>
 

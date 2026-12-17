@@ -1,7 +1,7 @@
+import { palette, translucent } from '@/constants/webTheme'
 import { styled, Text, View, XStack } from 'tamagui'
 
 import { AppIcon } from '@/components/ui/Icon'
-import { palette } from '@/constants/theme'
 
 // ═══════════════════════════════════════════════════════════════
 // 🎯 CategoryIcon — círculo de color con el icono de la categoría
@@ -26,7 +26,7 @@ export function CategoryIcon({ icon, color, size = 44 }: Props) {
       width={size}
       height={size}
       borderRadius={size / 2}
-      backgroundColor={color + '22'}>
+      backgroundColor={translucent(color, 13)}>
       <AppIcon name={icon} size={Math.round(size * 0.5)} color={color} />
     </Badge>
   )

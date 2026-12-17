@@ -714,6 +714,8 @@ try {
       const card = { id: 'smoke-credit', name: 'Tarjeta de prueba', type: 'credit', closing_day: 15,
         grace_days: 5, grace_days_type: 'natural' }
       const historyReady = new Promise((resolve) => { window.releaseSmokeHistory = resolve })
+      const estimated = { ...card, id: 'smoke-estimated', closing_day: 1, name: 'Tarjeta estimada' }
+      let minimumPayment = null
       window.fetch = async (input, options) => {
         const url = new URL(input instanceof Request ? input.url : input, location.href)
         if (url.pathname.endsWith('/rest/v1/categories')) {
@@ -738,13 +740,39 @@ try {
           ] }])
         }
         if (url.pathname.endsWith('/rest/v1/payment_methods')) {
-          return Response.json([cash, card])
+          return Response.json(location.pathname === '/compromisos'
+            ? [cash, card, { ...card, id: 'smoke-second', name: 'Segunda tarjeta' }, estimated]
+            : [cash, card])
+        }
+        if (url.pathname.endsWith('/rest/v1/card_statements')) {
+          const now = new Date()
+          const previous = new Date(now.getFullYear(), now.getMonth() - 1, 15)
+          const currentMonth = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0')].join('-')
+          const closingDate = [previous.getFullYear(), String(previous.getMonth() + 1).padStart(2, '0'), '15'].join('-')
+          if (options?.method === 'PATCH') {
+            minimumPayment = JSON.parse(options.body).minimum_payment
+            return Response.json({ closing_date: closingDate })
+          }
+          const olderCuts = location.pathname === '/compromisos' ? Array.from({ length: 5 }, (_, index) => {
+            const date = new Date(previous.getFullYear(), previous.getMonth() - index - 1, 15)
+            const month = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0')].join('-')
+            return { payment_method_id: 'smoke-second', closing_date: month + '-15', due_date: month + '-25', amount_due: 100, minimum_payment: 35, payments: [{ id: 'partial-' + index, amount: 15, paid_on: month + '-17' }] }
+          }) : []
+          return Response.json([{
+            payment_method_id: card.id, closing_date: closingDate, due_date: currentMonth + '-05', amount_due: 100,
+            minimum_payment: minimumPayment,
+            payments: [{ id: 'smoke-abono', amount: 100, paid_on: currentMonth + '-04' }],
+          }, ...olderCuts])
         }
         if (url.pathname.endsWith('/rest/v1/transactions')) {
           await historyReady
+
           const now = new Date()
           const monthKey = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0')].join('-')
           const month = monthKey(now)
+          if (location.pathname === '/compromisos') return Response.json([
+            movement('estimated', 'Compra estimada', 320, month + '-01', estimated),
+          ])
           const previousMonth = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1))
           return Response.json([
             movement('smoke-card-3', 'Otra fecha', 90, month + '-15', card, 'not_required', 'smoke-equipment'),
@@ -804,6 +832,85 @@ try {
   })()`))
   await escapeKey()
   await waitFor('cierre del editor de tarjeta', `!(${cardEditor})`)
+
+  await send('Page.navigate', { url: `${BASE}/compromisos?vista=pagos` })
+  await waitFor('datos simulados de compromisos', '!!window.releaseSmokeHistory')
+  await evaluate('window.releaseSmokeHistory()')
+  const detail = byAriaLabel('Ver detalle de Segunda tarjeta')
+  await waitFor('corte confirmado', `!!(${detail})`)
+  check('Pagos: agrupa cinco cortes sin desbordar el móvil', await evaluate(`
+    document.body.innerText.split('Segunda tarjeta').length === 2 &&
+    (${detail}).textContent.includes('· 5') && document.documentElement.scrollWidth <= innerWidth
+  `))
+  const firstPayment = byAriaLabel('Registrar pago de Tarjeta estimada')
+  await waitFor('estimación del primer corte', `!!(${firstPayment})`)
+  await evaluate(`(${firstPayment}).scrollIntoView({ block: 'center' })`)
+  await clickElement(firstPayment)
+  const matches = byAriaLabel('Sí, coincide')
+  await waitFor('revisar estado de cuenta', `!!(${matches})`)
+  check('Pagos: permite confirmar el estimado sin pagar', await evaluate(`!!(${byAriaLabel('Confirmar corte sin registrar pago')})`))
+  await evaluate(`Promise.all(document.querySelector('[role="dialog"]').getAnimations().map(animation => animation.finished))`)
+  await clickElement(matches)
+  await waitFor('pago del primer corte', `!!(${byAriaLabel('Guardar pago')})`)
+  check('Pagos: sin mínimo conocido ofrece saldo y otro importe', await evaluate(`
+    document.querySelectorAll('input[name="paymentAmount"]').length === 2 &&
+    document.querySelector('[role="dialog"]').textContent.includes('$320.00')
+  `))
+  await escapeKey()
+  await waitFor('cerrar primer pago', `!(${byAriaLabel('Guardar pago')})`)
+  await evaluate(`(${byAriaLabel('Registrar pago de Segunda tarjeta')}).scrollIntoView({ block: 'center' })`)
+  await clickElement(byAriaLabel('Registrar pago de Segunda tarjeta'))
+  const radios = `document.querySelectorAll('input[name="paymentAmount"]')`
+  await waitFor('opciones de pago', `${radios}.length === 3`)
+  await evaluate(`Promise.all(document.querySelector('[role="dialog"]').getAnimations().map(animation => animation.finished))`)
+  await clickElement(`${radios}[1]`)
+  check('Pagos: descuenta del mínimo los pagos previos y calcula el saldo', await hasText('$20.00', '$65.00'))
+  await clickElement(`${radios}[2]`)
+  check('Pagos: permite introducir otro importe', await evaluate(`!!(${byAriaLabel('Importe del pago')})`))
+  await escapeKey()
+  const periodsDialog = `document.querySelector('[role="dialog"][aria-label="Detalle e historial"]')`
+  await waitFor('cerrar registro', `!${radios}.length`)
+  await evaluate(`(${detail}).scrollIntoView({ block: 'center' })`)
+  await clickElement(detail)
+  await waitFor('modal de periodos', `!!(${periodsDialog})`)
+  check('Pagos: muestra los cinco cortes en el historial', await evaluate(`
+    (${periodsDialog}).querySelectorAll('[aria-label="Editar corte"]').length === 5
+  `))
+  await escapeKey()
+  await waitFor('cierre de periodos', `!(${periodsDialog})`)
+  const paidDetail = byAriaLabel('Ver detalle de Tarjeta de prueba')
+  await evaluate(`(${paidDetail}).scrollIntoView({ block: 'center' })`)
+  await clickElement(paidDetail)
+  const editStatement = byAriaLabel('Editar corte')
+  await waitFor('detalle de tarjeta pagada', `!!(${editStatement})`)
+  await evaluate(`Promise.all((${periodsDialog}).getAnimations().map(animation => animation.finished))`)
+  await clickElement(editStatement)
+  const minimumInput = `document.querySelector('[role="dialog"] input[aria-label="Pago mínimo"]')`
+  await waitFor('campo de pago mínimo', `!!(${minimumInput})`)
+  const statementPanel = `document.querySelector('[role="dialog"][aria-label="Editar corte"]')`
+  await evaluate(`Promise.all((${statementPanel}).getAnimations().map(animation => animation.finished))`)
+  check('Pagos de tarjetas: el formulario abre dentro de la pantalla desde el historial', await evaluate(`(() => {
+    const panel = ${statementPanel}
+    const scroll = document.querySelector('.screen-scroll')
+    const before = panel.getBoundingClientRect()
+    const previous = scroll.scrollTop
+    scroll.scrollTop = 0
+    const after = panel.getBoundingClientRect()
+    scroll.scrollTop = previous
+    return !!panel.closest('#sheet-root') && before.top >= 0 && before.bottom <= innerHeight + 1 &&
+      Math.abs(after.top - before.top) < 1 && Math.abs(after.bottom - before.bottom) < 1
+  })()`))
+  await clickElement(minimumInput)
+  await send('Input.insertText', { text: '100.01' })
+  await clickElement(byAriaLabel('Guardar corte'))
+  check('Pago mínimo: valida el importe del corte', await hasText('Escribe un pago mínimo válido'))
+  await clickElement(minimumInput)
+  await evaluate(`(${minimumInput}).select()`)
+  await send('Input.insertText', { text: '25.50' })
+  await clickElement(byAriaLabel('Guardar corte'))
+  check('Pago mínimo: guarda y muestra el importe cubierto', await waitFor('mínimo cubierto', `
+    document.body.innerText.includes('Mínimo cubierto') && document.body.innerText.includes('$25.50')
+  `))
 
   await send('Page.navigate', { url: `${BASE}/movimientos` })
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: delayHistoryScript })
@@ -1464,7 +1571,49 @@ try {
     return heights.length > 1 && Math.max(...heights) - Math.min(...heights) < 1
   })()`
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
-  check('Calendario de escritorio: todas las semanas tienen la misma altura', await evaluate(equalCalendarWeeks))
+  check('Calendario de escritorio: días uniformes que aprovechan el alto incluso con más contenido', await evaluate(`(() => {
+    const days = [...document.querySelectorAll('.calendar-day, .calendar-adjacent-day')]
+    const first = days[0].getBoundingClientRect()
+    const uniform = height => days.every(day => {
+      const rect = day.getBoundingClientRect()
+      return Math.abs(rect.width - first.width) < 1 && Math.abs(rect.height - height) < 1
+    })
+    const month = document.querySelector('.calendar-month').getBoundingClientRect()
+    const detail = document.querySelector('.calendar-day-details').getBoundingClientRect()
+    if (!uniform(first.height) || first.height < 64 || Math.abs(month.bottom - detail.bottom) > 1 ||
+        innerHeight - month.bottom > 32) return false
+    const extra = document.createElement('span')
+    extra.style.minHeight = first.width * 2 + 'px'
+    days[0].append(extra)
+    try {
+      const expanded = days[0].getBoundingClientRect().height
+      return Math.abs(expanded - first.height) < 1 && uniform(expanded)
+    } finally {
+      extra.remove()
+    }
+  })()`))
+  check('Calendario de escritorio: cada semana está alineada con sus siete días', await evaluate(`(() => {
+    const grid = document.querySelector('.calendar-grid')
+    const days = [...grid.querySelectorAll('.calendar-day, .calendar-adjacent-day')]
+    const weeks = [...grid.querySelectorAll('.calendar-week')]
+    return weeks.every((week, index) => {
+      const row = week.getBoundingClientRect()
+      return days.slice(index * 7, index * 7 + 7).every(day => {
+        const cell = day.getBoundingClientRect()
+        return Math.abs(cell.top - row.top) < 1 && Math.abs(cell.height - row.height) < 1
+      })
+    })
+  })()`))
+  check('Calendario de escritorio: el mes completo cabe junto al detalle', await evaluate(`(() => {
+    const layout = document.querySelector('.calendar-layout-grid').getBoundingClientRect()
+    const month = document.querySelector('.calendar-month').getBoundingClientRect()
+    const detail = document.querySelector('.calendar-day-details').getBoundingClientRect()
+    const widths = [...document.querySelectorAll('.calendar-weekday')].map(day => day.getBoundingClientRect().width)
+    const week = document.querySelector('.calendar-week').getBoundingClientRect()
+    return month.bottom <= innerHeight && month.top >= 0 && detail.right <= layout.right + 1 &&
+      detail.left >= month.right && widths.length === 7 && Math.max(...widths) - Math.min(...widths) < 1 &&
+      week.width < Math.min(...widths)
+  })()`))
   check('Calendario: números de semana a la derecha y encabezado con espacio vertical', await evaluate(`(() => {
     const weekday = document.querySelector('.calendar-weekday')
     const week = document.querySelector('.calendar-week')
@@ -1513,7 +1662,32 @@ try {
     nombre.closest('.calendar-card-payment').style.removeProperty('width')
     return ok
   })()`))
+  check('Calendario de escritorio: el nombre y el importe de un corte pagado se tachan', await evaluate(`(() => {
+    const paid = document.querySelector('.calendar-card-payment[data-paid="true"]')
+    const pending = document.querySelector('.calendar-card-payment:not([data-paid])')
+    return paid?.closest('.calendar-day').getAttribute('aria-label').includes('Pagado') &&
+      [...paid.children].every(item => getComputedStyle(item).textDecorationLine === 'line-through') &&
+      !!pending && getComputedStyle(pending.firstElementChild).textDecorationLine === 'none'
+  })()`))
+  const dayWithPayment = `document.querySelector('.calendar-card-payment').closest('.calendar-day')`
+  await clickElement(dayWithPayment)
+  check('Calendario: el pago se distingue del fondo del día seleccionado', await evaluate(`(() => {
+    const day = ${dayWithPayment}
+    const dayStyle = getComputedStyle(day)
+    const paymentStyle = getComputedStyle(day.querySelector('.calendar-card-payment'))
+    return day.getAttribute('aria-pressed') === 'true' &&
+      dayStyle.backgroundColor !== paymentStyle.backgroundColor &&
+      dayStyle.borderTopColor === paymentStyle.color
+  })()`))
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 600, deviceScaleFactor: 2, mobile: true })
+  check('Calendario móvil: el punto de un pago registrado es hueco', await evaluate(`(() => {
+    const paid = document.querySelector('.calendar-marker[data-paid="true"]')
+    const pending = document.querySelector('.calendar-marker[data-concept="payment"]:not([data-paid])')
+    if (!paid || !pending) return false
+    const outline = getComputedStyle(paid)
+    return outline.backgroundColor === 'rgba(0, 0, 0, 0)' && outline.boxShadow.includes('inset') &&
+      getComputedStyle(pending).backgroundColor !== outline.backgroundColor
+  })()`))
   check('Calendario móvil: todas las semanas tienen la misma altura', await evaluate(equalCalendarWeeks))
   check('Calendario móvil: muestra una barra en lugar del importe de gastos', await evaluate(`(() => {
     const day = ${firstCalendarDay}
@@ -1521,7 +1695,63 @@ try {
     return bar?.getBoundingClientRect().width > 0 && getComputedStyle(day.querySelector('.calendar-expense')).display === 'none'
   })()`))
   await clickElement(firstCalendarDay)
+  const firstCalendarDayIsToday = await evaluate(`(${firstCalendarDay}).getAttribute('aria-current') === 'date'`)
+  if (firstCalendarDayIsToday) await clickElement("document.querySelector('.calendar-day:not([aria-current=date])')")
+  check('Calendario: hoy conserva el realce al seleccionar otra fecha', await evaluate(`(() => {
+    const today = document.querySelector('.calendar-day[aria-current="date"]')
+    if (!today) return false
+    const selected = document.querySelector('.calendar-day[aria-pressed="true"]')
+    const currentBadge = today.querySelector('.calendar-day-number')
+    const otherBadge = [...document.querySelectorAll('.calendar-day')].find(day => day !== today)
+      ?.querySelector('.calendar-day-number')
+    return today !== selected && currentBadge && otherBadge &&
+      currentBadge.offsetWidth === currentBadge.offsetHeight &&
+      getComputedStyle(selected).backgroundColor === getComputedStyle(today).backgroundColor &&
+      getComputedStyle(currentBadge).backgroundColor !== getComputedStyle(otherBadge).backgroundColor &&
+      getComputedStyle(currentBadge).backgroundColor !== 'rgba(0, 0, 0, 0)'
+  })()`))
+  if (firstCalendarDayIsToday) await clickElement(firstCalendarDay)
   check('Calendario: suma los gastos del primer día', await hasText('$205.00', 'Compra con tarjeta', 'Compra de prueba'))
+  const calendarFits = `(() => {
+    const screen = document.querySelector('.screen-scroll')
+    const rect = selector => document.querySelector(selector).getBoundingClientRect()
+    const month = rect('.calendar-month')
+    const detail = rect('.calendar-day-details')
+    const nav = rect('.primary-nav')
+    return screen.scrollHeight <= screen.clientHeight + 1 && screen.scrollWidth <= screen.clientWidth + 1 &&
+      month.bottom <= detail.top && detail.height >= 110 && detail.bottom <= nav.top &&
+      rect('.movement-launcher').bottom <= month.top &&
+      [...document.querySelectorAll('.calendar-day')].every(day => {
+        const bounds = day.getBoundingClientRect()
+        return bounds.height >= 28 && bounds.bottom <= month.bottom
+      })
+  })()`
+  check('Calendario móvil: mes y detalle encima de la navegación sin desplazar la página', await evaluate(calendarFits))
+  check('Calendario: un día con muchos movimientos solo desplaza la lista', await evaluate(`(() => {
+    const list = document.querySelector('.calendar-detail-groups')
+    const month = document.querySelector('.calendar-month')
+    const heading = document.querySelector('.calendar-detail-heading')
+    const top = month.getBoundingClientRect().top
+    const dateTop = heading.getBoundingClientRect().top
+    const extra = list.firstElementChild.cloneNode(true)
+    list.append(extra)
+    try {
+      list.scrollTop = list.scrollHeight
+      return list.scrollTop > 0 && month.getBoundingClientRect().top === top &&
+        heading.getBoundingClientRect().top === dateTop && ${calendarFits}
+    } finally {
+      extra.remove()
+      list.scrollTop = 0
+    }
+  })()`))
+  for (let i = 0; i < 12 && !await evaluate("document.querySelectorAll('.calendar-week').length === 6"); i++) {
+    await clickElement(byAriaLabel('Mes siguiente'))
+  }
+  check('Calendario móvil: las seis semanas caben con el detalle', await evaluate(`
+    document.querySelectorAll('.calendar-week').length === 6 && ${equalCalendarWeeks} && ${calendarFits}
+  `))
+  await clickElement(byAriaLabel('Hoy'))
+  await clickElement(firstCalendarDay)
   const expenseFilter = "[...document.querySelectorAll('label')].find(label => label.textContent.trim() === 'Gastos')?.querySelector('input')"
   await clickElement(expenseFilter)
   check('Calendario: ocultar gastos actualiza el detalle', await hasText('Sin actividad para los conceptos visibles.'))
@@ -1531,7 +1761,20 @@ try {
   check('Calendario: mantiene la selección de conceptos al cambiar de mes', await evaluate(`!(${expenseFilter}).checked`))
   await clickElement(expenseFilter)
 
+  await clickElement(firstCalendarDay)
+  const openDay = `document.querySelector('.calendar-day-details [aria-label^="Ver movimientos del"]')`
+  await evaluate(`(${openDay}).scrollIntoView({ block: 'center' })`)
+  await clickElement(openDay)
+  await waitFor('movimientos del día', `location.pathname === '/movimientos' && !!(${pendingRow})`)
+  check('Calendario: abre solo los movimientos del primer día', await evaluate(`
+    !!document.querySelector('.screen-scroll a[href="/movimientos/smoke-card-1"]') &&
+    !!document.querySelector('.screen-scroll a[href="/movimientos/smoke-card-2"]') &&
+    !document.querySelector('.screen-scroll a[href="/movimientos/smoke-card-3"]')
+  `))
+
   await clickElement(byAriaLabel('Más'))
+  await waitFor('menú Más visible', `!!document.querySelector('[data-more-screen] > .screen-frame')`)
+  await evaluate(`Promise.all(document.querySelector('[data-more-screen] > .screen-frame').getAnimations().map(animation => animation.finished))`)
   await clickElement(`document.querySelector('a[aria-label="Presupuestos"]')`)
   await waitFor('selector de resumen presupuestario', `!!(${byAriaLabel('Ver resumen por')})`)
   await clickElement(byAriaLabel('Ver resumen por'))
@@ -1543,6 +1786,8 @@ try {
   check('Presupuestos: suma por grupo y muestra las categorías sin asignar', await hasText('Esenciales', '$190.00 gastado', 'Deseos', 'Sin asignar'))
 
   await clickElement(byAriaLabel('Más'))
+  await waitFor('menú Más visible', `!!document.querySelector('[data-more-screen] > .screen-frame')`)
+  await evaluate(`Promise.all(document.querySelector('[data-more-screen] > .screen-frame').getAnimations().map(animation => animation.finished))`)
   await clickElement(`document.querySelector('a[aria-label="Ajustes"]')`)
   await waitFor('ajustes visibles', `!!(${byAriaLabel('Categorías')})`)
   await clickElement(byAriaLabel('Categorías'))

@@ -1,6 +1,6 @@
 import { Text, YStack } from 'tamagui'
 
-import { useTheme } from '@/hooks/useTheme'
+import { palette } from '@/constants/webTheme'
 
 export type DonutSlice = {
   label: string
@@ -27,7 +27,6 @@ export function DonutChart({
   centerLabel,
   centerValue,
 }: Props) {
-  const { colors } = useTheme()
   const radius = (size - strokeWidth) / 2
   const circumference = 2 * Math.PI * radius
   const total = data.reduce((sum, d) => sum + d.value, 0)
@@ -62,7 +61,7 @@ export function DonutChart({
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke={colors.border}
+            stroke={palette.border}
             strokeWidth={strokeWidth}
             fill="transparent"
           />

@@ -1,15 +1,20 @@
+import { palette } from '@/constants/webTheme'
 import type { ReactNode } from 'react'
 import { Text, XStack } from 'tamagui'
 
 import { AppIcon } from '@/components/ui/Icon'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
-import { palette } from '@/constants/theme'
 import { COMPACT_CONTROL_HEIGHT, CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import { DEFAULT_COMMITMENT_ORDER, type CommitmentOrder } from '@/utils/commitmentFilters'
 
 const CRITERIA = [
   { key: 'date', label: 'Inicio' },
   { key: 'end', label: 'Término' },
+] as const
+
+const CARD_CRITERIA = [
+  { key: 'date', label: 'Corte' },
+  { key: 'end', label: 'Vencimiento' },
 ] as const
 
 const DIRECTION_LABELS = {
@@ -19,10 +24,11 @@ const DIRECTION_LABELS = {
   'end-desc': 'Más lejanos',
 } satisfies Record<CommitmentOrder, string>
 
-export function CommitmentSortControl({ value, onChange, trailingAction }: {
+export function CommitmentSortControl({ value, onChange, trailingAction, cardStatements = false }: {
   value: CommitmentOrder
   onChange: (value: CommitmentOrder) => void
   trailingAction: ReactNode
+  cardStatements?: boolean
 }) {
   const criterion = value.startsWith('date-') ? 'date' : 'end'
   const ascending = value.endsWith('-asc')
@@ -35,7 +41,7 @@ export function CommitmentSortControl({ value, onChange, trailingAction }: {
       <XStack gap="$xs" alignItems="center" flexWrap="wrap" maxWidth="100%">
         <SegmentedControl
           label="Criterio de orden"
-          options={CRITERIA}
+          options={cardStatements ? CARD_CRITERIA : CRITERIA}
           value={criterion}
           onChange={(next) => {
             if (next !== criterion) onChange(next === 'date' ? DEFAULT_COMMITMENT_ORDER : 'end-asc')

@@ -14,6 +14,8 @@ import {
   BreakdownItemInput,
   Budget,
   Category,
+  CardPayment,
+  CardStatement,
   CategoryClassification,
   CategoryGroup,
   Household,
@@ -89,6 +91,12 @@ type DataContextValue = {
   saveCategoryClassification: (classification: CategoryClassification) => Promise<void>;
   deleteCategoryClassification: (id: string) => Promise<void>;
   paymentMethods: PaymentMethod[];
+  cardStatements: CardStatement[];
+  cardStatementsError: boolean;
+  addCardPayment: (statement: Omit<CardStatement, 'payments'>, payment: CardPayment) => Promise<void>;
+  updateCardPayment: (payment: CardPayment) => Promise<void>;
+  deleteCardPayment: (id: string) => Promise<void>;
+  saveCardStatement: (statement: Omit<CardStatement, 'payments'>, exists: boolean) => Promise<void>;
   transactions: Transaction[];
   budgets: Budget[];
   /** Servicios/suscripciones recurrentes (proyecciones, no movimientos) */
@@ -161,6 +169,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [categoryGroups, setCategoryGroups] = useState<CategoryGroup[]>([]);
   const [categoryClassifications, setCategoryClassifications] = useState<CategoryClassification[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
+  const [cardStatements, setCardStatements] = useState<CardStatement[]>([]);
+  const [cardStatementsError, setCardStatementsError] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [recurringCharges, setRecurringCharges] = useState<RecurringCharge[]>([]);
@@ -204,7 +214,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const loadAll = useCallback(async () => {
     if (!user) return;
 
-    const [membershipRes, catRes, pmRes, txRes, budgetRes, recurringRes, groupRes, classificationRes] = await Promise.all([
+    const [membershipRes, catRes, pmRes, txRes, budgetRes, cardStatementsRes, recurringRes, groupRes, classificationRes] = await Promise.all([
       supabase
         .from('household_members')
         .select('household_id, user_id, role, joined_at')
@@ -218,6 +228,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         .select('*, operation:operations(*, details:operation_details(*)), payment_method:payment_methods(*)')
         .order('created_at', { ascending: false }),
       supabase.from('budgets').select('*, category:categories(*)'),
+      supabase.from('card_statements')
+        .select('*, payments:card_payments(id, amount, paid_on)'),
       supabase
         .from('recurring_charges')
         .select('*, category:categories(*), payment_method:payment_methods(*)')
@@ -328,6 +340,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       })),
     })));
     setPaymentMethods(pms);
+    setCardStatements(cardStatementsRes.data ?? []);
+    setCardStatementsError(Boolean(cardStatementsRes.error));
     setTransactions(rows.flatMap((row) => {
       const operation = loadedOperations.get(row.operation_id);
       if (!operation) return [];
@@ -347,6 +361,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setCategoryGroups([]);
       setCategoryClassifications([]);
       setPaymentMethods([]);
+      setCardStatements([]);
+      setCardStatementsError(false);
       setTransactions([]);
       setBudgets([]);
       setRecurringCharges([]);
@@ -507,6 +523,39 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       categoryGroups,
       categoryClassifications,
       paymentMethods,
+      cardStatements,
+      cardStatementsError,
+      addCardPayment: async (statement, payment) => {
+        const { error } = await supabase.rpc('record_card_payment', {
+          p_id: payment.id, p_method: statement.payment_method_id,
+          p_closing: statement.closing_date, p_due: statement.due_date,
+          p_amount_due: statement.amount_due, p_amount: payment.amount, p_paid_on: payment.paid_on,
+          ...(statement.minimum_payment != null && { p_minimum_payment: statement.minimum_payment }),
+        });
+        if (error) throw new Error('No se pudo registrar el abono. Revisa los datos e intenta de nuevo.');
+        await loadAll();
+      },
+      updateCardPayment: async ({ id, amount, paid_on }) => {
+        const { data, error } = await supabase.from('card_payments')
+          .update({ amount, paid_on }).eq('id', id).select('id').maybeSingle();
+        if (error || !data) throw new Error('No se pudo actualizar el abono. Recarga la página.');
+        await loadAll();
+      },
+      deleteCardPayment: async (id) => {
+        const { error } = await supabase.from('card_payments').delete().eq('id', id);
+        if (error) throw new Error('No se pudo eliminar el abono. Intenta de nuevo.');
+        await loadAll();
+      },
+      saveCardStatement: async (statement, exists) => {
+        const { payment_method_id, closing_date, ...amountsAndDueDate } = statement;
+        const table = supabase.from('card_statements');
+        const query = exists
+          ? table.update(amountsAndDueDate).eq('payment_method_id', payment_method_id).eq('closing_date', closing_date)
+          : table.insert(statement);
+        const { data, error } = await query.select('closing_date').maybeSingle();
+        if (error || !data) throw new Error('No se pudo guardar el corte. Recarga la página.');
+        await loadAll();
+      },
       transactions,
       budgets,
       recurringCharges,
@@ -853,6 +902,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       categoryGroups,
       categoryClassifications,
       paymentMethods,
+      cardStatements,
+      cardStatementsError,
       transactions,
       budgets,
       recurringCharges,

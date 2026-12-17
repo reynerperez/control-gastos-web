@@ -1,8 +1,10 @@
+import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
+import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CardRecommendation } from '@/components/dashboard/CardRecommendation'
 import { NotificationPrompt } from '@/components/dashboard/NotificationPrompt'
@@ -12,7 +14,6 @@ import { AppIcon } from '@/components/ui/Icon'
 import { MonthSelector } from '@/components/ui/MonthSelector'
 import { ProgressBar } from '@/components/ui/ProgressBar'
 import { TransactionLink } from '@/components/ui/TransactionLink'
-import { palette } from '@/constants/theme'
 import { CONTROL_HEIGHT, TYPO, CSS_TRANSITION } from '@/constants/ui'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { isWithinPeriod, usePeriod } from '@/contexts/PeriodContext'
@@ -42,7 +43,7 @@ import {
  */
 export default function DashboardScreen() {
   const navigate = useNavigate()
-  const { transactions, budgets, paymentMethods, recurringCharges, loading, refreshing, refresh } =
+  const { transactions, budgets, paymentMethods, recurringCharges, cardStatements, cardStatementsError, loading, refreshing, refresh } =
     useData()
   const { period, bounds } = usePeriod()
   const { openPeriodPicker } = useModals()
@@ -51,8 +52,10 @@ export default function DashboardScreen() {
   const monthKey = toMonthKey(period.month)
 
   const hasCreditCards = useMemo(
-    () => paymentMethods.some((method) => isFinancedPaymentMethod(method.type) && method.closing_day != null),
-    [paymentMethods]
+    () => cardStatements.length > 0 || paymentMethods.some(
+      (method) => isFinancedPaymentMethod(method.type) && method.closing_day != null
+    ),
+    [paymentMethods, cardStatements.length]
   )
 
   // Próximos pagos reales: movimientos + MSI + recurrentes por tarjeta.
@@ -62,9 +65,11 @@ export default function DashboardScreen() {
         paymentMethods,
         transactions,
         recurringCharges,
+        cardStatements,
         holidays,
+        includeOverdue: true,
       }),
-    [paymentMethods, transactions, recurringCharges, holidays]
+    [paymentMethods, transactions, recurringCharges, cardStatements, holidays]
   )
 
   // Filas efectivas: la compra a MSI es informativa en su mes y cada
@@ -139,6 +144,7 @@ export default function DashboardScreen() {
           <MonthSelector onOpenPicker={openPeriodPicker} />
         </YStack>
         <XStack
+          className="field-control"
           width={CONTROL_HEIGHT}
           height={CONTROL_HEIGHT}
           alignItems="center"
@@ -160,71 +166,28 @@ export default function DashboardScreen() {
       <NotificationPrompt />
 
       {/* Balance del periodo */}
-      <Card
-        backgroundColor={palette.primary + '0F'}
-        borderColor={palette.primary + '33'}
-        gap="$md"
-        shadowColor={palette.primary}
-        shadowOpacity={0.1}
-        shadowRadius={20}
-        shadowOffset={{ width: 0, height: 8 }}>
-        <XStack gap="$xl" flexWrap="wrap" alignItems="center">
-          <YStack gap="$sm" flexGrow={1} flexBasis={240} minWidth={0}>
-            <Text fontSize={13} fontWeight="600" color="$textSecondary">
-              {period.mode === 'month' ? 'Balance del mes' : 'Balance del periodo'}
-            </Text>
-            <Text fontSize={34} fontWeight="800" letterSpacing={-0.8} color="$text">
-              {formatCurrency(balance)}
-            </Text>
-          </YStack>
-          <XStack justifyContent="space-between" gap="$lg" flexGrow={1} flexBasis={240} minWidth={0}>
-            <XStack alignItems="center" gap="$sm">
-              <YStack
-                width={32}
-                height={32}
-                borderRadius="$full"
-                alignItems="center"
-                justifyContent="center"
-                backgroundColor="$surfaceHover">
-                <AppIcon name="arrow-down" size={16} color={palette.income} />
-              </YStack>
-              <YStack>
-                <Text fontSize={12} fontWeight="600" color="$textSecondary">
-                  Ingresos
-                </Text>
-                <Text fontSize={16} fontWeight="800" color="$income">
-                  {formatCurrency(income)}
-                </Text>
-              </YStack>
-            </XStack>
-
-            <XStack alignItems="center" gap="$sm">
-              <YStack
-                width={32}
-                height={32}
-                borderRadius="$full"
-                alignItems="center"
-                justifyContent="center"
-                backgroundColor="$surfaceHover">
-                <AppIcon name="arrow-up" size={16} color={palette.expense} />
-              </YStack>
-              <YStack>
-                <Text fontSize={12} fontWeight="600" color="$textSecondary">
-                  Gastos
-                </Text>
-                <Text fontSize={16} fontWeight="800" color="$expense">
-                  {formatCurrency(expense)}
-                </Text>
-              </YStack>
-            </XStack>
-          </XStack>
-        </XStack>
-      </Card>
+      <div className="balance-summary">
+        <section>
+          <span>{period.mode === 'month' ? 'Balance del mes' : 'Balance del periodo'}</span>
+          <strong>{formatCurrency(balance)}</strong>
+        </section>
+        <section data-metric="income">
+          <span><AppIcon name="arrow-down" size={17} color={palette.income} />Ingresos</span>
+          <strong>{formatCurrency(income)}</strong>
+        </section>
+        <section data-metric="expense">
+          <span><AppIcon name="arrow-up" size={17} color={palette.expense} />Gastos</span>
+          <strong>{formatCurrency(expense)}</strong>
+        </section>
+      </div>
 
       <CardRecommendation paymentMethods={paymentMethods} holidays={holidays} loading={loading} />
 
       {/* Próximos pagos de tarjetas */}
-      {hasCreditCards ? <UpcomingPaymentsSection payments={upcomingCardPayments} /> : null}
+      {hasCreditCards && (
+        <UpcomingPaymentsSection payments={upcomingCardPayments} unavailable={cardStatementsError}
+          onManage={() => navigate('/compromisos?vista=pagos')} />
+      )}
 
       {/* Gastos por categoría */}
       <XStack gap="$lg" alignItems="flex-start" flexWrap="wrap">
@@ -357,7 +320,7 @@ export default function DashboardScreen() {
                           paddingHorizontal={6}
                           paddingVertical={1}
                           borderRadius="$full"
-                          backgroundColor={categoryColor + '1A'}>
+                          backgroundColor={translucent(categoryColor, 10)}>
                           <Text
                             fontSize={10}
                             fontWeight="600"
@@ -387,7 +350,7 @@ export default function DashboardScreen() {
                             paddingHorizontal={6}
                             paddingVertical={1}
                             borderRadius="$full"
-                            backgroundColor={palette.muted + '14'}>
+                            backgroundColor={translucent(palette.muted, 8)}>
                             <Text
                               fontSize={9.5}
                               fontWeight="800"
@@ -402,7 +365,7 @@ export default function DashboardScreen() {
                             fontWeight="800"
                             textTransform="uppercase"
                             letterSpacing={0.4}
-                            color="$warning">
+                            color={palette.warningText}>
                             Pendiente
                           </Text>
                         ) : null}
@@ -484,15 +447,22 @@ export default function DashboardScreen() {
   )
 }
 
-function UpcomingPaymentsSection({ payments }: { payments: UpcomingCardPayment[] }) {
+function UpcomingPaymentsSection({ payments, unavailable, onManage }: {
+  payments: UpcomingCardPayment[]
+  unavailable: boolean
+  onManage: () => void
+}) {
   const [next, ...rest] = payments
 
   return (
     <YStack gap="$md">
-      <Text {...TYPO.section} color="$text">
-        Próximos pagos de tarjetas
-      </Text>
-      {!next ? (
+      <XStack gap="$sm" alignItems="center" flexWrap="wrap" justifyContent="space-between">
+        <Text {...TYPO.section} color="$text">Próximos pagos de tarjetas</Text>
+        <Button title="Ver pagos" size="sm" variant="secondary" onPress={onManage} />
+      </XStack>
+      {unavailable ? (
+        <Card><Text color="$textSecondary">No se pudieron cargar los saldos de los cortes.</Text></Card>
+      ) : !next ? (
         <Card>
           <EmptyState
             icon="card-outline"
@@ -503,7 +473,7 @@ function UpcomingPaymentsSection({ payments }: { payments: UpcomingCardPayment[]
         <Card noPadding overflow="hidden">
           <CardPaymentFeatured payment={next} />
           {rest.map((payment) => (
-            <CardPaymentRow key={payment.card.id} payment={payment} />
+            <CardPaymentRow key={`${payment.card.id}:${payment.period.key}`} payment={payment} />
           ))}
         </Card>
       )}
@@ -512,8 +482,13 @@ function UpcomingPaymentsSection({ payments }: { payments: UpcomingCardPayment[]
 }
 
 function CardPaymentFeatured({ payment }: { payment: UpcomingCardPayment }) {
+  const overdue = payment.daysUntilDue < 0
+  const minimumOverdue = overdue && payment.minimumRemaining !== 0
+  const methodColor = getPaymentMethodColor(payment.card.type)
+  const accent = minimumOverdue ? palette.expense : methodColor
+
   return (
-    <YStack gap="$md" padding="$lg" backgroundColor={palette.primary + '0A'}>
+    <YStack gap="$md" padding="$lg" backgroundColor={translucent(accent, 4)}>
       <XStack alignItems="flex-start" justifyContent="space-between" gap="$md">
         <XStack alignItems="center" gap="$md" flex={1} minWidth={0}>
           <YStack
@@ -522,9 +497,9 @@ function CardPaymentFeatured({ payment }: { payment: UpcomingCardPayment }) {
             borderRadius="$md"
             alignItems="center"
             justifyContent="center"
-            backgroundColor={palette.primary + '1A'}
+            backgroundColor={translucent(methodColor, 13)}
             flexShrink={0}>
-            <AppIcon name="card" size={21} color={palette.primary} />
+            <AppIcon name="card" size={21} color={methodColor} />
           </YStack>
           <YStack flex={1} minWidth={0} gap={2}>
             <Text
@@ -532,8 +507,8 @@ function CardPaymentFeatured({ payment }: { payment: UpcomingCardPayment }) {
               fontWeight="800"
               textTransform="uppercase"
               letterSpacing={0.7}
-              color="$primary">
-              Próximo pago
+              color={minimumOverdue ? '$expense' : '$primary'}>
+              {minimumOverdue ? 'Pago vencido' : overdue ? 'Saldo pendiente' : 'Próximo pago'}
             </Text>
             <Text
               fontSize={17}
@@ -556,13 +531,18 @@ function CardPaymentFeatured({ payment }: { payment: UpcomingCardPayment }) {
             style={{ fontVariantNumeric: 'tabular-nums' }}>
             {formatCurrency(payment.amount)}
           </Text>
+          {payment.minimumRemaining != null && (
+            <Text fontSize={11} color="$textSecondary">
+              {payment.minimumRemaining === 0 ? 'Mínimo cubierto' : `Falta para el mínimo: ${formatCurrency(payment.minimumRemaining)}`}
+            </Text>
+          )}
           {isEstimatedPayment(payment) ? (
             <Text
               fontSize={9}
               fontWeight="800"
               textTransform="uppercase"
               letterSpacing={0.4}
-              color="$warning">
+              color={palette.warningText}>
               Estimado
             </Text>
           ) : null}
@@ -571,14 +551,14 @@ function CardPaymentFeatured({ payment }: { payment: UpcomingCardPayment }) {
 
       <XStack alignItems="center" gap="$sm" flexWrap="wrap">
         <XStack alignItems="center" gap={5}>
-          <AppIcon name="calendar-outline" size={13} color={palette.primary} />
+          <AppIcon name="calendar-outline" size={13} color={accent} />
           <Text fontSize={12} fontWeight="700" color="$text">
-            Vence {formatDateLabel(toISODate(payment.period.dueDate))}
+            {overdue ? 'Venció' : 'Vence'} {formatDateLabel(toISODate(payment.period.dueDate))}
           </Text>
         </XStack>
-        <Text fontSize={11} color="$tabIconDefault">
-          · {formatDueHint(payment.daysUntilDue)}
-        </Text>
+        {!overdue && (
+          <Text fontSize={11} color="$tabIconDefault">· {formatDueHint(payment.daysUntilDue)}</Text>
+        )}
         <Text fontSize={11} color="$tabIconDefault">
           · Corte {formatDateLabel(toISODate(payment.period.closingDate))}
         </Text>
@@ -588,6 +568,9 @@ function CardPaymentFeatured({ payment }: { payment: UpcomingCardPayment }) {
 }
 
 function CardPaymentRow({ payment }: { payment: UpcomingCardPayment }) {
+  const methodColor = getPaymentMethodColor(payment.card.type)
+  const overdue = payment.daysUntilDue < 0
+
   return (
     <XStack
       alignItems="center"
@@ -602,18 +585,19 @@ function CardPaymentRow({ payment }: { payment: UpcomingCardPayment }) {
         borderRadius="$full"
         alignItems="center"
         justifyContent="center"
-        backgroundColor={palette.primary + '14'}
+        backgroundColor={translucent(methodColor, 13)}
         flexShrink={0}>
-        <AppIcon name="card" size={16} color={palette.primary} />
+        <AppIcon name="card" size={16} color={methodColor} />
       </YStack>
 
       <YStack flex={1} minWidth={0} gap={2}>
         <Text fontSize={14} fontWeight="600" color="$text" numberOfLines={1}>
           {payment.card.name}
         </Text>
-        <Text fontSize={11} color="$tabIconDefault" numberOfLines={1}>
-          Vence {formatDateLabel(toISODate(payment.period.dueDate))} ·{' '}
-          {formatDueHint(payment.daysUntilDue)}
+        <Text fontSize={11} color={overdue ? '$expense' : '$tabIconDefault'} numberOfLines={1}>
+          {overdue ? 'Venció' : 'Vence'} {formatDateLabel(toISODate(payment.period.dueDate))}
+          {overdue ? ` · Corte ${formatDateLabel(toISODate(payment.period.closingDate))}`
+            : ` · ${formatDueHint(payment.daysUntilDue)}`}
         </Text>
       </YStack>
 
@@ -625,13 +609,18 @@ function CardPaymentRow({ payment }: { payment: UpcomingCardPayment }) {
           style={{ fontVariantNumeric: 'tabular-nums' }}>
           {formatCurrency(payment.amount)}
         </Text>
+        {payment.minimumRemaining != null && (
+          <Text fontSize={11} color="$textSecondary">
+            {payment.minimumRemaining === 0 ? 'Mínimo cubierto' : `Falta para el mínimo: ${formatCurrency(payment.minimumRemaining)}`}
+          </Text>
+        )}
         {isEstimatedPayment(payment) ? (
           <Text
             fontSize={9}
             fontWeight="800"
             textTransform="uppercase"
             letterSpacing={0.4}
-            color="$warning">
+            color={palette.warningText}>
             Estimado
           </Text>
         ) : null}
@@ -646,7 +635,6 @@ const isEstimatedPayment = (payment: UpcomingCardPayment) =>
 
 /** Texto relativo corto para la fecha límite. */
 const formatDueHint = (days: number) => {
-  if (days < 0) return 'vencido'
   if (days === 0) return 'hoy'
   if (days === 1) return 'mañana'
   return `en ${days} días`

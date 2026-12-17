@@ -1,12 +1,33 @@
-import { Colors, type ThemeColors } from '@/constants/theme'
+import { createContext, useContext, useLayoutEffect, useState } from 'react'
+import { palettes } from '@/constants/webTheme'
 
-/**
- * hooks/useTheme.ts — versión web.
- *
- * La app web es dark-only: `colors` siempre devuelve la paleta del tema
- * oscuro de `tamagui.config.ts` (misma firma que la app móvil, para poder
- * copiar componentes entre ambos proyectos sin cambios).
- */
-export function useTheme(): { colors: ThemeColors; scheme: 'light' | 'dark' } {
-  return { colors: Colors.dark, scheme: 'dark' }
+type Scheme = keyof typeof palettes
+const key = 'cg:appearance'
+export const AppearanceContext = createContext<{
+  scheme: Scheme
+  setScheme: (scheme: Scheme) => void
+} | null>(null)
+
+export function useAppearanceSettings() {
+  const [scheme, setScheme] = useState<Scheme>(() => {
+    try { return localStorage.getItem(key) === 'light' ? 'light' : 'dark' }
+    catch { return 'dark' }
+  })
+
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.dataset.appearance = scheme
+    root.style.colorScheme = scheme
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', palettes[scheme].background)
+    try { localStorage.setItem(key, scheme) }
+    catch { /* En navegación privada se conserva durante la sesión. */ }
+  }, [scheme])
+
+  return { scheme, setScheme }
+}
+
+export function useTheme() {
+  const value = useContext(AppearanceContext)
+  if (!value) throw new Error('Falta el proveedor de apariencia.')
+  return value
 }

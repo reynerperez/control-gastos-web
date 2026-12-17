@@ -15,6 +15,7 @@ export function SegmentedControl<Value extends string>({
 }) {
   return (
     <XStack
+      className="segmented-control"
       role="group"
       aria-label={label}
       gap={2}

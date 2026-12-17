@@ -6,18 +6,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#222222" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#10151D" />
     <meta name="description" content="Control de gastos personal — dashboard, movimientos y presupuestos." />
     <title>Control de Gastos</title>
     <style>
-      /* Evita el flash blanco antes de que monte React (dark mode) */
-      html,
-      body {
+      /* Color inicial antes de montar React. */
+      html[data-appearance="light"] { background-color: #F3F5F8; }
+      html {
         margin: 0;
-        background-color: #222222;
+        background-color: #10151D;
       }
     </style>
+    <script>
+      try {
+        if (localStorage.getItem('cg:appearance') === 'light') document.documentElement.dataset.appearance = 'light'
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

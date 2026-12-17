@@ -1,14 +1,14 @@
+import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { formatPaymentMethodName, getPaymentMethodColor, getPaymentMethodLabel } from '@/utils/paymentMethod'
+import { formatPaymentMethodName, getPaymentMethodLabel } from '@/utils/paymentMethod'
 import { PaymentMethodEditorModal } from '@/components/settings/PaymentMethodEditorModal'
 import { BackLink } from '@/components/ui/BackLink'
 import { Card } from '@/components/ui/Card'
 import { AppIcon } from '@/components/ui/Icon'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { useData } from '@/hooks/useData'
 import { PaymentMethod } from '@/types'
@@ -88,7 +88,7 @@ export default function PaymentMethodsScreen() {
                   borderRadius="$full"
                   alignItems="center"
                   justifyContent="center"
-                  backgroundColor={getPaymentMethodColor(method.type) + '22'}>
+                  backgroundColor={translucent(getPaymentMethodColor(method.type), 13)}>
                   <AppIcon
                     name={
                       method.type === 'cash' ? 'cash-outline' : method.type === 'debit' ? 'card-outline' : 'card'

@@ -1,10 +1,10 @@
+import { palette, translucent } from '@/constants/webTheme'
 import { useEffect, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { AppIcon } from '@/components/ui/Icon'
-import { palette } from '@/constants/theme'
 import { useData } from '@/hooks/useData'
 import { configuredVapidKey, getWebPushEnvironment } from '@/utils/webPush'
 
@@ -62,8 +62,8 @@ export function NotificationPrompt() {
   return (
     <Card
       gap="$md"
-      borderColor={palette.primary + '33'}
-      backgroundColor={palette.primary + '08'}
+      borderColor={translucent(palette.primary, 20)}
+      backgroundColor={translucent(palette.primary, 3)}
       role="region"
       aria-label="Activar notificaciones">
       <XStack alignItems="center" gap="$md" flexWrap="wrap">
@@ -73,7 +73,7 @@ export function NotificationPrompt() {
           borderRadius="$full"
           alignItems="center"
           justifyContent="center"
-          backgroundColor={palette.primary + '1A'}>
+          backgroundColor={translucent(palette.primary, 10)}>
           <AppIcon name="notifications-outline" size={20} color={palette.primary} />
         </YStack>
         <YStack flex={1} minWidth={200} gap="$xs">

@@ -14,6 +14,7 @@ export function CommitmentFiltersControl({
   order,
   onOrderChange,
   children,
+  cardStatements = false,
 }: {
   paymentMethods: PaymentMethod[]
   cardIds: string[]
@@ -21,6 +22,7 @@ export function CommitmentFiltersControl({
   order: CommitmentOrder
   onOrderChange: (order: CommitmentOrder) => void
   children: ReactNode
+  cardStatements?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const cards = useMemo(() => paymentMethods.filter((method) => method.type !== 'cash'), [paymentMethods])
@@ -31,6 +33,7 @@ export function CommitmentFiltersControl({
       <XStack gap="$sm" alignItems="center" justifyContent="space-between" flexWrap="wrap">
         {children}
         <CommitmentSortControl
+          cardStatements={cardStatements}
           value={order}
           onChange={onOrderChange}
           trailingAction={<FilterButton size="sm" count={cardIds.length} onPress={() => setOpen(true)} />}

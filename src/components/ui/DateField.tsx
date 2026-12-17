@@ -1,3 +1,4 @@
+import { palette } from '@/constants/webTheme'
 import { useEffect, useRef, useState } from 'react'
 import { Input, XStack } from 'tamagui'
 
@@ -104,6 +105,7 @@ export function DateField({
     <XStack
       alignItems="center"
       gap="$sm"
+      className="field-control"
       height={CONTROL_HEIGHT}
       paddingHorizontal="$md"
       borderRadius="$md"
@@ -185,7 +187,7 @@ export function DateField({
             tabIndex={disabled ? -1 : 0}
             role="button"
             aria-label={`Abrir calendario de ${ariaLabel}`}>
-            <AppIcon name="calendar-outline" size={18} color="#8A8A8A" />
+            <AppIcon name="calendar-outline" size={18} color={palette.muted} />
           </XStack>
 
           {/* Input nativo oculto: abre el calendario del navegador */}

@@ -3,11 +3,11 @@
 Versión **web** del control de gastos personal. Se conecta a la **misma base de datos Supabase** que la app móvil (`../cotrol-gastos`), con las **mismas tablas, políticas RLS y usuario**: registras algo en el móvil y aparece aquí, y al revés.
 
 - **Stack:** React 19 + Vite 8 + TypeScript
-- **Estilos:** [Tamagui](https://tamagui.dev) v2 usando el **mismo `tamagui.config.ts`** que la app móvil (tokens y temas idénticos)
+- **Estilos:** [Tamagui](https://tamagui.dev) v2 usando el **mismo `tamagui.config.ts`** que la app móvil (tokens base compartidos)
 - **Datos/Auth:** `@supabase/supabase-js` (cliente de navegador, sesión en `localStorage`)
 - **Navegación:** `react-router-dom` (SPA)
 - **Iconos:** `react-icons/io5` (Ionicons 5, misma familia que el móvil) · **Gráficas:** SVG propio (sin dependencias)
-- **Tema:** solo modo oscuro
+- **Tema:** claro y oscuro
 
 ## Funcionalidades (paridad con la app móvil)
 
@@ -55,9 +55,10 @@ Consecuencias en los totales:
 - En Resumen, Movimientos y Presupuestos los importes de detalle se escalan a la parcialidad
   que vence en el mes (`getEntryCategoryAmounts` en el ledger web), para no contar el total de
   la compra de golpe.
-- `installments_paid` se calcula también por fecha de vencimiento: las parcialidades cuyo pago
-  ya pasó se consideran cubiertas. «Liquidar» cierra el plan (`installments_settled_at`) y
-  deja de proyectar el saldo; el pago real se registra como movimiento normal.
+- Antes del primer corte confirmado de una tarjeta, el avance de MSI se estima por
+  vencimiento y por `installments_paid`. A partir de ese corte, los pagos confirmados
+  actualizan el avance. «Liquidar» cierra el plan (`installments_settled_at`) y deja de
+  proyectar el saldo.
 - Las proyecciones **no crean filas** en la base; el saldo de cada mes incluye las
   parcialidades y cargos recurrentes que vencen en ese mes.
 
@@ -74,6 +75,28 @@ de pago, incluso cuando el ciclo empieza en el mes anterior o vence en el siguie
   actual; no se inventan cargos recurrentes del pasado ni se proyectan servicios a 2031.
 - Los filtros de categoría, búsqueda, tipo y pendientes también se aplican a las
   proyecciones.
+
+### Registro de abonos
+
+En **Compromisos → Pagos de tarjetas**, selecciona **Registrar pago** en la tarjeta.
+La primera vez, compara el total estimado y la fecha límite con tu estado de cuenta.
+Puedes ajustar ambos, añadir el mínimo o confirmar el corte sin registrar un pago.
+Si el corte ya está confirmado, elige el saldo pendiente, el mínimo restante (si se
+conoce y es menor que el saldo) u otro importe. Revisa la fecha y pulsa **Guardar pago**.
+Esto registra un pago que ya hiciste en el banco.
+
+El consumo del próximo corte aparece por separado. Desde el detalle puedes revisar
+los cortes anteriores y corregir pagos. Usa **Pago manual** para un corte que no
+aparezca en la lista.
+
+`card_statements` guarda el importe, la fecha límite y el
+pago mínimo opcional del estado de cuenta. `card_payments` guarda cada abono, que reduce
+tanto el saldo pendiente como el importe que falta para cubrir el mínimo. El saldo
+pendiente alimenta Resumen y los recordatorios. Movimientos
+muestra el abono y el saldo en el encabezado del periodo y calcula sus totales a partir
+de las compras y las parcialidades.
+
+Aplica las migraciones de pagos antes de actualizar la web y la función de recordatorios.
 
 ### Tarjetas departamentales
 
@@ -231,22 +254,23 @@ en `user_preferences` y la zona horaria de cada espacio empieza en `America/Meri
 
 ## Sistema de diseño
 
-La app es **dark-first** (Tamagui). La fuente de tokens es `src/tamagui.config.ts`; los
-helpers web (alturas, sombras, tipografía y foco) viven en `src/constants/ui.ts`.
+La web inicia en modo oscuro. **Ajustes → Apariencia** guarda la elección en este navegador.
+La web y el catálogo local (`/sandbox/`) usan `src/constants/webTheme.ts` para la paleta,
+los métodos de pago y la escala de curvas. Los temas comparten estructura y espaciado.
+Los tokens base siguen en `src/tamagui.config.ts`. Para iconos y SVG usa la paleta web,
+y para sus fondos usa `translucent`, que admite tanto variables CSS como colores de categorías.
 
-| Uso | Token | Valor (dark) |
+| Uso | Claro | Oscuro |
 | --- | --- | --- |
-| Fondo | `$background` | `#191919` |
-| Superficie | `$card` | `#222222` |
-| Hover | `$surfaceHover` | `#2A2A2A` |
-| Bordes | `$border` / `$borderStrong` | `#313131` / `#3D3D3D` |
-| Texto | `$text` / `$textSecondary` | `#EDEDED` / `#A6A6A6` |
-| Marca | `$primary` | `#7C83FF` |
-| Positivo / Negativo | `$income` / `$expense` | `#8FBF84` / `#F08A8A` |
-| Alerta | `$warning` | `#E8C468` |
+| Marca | `#39597F` | `#ADC9EB` |
+| Ingresos | `#007345` | `#7DE0AB` |
+| Gastos | `#BD203C` | `#FF929C` |
+| Crédito | `#9F67FF` | `#C3A4FF` |
+| Débito | `#FF9B00` | `#FFC659` |
+| Aviso | `#FF8500` | `#FBD06B` |
 
-- **Radios:** `xs 4` · `sm 6` · `md 8` · `lg 12` · `xl 16` · `full 999`
-  (círculos y pills usan `full`).
+- Los avisos de texto pequeño usan `warningText` para conservar contraste.
+- Los radios de controles compactos, campos, tarjetas, paneles y diálogos son 16, 20, 32, 40 y 48 px.
 - **Altura de controles:** `44px` (`CONTROL_HEIGHT`) para inputs, selects y botones.
 - **Tipografía:** Inter con la jerarquía `TYPO` (`screenTitle`, `section`, `cardTitle`,
   `body`, `caption`, `micro`, `label`, `amount`).
@@ -329,7 +353,7 @@ sed -e 's/^EXPO_PUBLIC_SUPABASE_URL=/VITE_SUPABASE_URL=/' \
 
 ```
 src/
-  main.tsx                 # TamaguiProvider (tema dark) + fuente Inter
+  main.tsx                 # TamaguiProvider (tema local) + fuente Inter
   App.tsx                  # Rutas + providers (Auth, Period, Filters, Data, Modals)
   tamagui.config.ts        # ⚠️ copia del de la app móvil (design system compartido)
   components/
@@ -390,10 +414,10 @@ La web reutiliza ficheros del proyecto Expo **como copias** (proyectos independi
 
 | Fichero | Notas |
 | --- | --- |
-| `src/tamagui.config.ts` | Copia literal. Es la fuente única del diseño (colores, spacing, radius, temas) |
+| `src/tamagui.config.ts` | Copia literal. Tokens base compartidos con Expo |
 | `src/types/index.ts` | Copia literal (tipos del modelo de datos) |
 | `src/utils/format.ts`, `src/utils/paymentMethod.ts`, `src/utils/user.ts` | Copia literal |
-| `src/utils/{bankingDates,creditCardRecommendation,installments,recurringCharges,paymentPeriods,upcomingCardPayments,movementLedger,paymentSchedule,transactionDraft,transactionAuthor,operationAmounts,transactionBreakdown}.ts` y sus pruebas | Motor compartido: fechas, calendario, MSI, totales y autor real |
+| `src/utils/{bankingDates,creditCardRecommendation,installments,recurringCharges,paymentPeriods,upcomingCardPayments,cardStatementAmounts,movementLedger,paymentSchedule,transactionDraft,transactionAuthor,operationAmounts,transactionBreakdown}.ts` y sus pruebas | Motor compartido: fechas, calendario, MSI, totales y autor real |
 | `src/constants/theme.ts` | Copia literal (deriva de `tamagui.config.ts`) |
 | `src/contexts/PeriodContext.tsx`, `src/contexts/FiltersContext.tsx` | Copia literal |
 | `src/contexts/AuthContext.tsx`, `src/hooks/useData.tsx` | Comparten la lógica de sesión y datos. El registro Web Push y el escaneo de tickets en `useData.tsx` son propios de la web. |
@@ -499,6 +523,5 @@ Este mecanismo solo aplica a la web; el móvil mantiene su configuración propia
 
 ## Limitaciones conocidas
 
-- Solo modo oscuro (por decisión de diseño).
 - El bundle ronda 1 MB (≈300 kB gzip); se puede dividir por rutas con `React.lazy` cuando haga falta.
 - El aviso de consola `missing token color ... $color` viene de que el tema personalizado no define toda la paleta que Tamagui espera; es inofensivo y también aparece en el móvil.

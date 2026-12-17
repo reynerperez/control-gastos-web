@@ -90,6 +90,8 @@ export function PeriodProvider({ children }: { children: ReactNode }) {
       label = formatMonthLabel(period.month);
     } else if (period.mode === 'all') {
       label = 'Todo el historial';
+    } else if (period.rangeStart && period.rangeStart === period.rangeEnd) {
+      label = formatDateLabel(period.rangeStart);
     } else {
       label =
         period.rangeStart && period.rangeEnd

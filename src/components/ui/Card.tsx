@@ -5,6 +5,7 @@ import { styled, YStack } from 'tamagui';
  * Usa tokens de Tamagui: $card, $border, $radius.lg, $space.lg
  */
 export const Card = styled(YStack, {
+  name: 'AppCard',
   backgroundColor: '$card',
   borderColor: '$border',
   borderWidth: 1,

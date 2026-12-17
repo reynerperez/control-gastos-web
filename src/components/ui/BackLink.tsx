@@ -1,7 +1,7 @@
+import { palette } from '@/constants/webTheme'
 import { Text, XStack } from 'tamagui'
 
 import { AppIcon } from '@/components/ui/Icon'
-import { palette } from '@/constants/theme'
 
 /** Enlace «volver» usado en las subpáginas de Ajustes */
 export function BackLink({ label = 'Ajustes', onPress }: { label?: string; onPress: () => void }) {

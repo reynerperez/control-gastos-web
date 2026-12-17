@@ -1,9 +1,9 @@
+import { palette, translucent } from '@/constants/webTheme'
 import { XStack, YStack } from 'tamagui'
 
 import { SectionLabel } from '@/components/ui/Field'
 import { AppIcon, ICON_OPTIONS } from '@/components/ui/Icon'
 import { COLOR_OPTIONS } from '@/constants/settings'
-import { palette } from '@/constants/theme'
 
 export function CategoryAppearance({ icon, color, onIcon, onColor }: {
   icon: string
@@ -51,7 +51,7 @@ export function CategoryAppearance({ icon, color, onIcon, onColor }: {
                 borderWidth={1}
                 cursor="pointer"
                 pressStyle={{ opacity: 0.7 }}
-                backgroundColor={active ? color + '22' : '$background'}
+                backgroundColor={active ? translucent(color, 13) : '$background'}
                 borderColor={active ? color : palette.borderStrong}
                 onPress={() => onIcon(option)}
                 role="button"

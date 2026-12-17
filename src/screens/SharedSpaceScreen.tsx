@@ -1,3 +1,4 @@
+import { palette } from '@/constants/webTheme'
 import { formatNumber } from '@/utils/format'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -8,7 +9,6 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Form, FormError, TextInput } from '@/components/ui/Field'
 import { AppIcon } from '@/components/ui/Icon'
-import { palette } from '@/constants/theme'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/hooks/useData'
 

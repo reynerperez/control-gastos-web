@@ -1,3 +1,4 @@
+import { palette } from '@/constants/webTheme'
 import { useRef, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -6,7 +7,6 @@ import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { FormError, SectionLabel, TextInput } from '@/components/ui/Field'
 import { AppIcon, ICON_OPTIONS } from '@/components/ui/Icon'
 import { Modal, type ModalHandle } from '@/components/ui/Modal'
-import { palette } from '@/constants/theme'
 import { SearchSelect } from '@/components/ui/SearchSelect'
 import { CategoryAppearance } from './CategoryAppearance'
 import { COLOR_OPTIONS } from '@/constants/settings'

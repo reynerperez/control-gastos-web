@@ -1,6 +1,7 @@
+import { palette } from '@/constants/webTheme'
 import { Spinner, Text, XStack } from 'tamagui'
 
-import { CONTROL_HEIGHT, shadow, CSS_TRANSITION, focusOutline } from '@/constants/ui'
+import { CONTROL_HEIGHT, CSS_TRANSITION, focusOutline } from '@/constants/ui'
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 
@@ -17,7 +18,7 @@ type Props = {
 
 /**
  * Button — botón web con estados consistentes (hover, press, loading,
- * disabled) y una sombra sutil en las acciones principales.
+ * disabled) y foco de teclado.
  */
 export function Button({
   title,
@@ -43,12 +44,11 @@ export function Button({
   const borderColor =
     variant === 'secondary' ? '$border' : variant === 'ghost' ? 'transparent' : 'transparent'
 
-  const textColor = variant === 'primary' || variant === 'danger' ? '#FFFFFF' : '$text'
-
-  const elevated = variant === 'primary' || variant === 'danger'
+  const textColor = variant === 'primary' || variant === 'danger' ? palette.onAction : '$text'
 
   return (
     <XStack
+      className={size === 'sm' ? 'action-button compact' : 'action-button'}
       flex={flex}
       flexShrink={0}
       alignItems="center"
@@ -70,7 +70,6 @@ export function Button({
       }
       pressStyle={isDisabled ? undefined : { opacity: 0.8 }}
       focusVisibleStyle={focusOutline}
-      {...(elevated && !isDisabled ? shadow.soft : {})}
       onPress={() => {
         if (!isDisabled) onPress()
       }}
@@ -89,7 +88,7 @@ export function Button({
       {loading ? (
         <Spinner
           size="small"
-          color={variant === 'primary' || variant === 'danger' ? '#FFFFFF' : '$text'}
+          color={textColor}
         />
       ) : (
         <Text fontSize={size === 'md' ? 14 : 13} fontWeight="700" color={textColor}>

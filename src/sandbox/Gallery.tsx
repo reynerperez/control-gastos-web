@@ -1,0 +1,165 @@
+import { useState } from 'react'
+import { Text, Theme, XStack, YStack } from 'tamagui'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { CollapsibleGroup } from '@/components/ui/CollapsibleGroup'
+import { DateField } from '@/components/ui/DateField'
+import { DonutChart } from '@/components/ui/DonutChart'
+import { FormError, MultilineInput, SectionLabel, TextInput } from '@/components/ui/Field'
+import { Modal } from '@/components/ui/Modal'
+import { ProgressBar } from '@/components/ui/ProgressBar'
+import { SearchSelect } from '@/components/ui/SearchSelect'
+import { SegmentedControl } from '@/components/ui/SegmentedControl'
+import { SidePeek } from '@/components/ui/SidePeek'
+import { useMobileSheet } from '@/hooks/useMobileSheet'
+import { TYPO } from '@/constants/ui'
+import { palettes } from '@/constants/webTheme'
+import { Overview } from './Overview'
+import { formatCurrency, toISODate } from '@/utils/format'
+import { methodsByTheme, modes, type Page, type Scheme } from './catalog'
+import { Foundations } from './Foundations'
+
+const variants = { primary: 'Guardar', secondary: 'Cancelar', ghost: 'Ver detalle', danger: 'Eliminar' } as const
+const sizes = [{ key: 'sm', label: 'Pequeño' }, { key: 'md', label: 'Normal' }] as const
+const states = [
+  { key: 'ready', label: 'Activo' }, { key: 'busy', label: 'Cargando' }, { key: 'disabled', label: 'Inactivo' },
+] as const
+const surfaces = { form: 'Formulario adaptable', confirm: 'Diálogo centrado', panel: 'Panel lateral' }
+type Surface = keyof typeof surfaces
+type Overlay = { scheme: Scheme; kind: Surface }
+
+function ExampleOverlay({ overlay, close }: { overlay: Overlay; close: () => void }) {
+  const mobile = useMobileSheet()
+  const [value, setValue] = useState('1250.00')
+  const { scheme, kind } = overlay
+  const title = surfaces[kind]
+  const body = kind === 'confirm'
+    ? <Text color="$text">¿Descartar los cambios de este ejemplo?</Text>
+    : <YStack gap="$sm">
+        <SectionLabel>Importe de prueba</SectionLabel>
+        <TextInput aria-label="Importe de prueba" inputMode="decimal" value={value} onChangeText={setValue} />
+        <Text color="$textSecondary" fontSize={13}>El importe se descarta al cerrar.</Text>
+      </YStack>
+  const footer = <XStack gap="$sm" flexWrap="wrap" justifyContent="flex-end">
+    <Button title="Cancelar" variant="ghost" onPress={close} />
+    <Button title={kind === 'confirm' ? 'Descartar' : 'Listo'} variant={kind === 'confirm' ? 'danger' : 'primary'} onPress={close} />
+  </XStack>
+  return <Theme name={scheme}>
+    {kind === 'panel'
+      ? <SidePeek title={title} onClose={close} footer={footer}>{body}</SidePeek>
+      : <Modal open className={mobile ? undefined : 'lab-floating'} centered={kind === 'confirm'} title={title} onClose={close} footer={footer}>{body}</Modal>}
+  </Theme>
+}
+
+export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }) {
+  const [overlay, setOverlay] = useState<Overlay | null>(null)
+  const [size, setSize] = useState<'sm' | 'md'>('md')
+  const [state, setState] = useState<typeof states[number]['key']>('ready')
+  const [action, setAction] = useState('')
+  const [amount, setAmount] = useState('1250.00')
+  const [note, setNote] = useState('')
+  const [date, setDate] = useState(() => toISODate(new Date()))
+  const [method, setMethod] = useState<string | null>('credit')
+  const [expanded, setExpanded] = useState(true)
+  const [long, setLong] = useState(false)
+  const [progress, setProgress] = useState(65)
+  const [day, setDay] = useState<number | null>(null)
+  const [paid, setPaid] = useState(false)
+  const themes: Scheme[] = mode === 'both' ? ['light', 'dark'] : [mode]
+  const invalid = !/^\d+(\.\d{0,2})?$/.test(amount) || Number(amount) <= 0
+
+  function example(scheme: Scheme) {
+    const colors = palettes[scheme]
+    const methods = methodsByTheme(scheme)
+    switch (page) {
+      case 'inicio':
+        return <Overview scheme={scheme} paid={paid} onPay={() => setPaid(!paid)} day={day} onDay={setDay} />
+      case 'botones':
+        return <>
+          <div className="lab-controls" data-size={size}>
+            <SegmentedControl label="Tamaño" options={sizes} value={size} onChange={setSize} />
+            <SegmentedControl label="Estado" options={states} value={state} onChange={setState} />
+          </div>
+          <Card className="lab-card" gap="$lg">
+            {(Object.keys(variants) as (keyof typeof variants)[]).map(variant => (
+              <XStack key={variant} gap="$sm" flexWrap="wrap" alignItems="center" justifyContent="space-between">
+                <code>{variant}</code>
+                <Button variant={variant} size={size} loading={state === 'busy'} disabled={state === 'disabled'}
+                  title={variants[variant]} onPress={() => setAction(variants[variant])} />
+              </XStack>
+            ))}
+          </Card>
+          <div className="lab-caption" role="status">{action ? 'Última acción · ' + action : 'Prueba con Tab, Enter o la barra espaciadora.'}</div>
+        </>
+      case 'campos':
+        return <YStack gap="$md">
+          <SectionLabel>Importe</SectionLabel>
+          <TextInput aria-label="Importe" value={amount} inputMode="decimal" error={invalid} onChangeText={setAmount} />
+          {invalid && <FormError>Escribe un importe mayor a cero con hasta dos decimales.</FormError>}
+          <SectionLabel>Método de pago</SectionLabel>
+          <SearchSelect ariaLabel="Método de pago" options={methods} value={method} onChange={setMethod} />
+          <SectionLabel>Fecha</SectionLabel>
+          <DateField ariaLabel="Fecha" value={date} onChange={setDate} />
+          <SectionLabel>Nota</SectionLabel>
+          <MultilineInput aria-label="Nota" placeholder="Añade una nota" value={note} onChangeText={setNote} />
+          <SectionLabel>Campo deshabilitado</SectionLabel>
+          <TextInput aria-label="Moneda" disabled value="MXN" />
+        </YStack>
+      case 'tarjetas':
+        return <>
+          <label className="lab-check"><input type="checkbox" checked={long} onChange={event => setLong(event.target.checked)} />Contenido largo</label>
+          <Card className="lab-card" gap="$sm">
+            <SectionLabel>Saldo disponible</SectionLabel>
+            <Text {...TYPO.amountLarge} color="$text" style={{ overflowWrap: 'anywhere' }}>{formatCurrency(long ? 123456789.15 : 2840)}</Text>
+            <Text color="$textSecondary">{long ? 'Cuenta compartida para los gastos y servicios del hogar' : 'Cuenta personal'}</Text>
+          </Card>
+          <CollapsibleGroup title="Movimientos" countLabel="2" expanded={expanded} onToggle={() => setExpanded(!expanded)}>
+            <YStack padding="$md" gap="$md">
+              {[['Supermercado', '−$850.00'], ['Cafetería', '−$95.00']].map(([name, total]) =>
+                <XStack key={name} flexWrap="wrap" gap="$sm" justifyContent="space-between">
+                  <Text color="$text">{name}</Text><Text color="$expense">{total}</Text>
+                </XStack>)}
+            </YStack>
+          </CollapsibleGroup>
+        </>
+      case 'indicadores':
+        return <>
+          <label className="lab-slider">Presupuesto utilizado · {progress}%
+            <input type="range" min="0" max="125" value={progress} onChange={event => setProgress(Number(event.target.value))} />
+          </label>
+          <Card className="lab-card" gap="$lg" alignItems="center">
+            <DonutChart size={160} strokeWidth={18} centerLabel="Gastos" centerValue={formatCurrency(progress * 10)}
+              data={[{ label: 'Comida', value: progress * 6, color: colors.primary }, { label: 'Transporte', value: progress * 4, color: colors.warning }]} />
+            <ProgressBar progress={progress / 100} color={colors.primary} />
+            <Text color={progress > 100 ? '$expense' : '$textSecondary'}>{progress > 100 ? 'Presupuesto excedido' : 'Dentro del presupuesto'}</Text>
+          </Card>
+        </>
+      case 'superficies':
+        return <Card className="lab-card" gap="$md">
+          {(Object.keys(surfaces) as Surface[]).map(kind => <Button key={kind} variant={kind === 'form' ? 'primary' : 'secondary'}
+            title={surfaces[kind]} onPress={() => setOverlay({ scheme, kind })} />)}
+          <Text color="$textSecondary" fontSize={13}>Prueba Escape, el botón de cierre o un toque fuera del panel.</Text>
+        </Card>
+      default:
+        return <Foundations page={page} scheme={scheme} />
+    }
+  }
+
+  return <>
+    <div className="lab-grid" data-page={page}>
+      {themes.map(scheme => (
+        <div className="lab-column" key={scheme}>
+          <Theme name={scheme}>
+            <section aria-label={'Tema ' + modes[scheme].toLowerCase()} className="lab-preview" data-theme={scheme} style={{ colorScheme: scheme }}>
+              <div className="lab-preview-title"><span><i className="lab-disc" data-mode={scheme} />{modes[scheme]}</span>
+                <a href="#colores" aria-label="Ver paleta">{(['primary', 'income', 'expense', 'credit', 'debit'] as const).map(key =>
+                  <i key={key} style={{ background: palettes[scheme][key] }} />)}</a></div>
+              {example(scheme)}
+            </section>
+          </Theme>
+        </div>
+      ))}
+    </div>
+    {overlay && <ExampleOverlay overlay={overlay} close={() => setOverlay(null)} />}
+  </>
+}

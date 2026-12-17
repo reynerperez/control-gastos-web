@@ -1,6 +1,5 @@
+import { palette } from '@/constants/webTheme'
 import { styled, View } from 'tamagui';
-
-import { palette } from '@/constants/theme';
 
 type Props = {
   progress: number; // 0..1+

@@ -1,12 +1,12 @@
+import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { useRef, useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { getPaymentMethodColor, isFinancedPaymentMethod, getPaymentMethodIcon } from '@/utils/paymentMethod'
+import { isFinancedPaymentMethod, getPaymentMethodIcon } from '@/utils/paymentMethod'
 import { Button } from '@/components/ui/Button'
 import { FormError, SectionLabel, TextInput } from '@/components/ui/Field'
 import { AppIcon } from '@/components/ui/Icon'
 import { Modal, type ModalHandle } from '@/components/ui/Modal'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { PAYMENT_TYPE_OPTIONS } from '@/constants/settings'
 import { useHolidays } from '@/contexts/HolidaysContext'
@@ -161,7 +161,7 @@ export function PaymentMethodEditorModal({
 
   const onDelete = async () => {
     if (!editing) return
-    if (!window.confirm('Las transacciones asociadas quedarán sin método de pago. ¿Eliminar?')) return
+    if (!window.confirm('¿Eliminar el método de pago? También se eliminarán sus cortes confirmados y sus abonos.')) return
     setSaving(true)
     try {
       await deletePaymentMethod(editing.id)
@@ -217,7 +217,7 @@ export function PaymentMethodEditorModal({
                 cursor="pointer"
                 pressStyle={{ opacity: 0.75 }}
                 borderColor={active ? color : palette.borderStrong}
-                backgroundColor={active ? color + '18' : '$card'}
+                backgroundColor={active ? translucent(color, 9) : '$card'}
                 role="button"
                 aria-label={`Tipo ${option.label}`}
                 aria-pressed={active}
@@ -307,7 +307,7 @@ export function PaymentMethodEditorModal({
                     borderRadius="$md"
                     borderWidth={1}
                     borderColor={active ? palette.primary : palette.borderStrong}
-                    backgroundColor={active ? palette.primary + '18' : '$card'}
+                    backgroundColor={active ? translucent(palette.primary, 9) : '$card'}
                     cursor="pointer"
                     pressStyle={{ opacity: 0.75 }}
                     style={{ transition: CSS_TRANSITION }}
@@ -360,7 +360,7 @@ export function PaymentMethodEditorModal({
                         borderRadius="$md"
                         borderWidth={1}
                         borderColor={active ? palette.primary : palette.borderStrong}
-                        backgroundColor={active ? palette.primary + '18' : '$card'}
+                        backgroundColor={active ? translucent(palette.primary, 9) : '$card'}
                         cursor="pointer"
                         pressStyle={{ opacity: 0.75 }}
                         style={{ transition: CSS_TRANSITION }}
@@ -397,9 +397,9 @@ export function PaymentMethodEditorModal({
             gap={4}
             padding="$md"
             borderRadius="$md"
-            backgroundColor={palette.primary + '0F'}
+            backgroundColor={translucent(palette.primary, 6)}
             borderWidth={1}
-            borderColor={palette.primary + '33'}>
+            borderColor={translucent(palette.primary, 20)}>
             <XStack alignItems="center" gap="$xs">
               <AppIcon name="calendar-outline" size={15} color={palette.primary} />
               <Text fontSize={12} fontWeight="800" color="$primary">

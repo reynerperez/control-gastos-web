@@ -1,3 +1,4 @@
+import { palette } from '@/constants/webTheme'
 import { groupAmountInput } from '@/utils/amountInput'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import {
@@ -11,7 +12,6 @@ import {
 import { useTouchInput } from '@/hooks/useTouchInput'
 import { AppIcon } from '@/components/ui/Icon'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION, inlineFocusLine } from '@/constants/ui'
 import type { TransactionType } from '@/types'
 import { formatDateLabel } from '@/utils/format'

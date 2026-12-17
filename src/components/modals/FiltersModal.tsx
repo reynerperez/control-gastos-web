@@ -1,3 +1,4 @@
+import { palette, translucent } from '@/constants/webTheme'
 import { useMemo } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -5,7 +6,6 @@ import { FilterDialog, PaymentMethodFilter } from '@/components/filters/FilterCo
 import { BorderedChip } from '@/components/ui/BorderedStack'
 import { AppIcon } from '@/components/ui/Icon'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { useFilters, type TypeFilter } from '@/contexts/FiltersContext'
 import { useData } from '@/hooks/useData'
@@ -115,11 +115,11 @@ export function FiltersModal({ open, onClose }: { open: boolean; onClose: () => 
               cursor="pointer"
               pressStyle={{ opacity: 0.75 }}
               onPress={() => setOnlyPending(true)}
-              backgroundColor={onlyPending ? palette.warning + '1F' : '$card'}
-              borderColor={onlyPending ? '$warning' : '$border'}
+              backgroundColor={onlyPending ? translucent(palette.warning, 12) : '$card'}
+              borderColor={onlyPending ? palette.warning : '$border'}
               style={{ transition: CSS_TRANSITION }}>
-              <AppIcon name="time" size={14} color={onlyPending ? palette.warning : '#8A8A8A'} />
-              <Text fontSize={13} fontWeight="700" color={onlyPending ? '$warning' : '$tabIconDefault'}>
+              <AppIcon name="time" size={14} color={onlyPending ? palette.warning : palette.muted} />
+              <Text fontSize={13} fontWeight="700" color={onlyPending ? palette.warningText : '$tabIconDefault'}>
                 Pendientes
               </Text>
             </BorderedChip>

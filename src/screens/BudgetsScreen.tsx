@@ -1,3 +1,4 @@
+import { palette } from '@/constants/webTheme'
 import { groupAmountInput, parseAmountInput } from '@/utils/amountInput'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { buildMovementEntries, getEntryCategoryAmounts } from '@/utils/movementLedger';
@@ -13,7 +14,6 @@ import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { MonthSelector } from '@/components/ui/MonthSelector'
 import { ProgressBar } from '@/components/ui/ProgressBar'
 import { SearchSelect } from '@/components/ui/SearchSelect'
-import { palette } from '@/constants/theme'
 import { useModals } from '@/contexts/ModalsContext'
 import { usePeriod } from '@/contexts/PeriodContext'
 import { useData } from '@/hooks/useData'

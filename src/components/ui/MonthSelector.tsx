@@ -1,8 +1,8 @@
+import { palette } from '@/constants/webTheme'
 import { Text, XStack, styled } from 'tamagui'
 
 import { BorderedXStack } from '@/components/ui/BorderedStack'
 import { AppIcon } from '@/components/ui/Icon'
-import { palette } from '@/constants/theme'
 import { CONTROL_HEIGHT, CSS_TRANSITION } from '@/constants/ui'
 import { usePeriod } from '@/contexts/PeriodContext'
 
@@ -41,8 +41,8 @@ export function MonthSelector({ onOpenPicker }: { onOpenPicker: () => void }) {
   const { label, shiftMonth } = usePeriod()
 
   return (
-    <Container>
-      <Arrow onPress={() => shiftMonth(-1)} aria-label="Periodo anterior">
+    <Container className="field-control">
+      <Arrow role="button" tabIndex={0} onPress={() => shiftMonth(-1)} aria-label="Periodo anterior">
         <AppIcon name="chevron-back" size={20} color={palette.text} />
       </Arrow>
 
@@ -60,7 +60,7 @@ export function MonthSelector({ onOpenPicker }: { onOpenPicker: () => void }) {
         <AppIcon name="chevron-down" size={14} color={palette.muted} />
       </XStack>
 
-      <Arrow onPress={() => shiftMonth(1)} aria-label="Periodo siguiente">
+      <Arrow role="button" tabIndex={0} onPress={() => shiftMonth(1)} aria-label="Periodo siguiente">
         <AppIcon name="chevron-forward" size={20} color={palette.text} />
       </Arrow>
     </Container>

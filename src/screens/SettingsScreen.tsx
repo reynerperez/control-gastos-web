@@ -1,13 +1,15 @@
+import { palette } from '@/constants/webTheme'
 import { formatNumber } from '@/utils/format'
 import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { NotificationSettings } from '@/components/NotificationSettings'
+import { SegmentedControl } from '@/components/ui/SegmentedControl'
+import { useTheme } from '@/hooks/useTheme'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { AppIcon } from '@/components/ui/Icon'
 import { AppVersion } from '@/components/ui/AppVersion'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/hooks/useData'
@@ -19,6 +21,7 @@ import { getUserDisplayName } from '@/utils/user'
  */
 export default function SettingsScreen() {
   const navigate = useNavigate()
+  const { scheme, setScheme } = useTheme()
   const { user } = useAuth()
   const { categories, paymentMethods, household, householdMembers, signOutThisDevice } = useData()
 
@@ -48,6 +51,14 @@ export default function SettingsScreen() {
             </Text>
           </YStack>
           <Button title="Cerrar sesión" variant="secondary" size="sm" onPress={() => void signOutThisDevice()} />
+        </XStack>
+      </Card>
+
+      <Card>
+        <XStack alignItems="center" justifyContent="space-between" flexWrap="wrap" gap="$md">
+          <Text fontSize={15} fontWeight="600" color="$text">Apariencia</Text>
+          <SegmentedControl label="Apariencia" value={scheme} onChange={setScheme}
+            options={[{ key: 'light', label: 'Claro' }, { key: 'dark', label: 'Oscuro' }]} />
         </XStack>
       </Card>
 

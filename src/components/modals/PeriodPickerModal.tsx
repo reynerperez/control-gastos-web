@@ -1,3 +1,4 @@
+import { palette } from '@/constants/webTheme'
 import { useRef, useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -5,7 +6,6 @@ import { BorderedChip } from '@/components/ui/BorderedStack'
 import { DateField } from '@/components/ui/DateField'
 import { AppIcon } from '@/components/ui/Icon'
 import { Modal, type ModalHandle } from '@/components/ui/Modal'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { usePeriod } from '@/contexts/PeriodContext'
 import { addMonths, toISODate } from '@/utils/format'
@@ -184,7 +184,7 @@ export function PeriodPickerModal({ open, onClose }: { open: boolean; onClose: (
             borderColor={rangeFrom && rangeTo ? '$primary' : '$border'}
             pressStyle={{ opacity: 0.75 }}
             onPress={applyRange}>
-            <Text fontSize={13} fontWeight="700" color={rangeFrom && rangeTo ? '#FFFFFF' : '$tabIconDefault'}>
+            <Text fontSize={13} fontWeight="700" color={rangeFrom && rangeTo ? palette.onAction : '$tabIconDefault'}>
               Aplicar rango
             </Text>
           </BorderedChip>

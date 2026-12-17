@@ -1,3 +1,4 @@
+import { palette } from '@/constants/webTheme'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack, ScrollView } from 'tamagui'
@@ -5,7 +6,6 @@ import { Text, XStack, YStack, ScrollView } from 'tamagui'
 import { Button } from '@/components/ui/Button'
 import { AppIcon } from '@/components/ui/Icon'
 import { AppVersion } from '@/components/ui/AppVersion'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { useAuth } from '@/contexts/AuthContext'
 import { useModals } from '@/contexts/ModalsContext'
@@ -45,14 +45,13 @@ export function MoreScreen() {
   ))}</YStack>
 }
 
-const PAGE_TITLES: { match: (path: string) => boolean; title: string; subtitle?: string }[] = [
-  { match: p => p === '/calendario', title: 'Calendario', subtitle: 'Pagos de tarjetas, ingresos y gastos por día' },
+const PAGE_TITLES: { match: (path: string) => boolean; title: string }[] = [
+  { match: p => p === '/calendario', title: 'Calendario' },
   { match: p => p === '/mas', title: 'Más' },
-  { match: (p) => p === '/', title: 'Resumen', subtitle: 'Balance, gastos por categoría y presupuestos' },
+  { match: (p) => p === '/', title: 'Resumen' },
   {
     match: (p) => p === '/movimientos',
     title: 'Movimientos',
-    subtitle: 'Historial de ingresos y gastos',
   },
   {
     match: (p) => p.startsWith('/movimientos/'),
@@ -61,14 +60,13 @@ const PAGE_TITLES: { match: (path: string) => boolean; title: string; subtitle?:
   {
     match: (p) => p === '/compromisos',
     title: 'Compromisos',
-    subtitle: 'MSI activos, servicios y suscripciones proyectadas',
   },
-  { match: (p) => p === '/presupuestos', title: 'Presupuestos', subtitle: 'Límites mensuales por categoría' },
-  { match: (p) => p === '/ajustes/categorias', title: 'Categorías', subtitle: 'Organiza tus categorías de gastos e ingresos' },
-  { match: (p) => p === '/ajustes/metodos-de-pago', title: 'Métodos de pago', subtitle: 'Efectivo, tarjetas y sus fechas de corte' },
-  { match: (p) => p === '/ajustes/espacio', title: 'Espacio compartido', subtitle: 'Invita a otra persona y compartan todos sus datos' },
-  { match: (p) => p === '/ajustes/devtools', title: 'DevTools', subtitle: 'Playground de notificaciones web push' },
-  { match: (p) => p === '/ajustes', title: 'Ajustes', subtitle: 'Cuenta y configuración' },
+  { match: (p) => p === '/presupuestos', title: 'Presupuestos' },
+  { match: (p) => p === '/ajustes/categorias', title: 'Categorías' },
+  { match: (p) => p === '/ajustes/metodos-de-pago', title: 'Métodos de pago' },
+  { match: (p) => p === '/ajustes/espacio', title: 'Espacio compartido' },
+  { match: (p) => p === '/ajustes/devtools', title: 'DevTools' },
+  { match: (p) => p === '/ajustes', title: 'Ajustes' },
 ]
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -122,8 +120,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             borderRadius="$md"
             alignItems="center"
             justifyContent="center"
-            backgroundColor={palette.primaryLight}>
-            <AppIcon name="wallet" size={20} color={palette.primary} />
+            backgroundColor="$primary">
+            <AppIcon name="wallet" size={20} color={palette.onAction} />
           </YStack>
           <YStack flex={1}>
             <Text fontSize={15} fontWeight="800" color="$text">
@@ -242,23 +240,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           gap="$md"
           paddingHorizontal="$lg"
           paddingVertical="$md"
-          borderBottomWidth={1}
-          borderBottomColor="$border"
           backgroundColor="$background">
           <YStack flex={1} minWidth={0}>
-            <Text fontSize={20} fontWeight="800" color="$text" numberOfLines={1}>
+            <Text className="page-title" fontSize={24} fontWeight="700" color="$text" numberOfLines={1}>
               {page.title}
             </Text>
-            {page.subtitle ? (
-              <Text
-                display="none"
-                $gtSm={{ display: 'flex' }}
-                fontSize={13}
-                color="$tabIconDefault"
-                numberOfLines={1}>
-                {page.subtitle}
-              </Text>
-            ) : null}
           </YStack>
 
           <div className="movement-launcher">
@@ -266,7 +252,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             title="+ Nuevo movimiento"
             onPress={() => openTransactionForm()}
           />
-          <span aria-hidden="true"><AppIcon name="add" size={26} color={palette.white} /></span>
+          <span aria-hidden="true"><AppIcon name="add" size={26} color={palette.onAction} /></span>
           </div>
         </XStack>
 

@@ -1,0 +1,53 @@
+import { methodTokens, palettes } from '@/constants/webTheme'
+export { curves } from '@/constants/webTheme'
+import type { PaymentMethodType } from '@/types'
+import { getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
+
+export const pages = [
+  { id: 'inicio', group: 'Laboratorio', icon: 'sparkles', title: 'Vista general',
+    intro: 'Elige un día para consultar su balance o pulsa Semana para volver al total. Los pagos son simulados.' },
+  { id: 'colores', group: 'Fundamentos', icon: 'pie-chart-outline', title: 'Colores',
+    intro: 'Toca una muestra para copiar su valor. El azul identifica acciones y selecciones. El violeta se reserva para crédito.' },
+  { id: 'tipografia', group: 'Fundamentos', icon: 'text-outline', title: 'Tipografía',
+    intro: 'Jerarquía actual de títulos, importes, etiquetas y texto de la interfaz.' },
+  { id: 'geometria', group: 'Fundamentos', icon: 'square-outline', title: 'Espacio y elevación',
+    intro: 'Curvas continuas por tamaño, espaciado y sombras. Las hojas inferiores conservan sus esquinas superiores.' },
+  { id: 'identidad', group: 'Fundamentos', icon: 'wallet', title: 'Identidad financiera',
+    intro: 'Crédito en violeta y débito en ámbar. Cada método conserva su identidad al alternar entre temas.' },
+  { id: 'botones', group: 'Componentes', icon: 'add-circle-outline', title: 'Botones',
+    intro: 'Compara tamaños, variantes, estados de carga y foco de teclado. Las acciones son simuladas.' },
+  { id: 'campos', group: 'Componentes', icon: 'pencil-outline', title: 'Campos y selectores',
+    intro: 'Escribe, busca una opción y prueba la validación. Los valores se conservan al alternar de tema.' },
+  { id: 'tarjetas', group: 'Componentes', icon: 'card', title: 'Tarjetas y listas',
+    intro: 'Revisa la densidad, los importes largos y las filas desplegables.' },
+  { id: 'indicadores', group: 'Componentes', icon: 'options-outline', title: 'Indicadores',
+    intro: 'Prueba un presupuesto dentro y fuera del límite. Mueve el control para comparar los dos temas.' },
+  { id: 'superficies', group: 'Componentes', icon: 'open-outline', title: 'Modales y paneles',
+    intro: 'El formulario se abre como hoja inferior en móvil. Prueba también el diálogo centrado y el panel lateral.' },
+  { id: 'iconos', group: 'Componentes', icon: 'list', title: 'Iconos',
+    intro: 'Iconos disponibles en el selector de categorías. Cada muestra usa el componente de la app.' },
+] as const
+
+export type Page = typeof pages[number]['id']
+export type Scheme = 'light' | 'dark'
+export const modes = { both: 'Comparar', light: 'Claro', dark: 'Oscuro' } as const
+
+export function methodPreview(id: PaymentMethodType, scheme: Scheme) {
+  const token = methodTokens[id]
+  return {
+    id, token, label: getPaymentMethodLabel(id), icon: getPaymentMethodIcon(id),
+    color: palettes[scheme][token],
+  }
+}
+
+export const methodsByTheme = (scheme: Scheme) =>
+  (Object.keys(methodTokens) as PaymentMethodType[]).map(id => methodPreview(id, scheme))
+
+export const swatches = {
+  Marca: ['ink', 'primary', 'primaryDark', 'primaryLight', 'tint'],
+  'Resumen': ['balance', 'balanceText', 'incomeCard', 'expenseCard'],
+  'Métodos de pago': ['credit', 'debit'],
+  Estados: ['income', 'incomeAccent', 'incomeLight', 'expense', 'expenseAccent', 'expenseLight', 'warning', 'warningText'],
+  Superficies: ['background', 'card', 'surfaceHover', 'border', 'borderStrong'],
+  Contenido: ['text', 'textSecondary', 'tabIconDefault', 'tabIconSelected', 'white', 'black'],
+} as const

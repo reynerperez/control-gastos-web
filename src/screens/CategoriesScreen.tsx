@@ -1,3 +1,4 @@
+import { palette } from '@/constants/webTheme'
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
@@ -11,7 +12,6 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { AppIcon } from '@/components/ui/Icon'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { useData } from '@/hooks/useData'
 import { Category, CategoryClassification, CategoryGroup, TransactionType } from '@/types'
@@ -179,7 +179,7 @@ function CategoryRow({ category, grouped, onPress }: { category: Category; group
       <YStack flex={1} minWidth={0}>
         <Text fontSize={15} fontWeight="600" color="$text">{grouped ? category.short_name ?? category.name : category.name}</Text>
         {category.requires_breakdown ? (
-          <Text fontSize={11} fontWeight="700" color="$warning">Desglose por defecto</Text>
+          <Text fontSize={11} fontWeight="700" color={palette.warningText}>Desglose por defecto</Text>
         ) : null}
       </YStack>
       <AppIcon name="chevron-forward" size={18} color={palette.muted} />

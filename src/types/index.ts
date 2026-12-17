@@ -106,6 +106,21 @@ export interface Holiday {
   created_at: string;
 }
 
+export interface CardPayment {
+  id: string;
+  amount: number;
+  paid_on: string;
+}
+
+export interface CardStatement {
+  payment_method_id: string;
+  closing_date: string;
+  due_date: string;
+  amount_due: number;
+  minimum_payment?: number | null;
+  payments: CardPayment[];
+}
+
 export interface OperationDetail {
   id: string;
   operation_id: string;

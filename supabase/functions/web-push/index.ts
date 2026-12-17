@@ -3,10 +3,11 @@ import { Buffer } from 'node:buffer'
 import { createClient } from 'npm:@supabase/supabase-js@2.110.3'
 import webPush from 'npm:web-push@3.6.7'
 
-import type { Operation, OperationPayment, PaymentMethod, RecurringCharge, Transaction } from '@/types'
-import { parseISODate } from '@/utils/bankingDates'
+import type { CardStatement, Operation, OperationPayment, PaymentMethod, RecurringCharge, Transaction } from '@/types'
+import { daysBetween, parseISODate } from '@/utils/bankingDates'
 import { getBestCreditCard } from '@/utils/creditCardRecommendation'
-import { getUpcomingCardPayments } from '@/utils/upcomingCardPayments'
+import { toISODate } from '@/utils/format'
+import { getCardPaymentPeriods } from '@/utils/upcomingCardPayments'
 
 type Kind = 'test' | 'payment' | 'recommendation'
 type Subscription = { id: string; endpoint: string; p256dh: string; auth: string }
@@ -185,23 +186,28 @@ async function runPayments(
   const subscriptions = await recipients(household.id, 'payment')
   if (!subscriptions.length) return
 
-  const [rows, recurringCharges] = await Promise.all([
+  const [rows, recurringCharges, cardStatements] = await Promise.all([
     readAll<OperationRow>((from, to) => db.from('transactions')
       .select('*, operation:operations!inner(*)')
       .eq('household_id', household.id).lte('operation.date', household.local_day)
       .order('id').range(from, to)),
     readAll<RecurringCharge>((from, to) => db.from('recurring_charges').select('*')
       .eq('household_id', household.id).eq('active', true).order('id').range(from, to)),
+    readAll<CardStatement>((from, to) => db.from('card_statements')
+      .select('payment_method_id, closing_date, due_date, amount_due, payments:card_payments(id, amount, paid_on), payment_methods!inner(household_id)')
+      .eq('payment_methods.household_id', household.id)
+      .order('payment_method_id').order('closing_date').range(from, to)),
   ])
   const transactions = rows.map(({ operation, ...payment }) => ({ ...operation, ...payment } as Transaction))
-  const payments = getUpcomingCardPayments({ paymentMethods, transactions, recurringCharges, holidays, today })
-  for (const payment of payments) {
-    if (payment.daysUntilDue !== 0 && payment.daysUntilDue !== 1) continue
-    const eventKey = `payment:${household.id}:${payment.card.id}:${payment.period.key}:${payment.daysUntilDue}`
+  const periods = getCardPaymentPeriods({ paymentMethods, transactions, recurringCharges, cardStatements, holidays, today })
+  for (const period of periods) {
+    const daysUntilDue = daysBetween(today, period.dueDate)
+    if (period.remaining <= 0 || (daysUntilDue !== 0 && daysUntilDue !== 1)) continue
+    const eventKey = `payment:${household.id}:${period.card.id}:${toISODate(period.closingDate)}:${daysUntilDue}`
     await distribute(subscriptions, {
-      title: payment.daysUntilDue === 0 ? 'Tu pago vence hoy' : 'Tu pago vence mañana',
+      title: daysUntilDue === 0 ? 'Tu pago vence hoy' : 'Tu pago vence mañana',
       body: 'Consulta el próximo pago en Compromisos.',
-      data: { url: '/compromisos' },
+      data: { url: '/compromisos?vista=pagos' },
       tag: eventKey,
     }, vapid, eventKey)
   }

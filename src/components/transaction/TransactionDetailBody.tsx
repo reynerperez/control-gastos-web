@@ -1,7 +1,8 @@
+import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { formatPaymentMethodName, getPaymentMethodColor, getPaymentMethodLabel, getPaymentMethodIcon } from '@/utils/paymentMethod'
+import { formatPaymentMethodName, getPaymentMethodLabel, getPaymentMethodIcon } from '@/utils/paymentMethod'
 import { BorderedView } from '@/components/ui/BorderedStack'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -9,7 +10,6 @@ import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { HistoryInput } from '@/components/ui/HistoryInput'
 import { AppIcon } from '@/components/ui/Icon'
 import type { SelectOption } from '@/components/ui/SearchSelect'
-import { palette } from '@/constants/theme'
 import { inlineFocusLine } from '@/constants/ui'
 import { useAuth } from '@/contexts/AuthContext'
 import { useHolidays } from '@/contexts/HolidaysContext'
@@ -54,7 +54,7 @@ export function TransactionDetailBody({
 }) {
   const { user } = useAuth()
   const { holidays } = useHolidays()
-  const { categories, paymentMethods, householdMembers } = useData()
+  const { categories, paymentMethods, householdMembers, cardStatements } = useData()
   const { openBreakdown, openTransactionForm } = useModals()
   const [openInlineSelect, setOpenInlineSelect] = useState<
     'category' | 'paymentMethod' | null
@@ -68,7 +68,8 @@ export function TransactionDetailBody({
     transaction,
     transaction.payment_method,
     new Date(),
-    holidays
+    holidays,
+    cardStatements
   )
   const authorName = getTransactionAuthorName(
     transaction.user_id,
@@ -154,13 +155,13 @@ export function TransactionDetailBody({
 
           {isPending ? (
             <XStack alignItems="center" gap="$xs">
-              <AppIcon name="time" size={14} color="#F9CD62" />
+              <AppIcon name="time" size={14} color={palette.warning} />
               <Text
                 fontSize={12}
                 fontWeight="800"
                 textTransform="uppercase"
                 letterSpacing={0.5}
-                color="$warning">
+                color={palette.warningText}>
                 Pendiente de desglosar
               </Text>
             </XStack>
@@ -172,10 +173,10 @@ export function TransactionDetailBody({
               paddingHorizontal="$md"
               paddingVertical="$xs"
               borderRadius="$full"
-              backgroundColor={palette.primary + '18'}
+              backgroundColor={translucent(palette.primary, 9)}
               borderWidth={1}
-              borderColor={palette.primary + '44'}>
-              <AppIcon name="card" size={13} color={palette.primary} />
+              borderColor={translucent(palette.primary, 27)}>
+              <AppIcon name="card" size={13} color={getPaymentMethodColor(selectedMethod?.type ?? 'credit')} />
               <Text fontSize={11} fontWeight="800" color="$primary">
                 Compra a {plan.count} MSI · {plan.paidCount}/{plan.count} pagadas
               </Text>
@@ -188,7 +189,7 @@ export function TransactionDetailBody({
       {plan ? (
         <BorderedView borderRadius="$lg" backgroundColor="$card" padding="$lg" gap="$md">
           <XStack alignItems="center" gap="$xs">
-            <AppIcon name="card" size={16} color={palette.primary} />
+            <AppIcon name="card" size={16} color={getPaymentMethodColor(selectedMethod?.type ?? 'credit')} />
             <Text fontSize={13} fontWeight="700" color="$tabIconDefault">
               Plan de Meses Sin Intereses
             </Text>
@@ -397,7 +398,7 @@ export function TransactionDetailBody({
               <Text
                 fontSize={13}
                 fontWeight="800"
-                color="$warning"
+                color={palette.warningText}
                 cursor="pointer"
                 pressStyle={{ opacity: 0.7 }}
                 role="button" tabIndex={0} aria-label={isPending ? 'Desglosar operación' : 'Editar desglose de la operación'}

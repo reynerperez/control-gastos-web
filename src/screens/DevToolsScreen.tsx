@@ -1,3 +1,4 @@
+import { palette } from '@/constants/webTheme'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ScrollView, Switch, Text, XStack, YStack } from 'tamagui'
@@ -24,7 +25,6 @@ import {
   type NotificationPreset,
 } from '@/constants/notifications'
 import { useData } from '@/hooks/useData'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import {
   buildPushPayload,
@@ -652,7 +652,7 @@ function StatusRow({
     tone === 'ok'
       ? '$income'
       : tone === 'warn'
-        ? '$warning'
+        ? palette.warningText
         : tone === 'error'
           ? '$expense'
           : '$textSecondary'
@@ -1234,7 +1234,7 @@ function SubscriptionCard({
               borderWidth={1}
               borderColor="$warning"
               backgroundColor="$background">
-              <Text fontSize={13} fontWeight="800" color="$warning">
+              <Text fontSize={13} fontWeight="800" color={palette.warningText}>
                 Clave privada VAPID de prueba
               </Text>
               <Text

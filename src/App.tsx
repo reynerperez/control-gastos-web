@@ -1,11 +1,11 @@
-import { Activity, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { palette } from '@/constants/webTheme'
+import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { Spinner, YStack } from 'tamagui'
 
 import { AppShell, MoreScreen, ScreenScroll } from '@/components/layout/AppShell'
 import { TransactionPeek } from '@/components/modals/TransactionPeek'
 import type { TransactionLinkState } from '@/components/ui/TransactionLink'
-import { palette } from '@/constants/theme'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { FiltersProvider } from '@/contexts/FiltersContext'
 import { HolidaysProvider } from '@/contexts/HolidaysContext'
@@ -119,6 +119,7 @@ function FullScreenLoader() {
 function ProtectedLayout() {
   const { session, loading } = useAuth()
   const { pathname } = useLocation()
+  const [movementKey, setMovementKey] = useState(0)
   const isDashboard = pathname === '/'
   const isMovements = /^\/movimientos\/?$/i.test(pathname)
 
@@ -134,11 +135,13 @@ function ProtectedLayout() {
         </ScreenScroll>
       </Activity>
       <Activity mode={isMovements ? 'visible' : 'hidden'}>
-        <ScreenScroll active={isMovements}>
+        <ScreenScroll key={movementKey} active={isMovements}>
           <TransactionsScreen />
         </ScreenScroll>
       </Activity>
-      {!isDashboard && !isMovements ? <ScreenScroll><Outlet /></ScreenScroll> : null}
+      {!isDashboard && !isMovements ? <ScreenScroll>
+        <Outlet context={{ resetMovements: () => setMovementKey(key => key + 1) }} />
+      </ScreenScroll> : null}
     </AppShell>
   )
 }

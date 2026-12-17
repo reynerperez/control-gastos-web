@@ -1,7 +1,8 @@
+import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
+import { getPaymentMethodIcon, isFinancedPaymentMethod } from '@/utils/paymentMethod'
 import { ActiveFilterChips, PaymentMethodFilterChips, RemovableFilterChip } from '@/components/filters/ActiveFilterChips'
 import { FilterButton } from '@/components/filters/FilterControls'
 import { Card } from '@/components/ui/Card'
@@ -12,7 +13,6 @@ import { AppIcon } from '@/components/ui/Icon'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { MonthSelector } from '@/components/ui/MonthSelector'
 import { TransactionLink } from '@/components/ui/TransactionLink'
-import { palette } from '@/constants/theme'
 import { CONTROL_HEIGHT, focusRing, CSS_TRANSITION, TYPO } from '@/constants/ui'
 import { useAuth } from '@/contexts/AuthContext'
 import { useFilters } from '@/contexts/FiltersContext'
@@ -41,6 +41,7 @@ import {
   RECURRING_PROJECTION_MONTHS,
   type CardPeriodGroup,
 } from '@/utils/paymentPeriods'
+import { getCardStatementTotals } from '@/utils/cardStatementAmounts'
 import { formatCreditPaymentSchedule } from '@/utils/paymentSchedule'
 import { stopLinkActivation } from '@/utils/linkClicks'
 import { capitalizeLabel, getTransactionLabel } from '@/utils/text'
@@ -50,8 +51,8 @@ import { getTransactionAuthorName } from '@/utils/transactionAuthor'
 const formatShortDate = (date: Date) =>
   date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })
 
-const MSI_ROW_BACKGROUND = palette.primary + '08'
-const MSI_ROW_BORDER = palette.primary + '2E'
+const MSI_ROW_BACKGROUND = translucent(palette.primary, 3)
+const MSI_ROW_BORDER = translucent(palette.primary, 18)
 
 type DatedMovement = { date: string; installment?: Installment }
 
@@ -66,7 +67,7 @@ type PeriodMovement = DatedMovement & {
  * totales del filtro y filas con desglose expandible.
  */
 export default function TransactionsScreen() {
-  const { transactions, categories, paymentMethods, recurringCharges, householdMembers, loading } = useData()
+  const { transactions, categories, paymentMethods, recurringCharges, cardStatements, householdMembers, loading } = useData()
   const { user } = useAuth()
   const { holidays } = useHolidays()
   const { period, bounds, setAll } = usePeriod()
@@ -351,6 +352,7 @@ export default function TransactionsScreen() {
           flex={1}
           alignItems="center"
           gap="$sm"
+          className="field-control"
           height={CONTROL_HEIGHT}
           paddingHorizontal="$md"
           borderRadius="$md"
@@ -360,7 +362,7 @@ export default function TransactionsScreen() {
           style={{ transition: CSS_TRANSITION }}
           hoverStyle={{ borderColor: '$borderStrong' }}
           focusWithinStyle={focusRing}>
-          <AppIcon name="search" size={17} color="#8A8A8A" />
+          <AppIcon name="search" size={17} color={palette.muted} />
           <YStack flex={1}>
             <TextInput
               value={search}
@@ -384,7 +386,7 @@ export default function TransactionsScreen() {
               onPress={() => setSearch('')}
               aria-label="Limpiar búsqueda"
               role="button">
-              <AppIcon name="close-circle" size={16} color="#8A8A8A" />
+              <AppIcon name="close-circle" size={16} color={palette.muted} />
             </XStack>
           ) : null}
         </XStack>
@@ -465,9 +467,9 @@ export default function TransactionsScreen() {
           paddingHorizontal="$sm"
           paddingVertical="$xs"
           borderRadius="$sm"
-          backgroundColor={palette.primary + '0F'}
+          backgroundColor={translucent(palette.primary, 6)}
           borderWidth={1}
-          borderColor={palette.primary + '22'}>
+          borderColor={translucent(palette.primary, 13)}>
           <AppIcon name="information-circle" size={14} color={palette.primary} />
           <Text flex={1} fontSize={11} color="$tabIconDefault">
             {period.mode === 'all'
@@ -525,6 +527,9 @@ export default function TransactionsScreen() {
         ) : (
           <YStack gap="$xxl">
             {periodGroups.map((group, index) => {
+              const statement = cardStatements.find((item) =>
+                item.payment_method_id === cardId && item.closing_date === group.key)
+              const payment = statement && getCardStatementTotals(statement)
               const closingLabel = formatDateLabel(toISODate(group.period.closingDate))
               const count = formatPeriodSummary(
                 group.transactions.length,
@@ -532,13 +537,17 @@ export default function TransactionsScreen() {
                 group.recurringLines.length,
               )
               const cycle = `Ciclo ${formatShortDate(group.period.startDate)} – ${formatShortDate(group.period.closingDate)}`
-              const due = `${group.period.estimated ? 'Pago estimado' : 'Pago'} ${formatShortDate(group.period.dueDate)}`
+              const due = statement
+                ? `Pago ${formatDateLabel(statement.due_date)}`
+                : `${group.period.estimated ? 'Pago estimado' : 'Pago'} ${formatShortDate(group.period.dueDate)}`
               return (
                 <CollapsibleGroup
                   key={group.key}
                   title={`Corte ${closingLabel}`}
                   toggleLabel={`periodo con corte ${closingLabel}`}
-                  countLabel={`${cycle} · ${count} · ${due}`}
+                  countLabel={[`${cycle} · ${count} · ${due}`, payment &&
+                    `Abonado ${formatCurrency(payment.paid)} · ${payment.remaining === 0 ? 'Pagado' : `Pendiente ${formatCurrency(payment.remaining)}`}`,
+                  ].filter(Boolean).join(' · ')}
                   summary={<MovementTotal amount={group.total} />}
                   variant="section"
                   expanded={!collapsedGroups.has(group.key)}
@@ -832,14 +841,14 @@ const TransactionRow = memo(function TransactionRow({
                 height={19}
                 paddingHorizontal={7}
                 borderRadius="$full"
-                backgroundColor="$warning12"
+                backgroundColor={translucent(palette.warning, 12)}
                 marginLeft={2}>
                 <Text
                   fontSize={10}
                   fontWeight="800"
                   textTransform="uppercase"
                   letterSpacing={0.5}
-                  color="$warning">
+                  color={palette.warningText}>
                   Pendiente
                 </Text>
               </XStack>
@@ -885,7 +894,7 @@ const TransactionRow = memo(function TransactionRow({
                 paddingHorizontal={7}
                 paddingVertical={1}
                 borderRadius="$full"
-                backgroundColor={palette.muted + '14'}
+                backgroundColor={translucent(palette.muted, 8)}
                 flexShrink={0}>
                 <Text fontSize={10} fontWeight="800" letterSpacing={0.1} color="$tabIconDefault">
                   Compra a {msiPurchase.count} MSI
@@ -920,7 +929,7 @@ const TransactionRow = memo(function TransactionRow({
                 fontWeight="800"
                 textTransform="uppercase"
                 letterSpacing={0.4}
-                color="$warning">
+                color={palette.warningText}>
                 Pendiente
               </Text>
             ) : null}
@@ -970,16 +979,20 @@ const TransactionRow = memo(function TransactionRow({
             fontSize={14}
             fontWeight="800"
             letterSpacing={-0.1}
-            color={installment ? 'var(--c-expense)' : muted ? '$tabIconDefault' : isIncome ? '$income' : '$expense'}
+            color={installment ? '$expense' : muted ? '$tabIconDefault' : isIncome ? '$income' : '$expense'}
             opacity={muted ? 0.65 : 1}
             style={{ fontVariantNumeric: 'tabular-nums' }}>
             {isIncome ? '+' : '-'}
             {formatCurrency(rowAmount)}
           </Text>
           {paymentMethod ? (
-            <Text fontSize={10} color="$tabIconDefault" numberOfLines={1} maxWidth={130}>
-              {showAllPayments ? `${formatNumber(operation!.transactions.length)} medios de pago` : paymentMethod.name}
-            </Text>
+            <XStack alignItems="center" gap="$xs" maxWidth={130}>
+              {!showAllPayments && <AppIcon name={getPaymentMethodIcon(paymentMethod.type)}
+                color={getPaymentMethodColor(paymentMethod.type)} size={12} />}
+              <Text fontSize={10} color="$tabIconDefault" numberOfLines={1} flexShrink={1}>
+                {showAllPayments ? `${formatNumber(operation!.transactions.length)} medios de pago` : paymentMethod.name}
+              </Text>
+            </XStack>
           ) : null}
           {installment && showInstallmentDueDate ? (
             <Text fontSize={10} color="$tabIconDefault">
@@ -1036,7 +1049,7 @@ const TransactionRow = memo(function TransactionRow({
                       borderTopColor="$border">
                       <CategoryIcon
                         icon={detail.category?.icon ?? 'pricetag'}
-                        color={detail.category?.color ?? '#8A8A8A'}
+                        color={detail.category?.color ?? palette.muted}
                         size={24}
                       />
                       <YStack flex={1} minWidth={0} gap={1}>
@@ -1084,8 +1097,8 @@ function ProjectedRecurringCharges({
       padding="$md"
       borderRadius="$xl"
       borderWidth={1}
-      borderColor={palette.primary + '2E'}
-      backgroundColor={palette.primary + '08'}>
+      borderColor={translucent(palette.primary, 18)}
+      backgroundColor={translucent(palette.primary, 3)}>
       <XStack alignItems="center" justifyContent="space-between" gap="$md">
         <XStack alignItems="center" gap="$xs">
           <AppIcon name="time" size={14} color={palette.primary} />
@@ -1111,7 +1124,7 @@ function ProjectedRecurringCharges({
                 {line.label}
               </Text>
               {line.occurrence.estimated ? (
-                <Text fontSize={9} fontWeight="800" textTransform="uppercase" color="$warning">
+                <Text fontSize={9} fontWeight="800" textTransform="uppercase" color={palette.warningText}>
                   Est.
                 </Text>
               ) : null}
@@ -1141,7 +1154,7 @@ function CategoryTag({ color, label }: { color: string; label: string }) {
       paddingHorizontal={7}
       paddingVertical={1}
       borderRadius="$full"
-      backgroundColor={color + '1A'}>
+      backgroundColor={translucent(color, 10)}>
       <Text fontSize={11} fontWeight="600" color="$textSecondary" numberOfLines={1}>
         {label}
       </Text>

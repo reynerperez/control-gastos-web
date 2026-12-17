@@ -1,7 +1,10 @@
+import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
+import { CardPaymentsSection } from '@/components/commitments/CardPaymentsSection'
 import { CommitmentFiltersControl } from '@/components/commitments/CommitmentFiltersControl'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -10,7 +13,6 @@ import { CollapsibleGroup } from '@/components/ui/CollapsibleGroup'
 import { AppIcon } from '@/components/ui/Icon'
 import { ProgressBar } from '@/components/ui/ProgressBar'
 import { TransactionLink } from '@/components/ui/TransactionLink'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION, TYPO } from '@/constants/ui'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { useModals } from '@/contexts/ModalsContext'
@@ -37,7 +39,7 @@ import {
 } from '@/utils/recurringCharges'
 import { getTransactionLabel } from '@/utils/text'
 
-type Tab = 'msi' | 'recurring'
+type Tab = 'msi' | 'recurring' | 'payments'
 
 /** Resuelve la tarjeta de una transacción usando la relación o el catálogo. */
 function resolveMethod(
@@ -59,12 +61,19 @@ function resolveMethod(
  *   • Aquí se ve el SALDO pendiente total y se administran/pausan/liquidan.
  */
 export default function CommitmentsScreen() {
-  const { transactions, recurringCharges, paymentMethods, loading } = useData()
+  const { transactions, recurringCharges, paymentMethods, cardStatements, loading } = useData()
   const { holidays } = useHolidays()
   const { openTransactionForm, openRecurringCharge } = useModals()
-  const [tab, setTab] = useState<Tab>('msi')
+  const [search, setSearch] = useSearchParams()
+  const [commitmentTab, setCommitmentTab] = useState<Exclude<Tab, 'payments'>>('msi')
+  const tab: Tab = search.get('vista') === 'pagos' ? 'payments' : commitmentTab
+  const setTab = (next: Tab) => {
+    if (next !== 'payments') setCommitmentTab(next)
+    setSearch(next === 'payments' ? { vista: 'pagos' } : {}, { replace: true })
+  }
   const [cardIds, setCardIds] = useState<string[]>([])
   const [order, setOrder] = useState<CommitmentOrder>(DEFAULT_COMMITMENT_ORDER)
+  const [paymentOrder, setPaymentOrder] = useState<CommitmentOrder>('end-asc')
 
   const plans = useMemo<InstallmentPlan[]>(() => {
     return transactions
@@ -74,11 +83,12 @@ export default function CommitmentsScreen() {
           transaction,
           resolveMethod(transaction, paymentMethods),
           new Date(),
-          holidays
+          holidays,
+          cardStatements
         )
       )
       .filter((plan): plan is InstallmentPlan => !!plan)
-  }, [transactions, paymentMethods, holidays])
+  }, [transactions, paymentMethods, holidays, cardStatements])
 
   const { activePlans, previousPlans } = useMemo(() => {
     const activePlans: InstallmentPlan[] = []
@@ -123,70 +133,76 @@ export default function CommitmentsScreen() {
 
   return (
     <YStack gap="$lg">
-      {/* Acciones */}
-      <XStack gap="$sm" flexWrap="wrap" alignItems="center">
-        <Button
-          title="Nueva compra a MSI"
-          variant="secondary"
-          size="sm"
-          onPress={() => openTransactionForm()}
-        />
-        <Button
-          title="Agregar compromiso"
-          size="sm"
-          onPress={() => openRecurringCharge()}
-        />
-        <YStack flex={1} minWidth={0} />
-        <XStack alignItems="center" gap="$xs">
-          <AppIcon name="information-circle" size={14} color={palette.muted} />
-          <Text fontSize={11} color="$tabIconDefault">
-            Las proyecciones no crean movimientos reales
-          </Text>
-        </XStack>
-      </XStack>
+      {tab !== 'payments' && (
+        <YStack gap="$lg">
+          {/* Acciones */}
+          <XStack gap="$sm" flexWrap="wrap" alignItems="center">
+            <Button
+              title="Nueva compra a MSI"
+              variant="secondary"
+              size="sm"
+              onPress={() => openTransactionForm()}
+            />
+            <Button
+              title="Agregar compromiso"
+              size="sm"
+              onPress={() => openRecurringCharge()}
+            />
+            <YStack flex={1} minWidth={0} />
+            <XStack alignItems="center" gap="$xs">
+              <AppIcon name="information-circle" size={14} color={palette.muted} />
+              <Text fontSize={11} color="$tabIconDefault">
+                Las proyecciones no crean movimientos reales
+              </Text>
+            </XStack>
+          </XStack>
 
-      {/* Resumen global */}
-      <XStack gap="$md" flexWrap="wrap">
-        <SummaryCard
-          flex={1}
-          minWidth={210}
-          label="Deuda MSI pendiente"
-          value={formatCurrency(totalDebt)}
-          hint={`${formatNumber(activePlans.length)} plan${activePlans.length === 1 ? '' : 'es'} activo${activePlans.length === 1 ? '' : 's'}`}
-          color={palette.expense}
-          icon="card"
-        />
-        <SummaryCard
-          flex={1}
-          minWidth={210}
-          label="Compromisos al mes"
-          value={formatCurrency(monthlyCommitment)}
-          hint={`${formatNumber(activeRecurring.length)} activo${activeRecurring.length === 1 ? '' : 's'} · anuales prorrateados`}
-          color={palette.warning}
-          icon="repeat"
-        />
-        <SummaryCard
-          flex={1}
-          minWidth={210}
-          label="MSI con vencimiento este mes"
-          value={loading ? '—' : formatCurrency(monthlyInstallments.amount)}
-          hint={loading ? monthLabel : `${monthLabel} · ${installmentCountLabel}`}
-          color={palette.primary}
-          icon="calendar-outline"
-        />
-      </XStack>
+          {/* Resumen global */}
+          <XStack gap="$md" flexWrap="wrap">
+            <SummaryCard
+              flex={1}
+              minWidth={210}
+              label="Deuda MSI pendiente"
+              value={formatCurrency(totalDebt)}
+              hint={`${formatNumber(activePlans.length)} plan${activePlans.length === 1 ? '' : 'es'} activo${activePlans.length === 1 ? '' : 's'}`}
+              color={palette.expense}
+              icon="card"
+            />
+            <SummaryCard
+              flex={1}
+              minWidth={210}
+              label="Compromisos al mes"
+              value={formatCurrency(monthlyCommitment)}
+              hint={`${formatNumber(activeRecurring.length)} activo${activeRecurring.length === 1 ? '' : 's'} · anuales prorrateados`}
+              color={palette.warning}
+              icon="repeat"
+            />
+            <SummaryCard
+              flex={1}
+              minWidth={210}
+              label="MSI con vencimiento este mes"
+              value={loading ? '—' : formatCurrency(monthlyInstallments.amount)}
+              hint={loading ? monthLabel : `${monthLabel} · ${installmentCountLabel}`}
+              color={palette.primary}
+              icon="calendar-outline"
+            />
+          </XStack>
+        </YStack>
+      )}
 
       <CommitmentFiltersControl
-        paymentMethods={paymentMethods}
+        cardStatements={tab === 'payments'}
+        paymentMethods={tab === 'payments' ? paymentMethods.filter((method) => isFinancedPaymentMethod(method.type)) : paymentMethods}
         cardIds={cardIds}
-        order={order}
-        onOrderChange={setOrder}
+        order={tab === 'payments' ? paymentOrder : order}
+        onOrderChange={tab === 'payments' ? setPaymentOrder : setOrder}
         onChange={setCardIds}>
-        <XStack gap={2} padding={3} borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background">
+        <XStack flexWrap="wrap" gap={2} padding={3} borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background">
           {(
             [
               { key: 'msi' as const, label: `MSI (${formatNumber(visible.activePlans.length)})` },
               { key: 'recurring' as const, label: `Recurrentes (${formatNumber(visibleActiveRecurringCount)})` },
+              { key: 'payments' as const, label: 'Pagos de tarjetas' },
             ]
           ).map((option) => {
             const active = tab === option.key
@@ -219,6 +235,10 @@ export default function CommitmentsScreen() {
         <Text fontSize={14} color="$tabIconDefault">
           Cargando compromisos…
         </Text>
+      ) : tab === 'payments' ? (
+        <CardPaymentsSection cardIds={cardIds.filter((id) => paymentMethods.some(
+          (method) => method.id === id && isFinancedPaymentMethod(method.type)
+        ))} order={paymentOrder} />
       ) : tab === 'msi' ? (
         <MsiSection
           activePlans={visible.activePlans}
@@ -256,7 +276,7 @@ function SummaryCard({
   minWidth?: number
 }) {
   return (
-    <Card flex={flex} minWidth={minWidth} gap="$sm" borderColor={color + '33'} backgroundColor={color + '0D'}>
+    <Card flex={flex} minWidth={minWidth} gap="$sm" borderColor={translucent(color, 20)} backgroundColor={translucent(color, 5)}>
       <XStack alignItems="center" gap="$sm">
         <YStack
           width={30}
@@ -264,7 +284,7 @@ function SummaryCard({
           borderRadius="$full"
           alignItems="center"
           justifyContent="center"
-          backgroundColor={color + '1F'}>
+          backgroundColor={translucent(color, 12)}>
           <AppIcon name={icon} size={15} color={color} />
         </YStack>
         <Text {...TYPO.label} color="$tabIconDefault" flex={1} numberOfLines={2}>
@@ -371,7 +391,7 @@ function MsiPlanCard({ plan, onSettle }: {
       <XStack alignItems="flex-start" gap="$md">
         <CategoryIcon
           icon={detail?.category?.icon ?? 'card'}
-          color={detail?.category?.color ?? palette.primary}
+          color={detail?.category?.color ?? getPaymentMethodColor(plan.transaction.payment_method?.type ?? 'credit')}
           size={44}
         />
         <YStack flex={1} minWidth={0} gap={3}>
@@ -396,7 +416,7 @@ function MsiPlanCard({ plan, onSettle }: {
             {detail?.category?.name ?? 'Sin categoría'}
           </Text>
           <XStack alignItems="center" gap="$xs">
-            <Text fontSize={10} fontWeight="800" color={statusColor} textTransform="uppercase" letterSpacing={0.4}>
+            <Text fontSize={10} fontWeight="800" color={statusColor === palette.warning ? palette.warningText : statusColor} textTransform="uppercase" letterSpacing={0.4}>
               {status}
             </Text>
             <Text fontSize={11} color="$tabIconDefault">
@@ -459,8 +479,8 @@ function MsiPlanCard({ plan, onSettle }: {
             paddingHorizontal="$md"
             borderRadius="$md"
             borderWidth={1}
-            borderColor={palette.expense + '55'}
-            backgroundColor={palette.expense + '12'}
+            borderColor={translucent(palette.expense, 33)}
+            backgroundColor={translucent(palette.expense, 7)}
             cursor="pointer"
             hoverStyle={{ borderColor: palette.expense }}
             pressStyle={{ opacity: 0.7 }}
@@ -556,7 +576,7 @@ function RecurringSection({
                     </Text>
                   ) : null}
                   {charge.is_variable_amount ? (
-                    <Text fontSize={10} fontWeight="800" textTransform="uppercase" letterSpacing={0.4} color="$warning">
+                    <Text fontSize={10} fontWeight="800" textTransform="uppercase" letterSpacing={0.4} color={palette.warningText}>
                       Estimado
                     </Text>
                   ) : null}

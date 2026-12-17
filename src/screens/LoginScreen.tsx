@@ -1,3 +1,4 @@
+import { palette } from '@/constants/webTheme'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
@@ -5,7 +6,6 @@ import { Text, XStack, YStack } from 'tamagui'
 import { Button } from '@/components/ui/Button'
 import { AppIcon } from '@/components/ui/Icon'
 import { Form, FormError, TextInput } from '@/components/ui/Field'
-import { palette } from '@/constants/theme'
 import { shadow } from '@/constants/ui'
 import { useAuth } from '@/contexts/AuthContext'
 

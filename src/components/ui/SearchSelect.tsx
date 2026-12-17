@@ -1,3 +1,4 @@
+import { palette } from '@/constants/webTheme'
 import { formatNumber } from '@/utils/format'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -7,7 +8,6 @@ import { useMobileSheet } from '@/hooks/useMobileSheet'
 import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { AppIcon } from '@/components/ui/Icon'
 import { CONTROL_HEIGHT, shadow, CSS_TRANSITION, focusOutline } from '@/constants/ui'
-import { palette } from '@/constants/theme'
 import { revealInScrollArea } from '@/utils/revealInScrollArea'
 
 /**
@@ -219,7 +219,7 @@ function OptionRow({
         <AppIcon
           name={selected ? 'checkbox' : 'square-outline'}
           size={18}
-          color={selected ? palette.primary : '#64748B'}
+          color={selected ? palette.primary : palette.muted}
         />
       ) : selected ? (
         <AppIcon name="checkmark" size={16} color={palette.primary} />
@@ -375,6 +375,7 @@ export function SearchSelect(props: SearchSelectProps) {
   const trigger = (
     <XStack
       ref={triggerRef as never}
+      className={inline ? undefined : 'field-control'}
       width={inline ? '100%' : undefined}
       role="button"
       aria-label={ariaLabel}
@@ -456,7 +457,7 @@ export function SearchSelect(props: SearchSelectProps) {
             event.stopPropagation()
             clearSelection()
           }}>
-          <AppIcon name="close-circle" size={16} color="#64748B" />
+          <AppIcon name="close-circle" size={16} color={palette.muted} />
         </XStack>
       ) : null}
       {inline ? (
@@ -510,7 +511,7 @@ export function SearchSelect(props: SearchSelectProps) {
           onPress={() => setQuery('')}
           aria-label="Limpiar búsqueda"
           role="button">
-          <AppIcon name="close-circle" size={16} color="#64748B" />
+          <AppIcon name="close-circle" size={16} color={palette.muted} />
         </XStack>
       ) : null}
     </XStack>

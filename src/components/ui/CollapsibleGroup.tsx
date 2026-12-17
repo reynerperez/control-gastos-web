@@ -1,8 +1,8 @@
+import { palette } from '@/constants/webTheme'
 import { useId, type ReactNode } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { AppIcon } from '@/components/ui/Icon'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION, focusOutline, TYPO } from '@/constants/ui'
 
 export function CollapsibleGroup({
@@ -34,6 +34,7 @@ export function CollapsibleGroup({
 
   return (
     <YStack
+      className={section ? undefined : 'group-card'}
       gap={section && expanded ? '$lg' : undefined}
       borderRadius="$lg"
       borderWidth={section ? 0 : 1}

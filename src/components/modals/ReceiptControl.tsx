@@ -1,7 +1,7 @@
+import { palette } from '@/constants/webTheme'
 import type { CSSProperties, ReactNode } from 'react'
 
 import { AppIcon } from '@/components/ui/Icon'
-import { palette } from '@/constants/theme'
 
 export function ReceiptControl({ children, suggested, field, selector = false }: {
   children: ReactNode

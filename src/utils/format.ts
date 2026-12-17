@@ -1,21 +1,22 @@
 import { CURRENCY } from '@/constants/theme';
 
-const numberFormatter = new Intl.NumberFormat(CURRENCY.locale, {
-  useGrouping: true,
-  maximumFractionDigits: 20,
-});
-
-const amountFormatter = new Intl.NumberFormat(CURRENCY.locale, {
-  useGrouping: true,
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
+let numberFormatter: Intl.NumberFormat | undefined;
+let amountFormatter: Intl.NumberFormat | undefined;
 
 export function formatNumber(value: number): string {
+  numberFormatter ??= new Intl.NumberFormat(CURRENCY.locale, {
+    useGrouping: true,
+    maximumFractionDigits: 20,
+  });
   return numberFormatter.format(value);
 }
 
 export function formatAmount(value: number): string {
+  amountFormatter ??= new Intl.NumberFormat(CURRENCY.locale, {
+    useGrouping: true,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
   return amountFormatter.format(value);
 }
 

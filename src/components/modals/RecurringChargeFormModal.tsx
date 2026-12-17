@@ -1,15 +1,15 @@
+import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { groupAmountInput, parseAmountInput } from '@/utils/amountInput'
 import { useRef, useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { getPaymentMethodColor, getPaymentMethodLabel, isFinancedPaymentMethod, getPaymentMethodIcon } from '@/utils/paymentMethod'
+import { getPaymentMethodLabel, isFinancedPaymentMethod, getPaymentMethodIcon } from '@/utils/paymentMethod'
 import { Button } from '@/components/ui/Button'
 import { DateField } from '@/components/ui/DateField'
 import { FormError, FormSection, SectionLabel, TextInput } from '@/components/ui/Field'
 import { AppIcon } from '@/components/ui/Icon'
 import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
-import { palette } from '@/constants/theme'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { useData } from '@/hooks/useData'
 import { RecurringFrequency } from '@/types'
@@ -318,7 +318,7 @@ function RecurringChargeDialog({
                 borderRadius="$md"
                 borderWidth={1}
                 borderColor={isActive ? palette.primary : palette.borderStrong}
-                backgroundColor={isActive ? palette.primary + '18' : '$card'}
+                backgroundColor={isActive ? translucent(palette.primary, 9) : '$card'}
                 cursor="pointer"
                 pressStyle={{ opacity: 0.75 }}
                 style={{ transition: CSS_TRANSITION }}
@@ -362,13 +362,13 @@ function RecurringChargeDialog({
           <YStack
             padding="$md"
             borderRadius="$md"
-            backgroundColor={palette.warning + '12'}
+            backgroundColor={translucent(palette.warning, 7)}
             borderWidth={1}
-            borderColor={palette.warning + '33'}
+            borderColor={translucent(palette.warning, 20)}
             gap={4}>
             <XStack alignItems="center" gap="$xs">
               <AppIcon name="information-circle" size={14} color={palette.warning} />
-              <Text fontSize={12} fontWeight="800" color="$warning">
+              <Text fontSize={12} fontWeight="800" color={palette.warningText}>
                 Se proyecta en el periodo de la tarjeta
               </Text>
             </XStack>

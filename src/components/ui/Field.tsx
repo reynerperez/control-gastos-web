@@ -14,6 +14,7 @@ export const fieldFocusStyle = focusRing
 // ═══════════════════════════════════════════════════════════════
 
 const inputBase = {
+  name: 'AppField',
   height: CONTROL_HEIGHT,
   borderRadius: '$md',
   borderWidth: 1,
@@ -75,6 +76,7 @@ export function Field({
     <XStack
       alignItems="center"
       gap="$sm"
+      className="field-control"
       height={CONTROL_HEIGHT}
       paddingHorizontal="$md"
       borderRadius="$md"
