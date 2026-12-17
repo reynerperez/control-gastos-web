@@ -1,7 +1,7 @@
 {
   "name": "control-gastos-web",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "description": "Control de Gastos — versión web (React + Vite + Tamagui) sobre la misma base de datos Supabase que la app móvil",
   "scripts": {
