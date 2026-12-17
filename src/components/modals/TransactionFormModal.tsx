@@ -379,7 +379,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         }}>
       <FormSection title="Datos del movimiento" first>
         {!editing ? receiptControl('type', (
-          <XStack gap="$xs" padding={3} borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background"
+          <XStack className="segmented-control" gap="$xs" padding={3} borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background"
             role="radiogroup" aria-label="Tipo de movimiento">
             {(['expense', 'income'] as const).map((option) => {
               const active = type === option

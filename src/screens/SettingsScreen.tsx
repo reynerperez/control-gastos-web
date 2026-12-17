@@ -50,7 +50,9 @@ export default function SettingsScreen() {
               {user?.email}
             </Text>
           </YStack>
-          <Button title="Cerrar sesión" variant="secondary" size="sm" onPress={() => void signOutThisDevice()} />
+          <Button title="Cerrar sesión" variant="secondary" size="sm" onPress={() => {
+            if (window.confirm('¿Seguro que quieres cerrar sesión?')) void signOutThisDevice()
+          }} />
         </XStack>
       </Card>
 

@@ -3,7 +3,7 @@ import type { Page } from './catalog'
 
 const stages = ['Pendiente', 'En diseño', 'En revisión', 'Aprobado', 'Implementado']
 const observations: Partial<Record<Page, string>> = {
-  inicio: 'Azul para acciones y selección, verde para ingresos y rojo para gastos.',
+  inicio: 'Azul mineral para acciones y selección, salvia para ingresos y coral para gastos.',
   identidad: 'El color del método se conserva aunque cambie el estado de pago.',
   campos: 'El icono del selector conserva el color del método de pago.',
   superficies: 'Los diálogos usan curvas completas y las hojas móviles conservan su recorte superior.',

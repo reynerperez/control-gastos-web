@@ -67,7 +67,7 @@ export function Overview({ scheme, paid, onPay, day, onDay }: Props) {
         <div>Crédito<small>•••• 4521</small></div>
         <div>{formatCurrency(paid ? 0 : 3500)}<small>{paid ? 'Pagada' : 'Pendiente'}</small></div>
       </div>
-      <ProgressBar progress={paid ? 1 : 4500 / 8000} color={palettes[scheme].primary} />
+      <ProgressBar progress={paid ? 1 : 4500 / 8000} color={palettes[scheme].brand} />
       <Button title={paid ? 'Deshacer pago' : 'Simular pago'} variant={paid ? 'secondary' : 'primary'} onPress={onPay} />
     </Card>
   </div>

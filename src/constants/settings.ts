@@ -2,18 +2,18 @@ import { PaymentMethodType } from '@/types'
 
 /** Colores disponibles para las categorías (selector de Ajustes) */
 export const COLOR_OPTIONS = [
-  '#F97316',
-  '#3B82F6',
-  '#8B5CF6',
-  '#EF4444',
-  '#EC4899',
-  '#14B8A6',
-  '#F59E0B',
-  '#16A34A',
-  '#0EA5E9',
-  '#22C55E',
-  '#A855F7',
-  '#64748B',
+  '#CA8053',
+  '#577EBB',
+  '#88679F',
+  '#B34C56',
+  '#C57488',
+  '#48998C',
+  '#B58A37',
+  '#788C50',
+  '#538FA8',
+  '#85AD91',
+  '#913E70',
+  '#896657',
 ]
 
 /** Tipos de método de pago con su etiqueta */

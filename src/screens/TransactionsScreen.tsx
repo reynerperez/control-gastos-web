@@ -51,8 +51,7 @@ import { getTransactionAuthorName } from '@/utils/transactionAuthor'
 const formatShortDate = (date: Date) =>
   date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })
 
-const MSI_ROW_BACKGROUND = translucent(palette.primary, 3)
-const MSI_ROW_BORDER = translucent(palette.primary, 18)
+const MSI_ROW_BORDER = translucent(palette.credit, 14)
 
 type DatedMovement = { date: string; installment?: Installment }
 
@@ -768,6 +767,7 @@ const TransactionRow = memo(function TransactionRow({
   showInstallmentDueDate?: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
+  const breakdownId = useId()
   const [hasOpenedBreakdown, setHasOpenedBreakdown] = useState(false)
 
   const isIncome = transaction.type === 'income'
@@ -777,6 +777,9 @@ const TransactionRow = memo(function TransactionRow({
   const isMSI = isInstallmentTransaction(transaction)
   const rowAmount = displayAmount ?? getTransactionDisplayAmount(transaction)
   const showAllPayments = !!operation && operation.transactions.length > 1 && Math.abs(rowAmount - operation.amount) < 0.005
+
+  const methodColor = paymentMethod && !showAllPayments ? getPaymentMethodColor(paymentMethod.type) : palette.textSecondary
+  const methodLabel = showAllPayments && operation ? `${formatNumber(operation.transactions.length)} medios de pago` : paymentMethod?.name
 
   const primaryDetail = transaction.details?.[0]
   const categoryIcon = primaryDetail?.category?.icon ?? (isIncome ? 'cash' : 'pricetag')
@@ -793,19 +796,20 @@ const TransactionRow = memo(function TransactionRow({
       borderTopColor={accentDivider ? MSI_ROW_BORDER : '$border'}
       borderLeftWidth={2}
       borderLeftColor={!installment && isPending ? palette.warning : 'transparent'}
-      backgroundColor={installment ? MSI_ROW_BACKGROUND : undefined}>
+      className={isMSI ? 'installment-row' : undefined}
+      backgroundColor={isMSI ? palette.installmentSurface : undefined}>
       {/* Fila compacta: icono de categoría, título + metadatos y monto */}
       <TransactionLink
         transactionId={transaction.id}
         ariaLabel={installment ? `Abrir compra a MSI ${title}` : `Abrir movimiento ${title}`}>
         <XStack
           alignItems="center"
-          gap="$md"
+          gap={installment ? "$sm" : "$md"}
           paddingHorizontal="$md"
           paddingVertical={9}
           cursor="pointer"
           style={{ transition: CSS_TRANSITION }}
-          hoverStyle={installment ? undefined : { backgroundColor: '$surfaceHover' }}
+          hoverStyle={{ backgroundColor: isMSI ? translucent(palette.credit, 9) : '$surfaceHover' }}
           pressStyle={{ opacity: 0.9 }}>
         <YStack display="none" $gtXs={{ display: 'flex' }} flexShrink={0}>
           <CategoryIcon icon={categoryIcon} color={categoryColor} size={34} />
@@ -877,7 +881,9 @@ const TransactionRow = memo(function TransactionRow({
               backgroundColor="$background"
               maxWidth="100%"
               aria-label={`Registrado por ${userName}`}>
-              <AppIcon name="person-outline" size={11} color={palette.muted} />
+              <YStack display={installment ? 'none' : 'flex'} $gtXs={{ display: 'flex' }}>
+                <AppIcon name="person-outline" size={11} color={palette.muted} />
+              </YStack>
               <Text
                 fontSize={11}
                 color="$tabIconDefault"
@@ -894,12 +900,12 @@ const TransactionRow = memo(function TransactionRow({
                 paddingHorizontal={7}
                 paddingVertical={1}
                 borderRadius="$full"
-                backgroundColor={translucent(palette.muted, 8)}
+                backgroundColor={palette.creditLight}
                 flexShrink={0}>
-                <Text fontSize={10} fontWeight="800" letterSpacing={0.1} color="$tabIconDefault">
+                <Text fontSize={10} fontWeight="800" letterSpacing={0.1} color={palette.creditText}>
                   Compra a {msiPurchase.count} MSI
                 </Text>
-                <Text fontSize={10} color="$tabIconDefault">
+                <Text fontSize={10} color={palette.creditText}>
                   1er pago{' '}
                   {msiPurchase.installments[0]
                     ? formatDateLabel(toISODate(msiPurchase.installments[0].dueDate))
@@ -913,9 +919,9 @@ const TransactionRow = memo(function TransactionRow({
                 paddingHorizontal={6}
                 paddingVertical={1}
                 borderRadius="$full"
-                backgroundColor="$primaryLight"
+                backgroundColor={palette.creditLight}
                 flexShrink={0}>
-                <Text fontSize={10} fontWeight="800" letterSpacing={0.1} color="$primary">
+                <Text fontSize={10} fontWeight="800" letterSpacing={0.1} color={palette.creditText}>
                   MSI 1/{transaction.installments_count} · en este pago
                 </Text>
                 <Text fontSize={10} color="$tabIconDefault">
@@ -939,7 +945,9 @@ const TransactionRow = memo(function TransactionRow({
                 gap={3}
                 cursor="pointer"
                 style={{ transition: CSS_TRANSITION }}
-                hoverStyle={{ opacity: 0.8 }}
+                borderRadius="$sm"
+                paddingHorizontal="$xs"
+                hoverStyle={{ backgroundColor: '$surfaceHover' }}
                 pressStyle={{ opacity: 0.6 }}
                 onPress={(event) => {
                   stopLinkActivation(event)
@@ -947,16 +955,14 @@ const TransactionRow = memo(function TransactionRow({
                   setExpanded((value) => !value)
                 }}
                 role="button"
+                className="breakdown-toggle"
+                aria-controls={breakdownId}
                 aria-expanded={expanded}
                 aria-label={expanded ? 'Ocultar desglose' : (transaction.operation?.transactions.length ?? 0) > 1 ? `Ver ticket compartido (${formatNumber(details.length)})` : `Ver desglose (${formatNumber(details.length)})`}>
-                <AppIcon
-                  name={expanded ? 'chevron-up' : 'chevron-down'}
-                  size={12}
-                  color={palette.muted}
-                />
-                <Text fontSize={11} fontWeight="600" color="$tabIconDefault">
-                  {expanded ? 'Ocultar desglose' : (transaction.operation?.transactions.length ?? 0) > 1 ? `Ver ticket compartido (${formatNumber(details.length)})` : `Ver desglose (${formatNumber(details.length)})`}
+                <Text fontSize={12} fontWeight="600" color="$textSecondary">
+                  {(transaction.operation?.transactions.length ?? 0) > 1 ? 'Ticket compartido' : 'Desglose'} · {formatNumber(details.length)}
                 </Text>
+                <AppIcon name="chevron-down" size={13} color={palette.muted} />
               </XStack>
             ) : null}
             {installment ? (
@@ -964,9 +970,9 @@ const TransactionRow = memo(function TransactionRow({
                 paddingHorizontal="$xs"
                 paddingVertical={1}
                 borderRadius="$full"
-                backgroundColor="$primaryLight"
+                backgroundColor={palette.creditLight}
                 flexShrink={0}>
-                <Text fontSize={10} fontWeight="800" letterSpacing={0.1} color="$primary">
+                <Text fontSize={10} fontWeight="800" letterSpacing={0.1} color={palette.creditText}>
                   MSI {installment.number}/{transaction.installments_count}
                 </Text>
               </XStack>
@@ -974,7 +980,7 @@ const TransactionRow = memo(function TransactionRow({
           </XStack>
         </YStack>
 
-        <YStack alignItems="flex-end" gap={1} flexShrink={0}>
+        <YStack alignItems="flex-end" gap="$xs" flexShrink={0}>
           <Text
             fontSize={14}
             fontWeight="800"
@@ -985,12 +991,14 @@ const TransactionRow = memo(function TransactionRow({
             {isIncome ? '+' : '-'}
             {formatCurrency(rowAmount)}
           </Text>
-          {paymentMethod ? (
-            <XStack alignItems="center" gap="$xs" maxWidth={130}>
-              {!showAllPayments && <AppIcon name={getPaymentMethodIcon(paymentMethod.type)}
-                color={getPaymentMethodColor(paymentMethod.type)} size={12} />}
-              <Text fontSize={10} color="$tabIconDefault" numberOfLines={1} flexShrink={1}>
-                {showAllPayments ? `${formatNumber(operation!.transactions.length)} medios de pago` : paymentMethod.name}
+          {methodLabel && paymentMethod ? (
+            <XStack alignItems="center" gap="$xs" maxWidth={116} $gtXs={{ maxWidth: 160 }} paddingHorizontal="$xs" paddingVertical={2}
+              borderRadius="$full" backgroundColor={translucent(methodColor, 11)}
+              aria-label={`Método de pago: ${methodLabel}`}>
+              <AppIcon name={showAllPayments ? 'wallet-outline' : getPaymentMethodIcon(paymentMethod.type)}
+                color={methodColor} size={13} />
+              <Text fontSize={10} $gtXs={{ fontSize: 12 }} fontWeight="600" color="$text" numberOfLines={1} minWidth={0} flexShrink={1}>
+                {methodLabel}
               </Text>
             </XStack>
           ) : null}
@@ -1007,6 +1015,7 @@ const TransactionRow = memo(function TransactionRow({
       {/* Desglose expandible con transición de altura */}
       {hasMultipleDetails ? (
         <YStack
+          id={breakdownId}
           aria-hidden={!expanded}
           style={{
             display: 'grid',
@@ -1151,7 +1160,7 @@ function CategoryTag({ color, label }: { color: string; label: string }) {
   return (
     <XStack
       alignItems="center"
-      paddingHorizontal={7}
+      paddingHorizontal="$xs"
       paddingVertical={1}
       borderRadius="$full"
       backgroundColor={translucent(color, 10)}>

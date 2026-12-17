@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Text, YStack } from 'tamagui'
 
-import { BorderedChip } from '@/components/ui/BorderedStack'
+import { AssistedAction } from '@/components/ui/AssistedAction'
 import { Button } from '@/components/ui/Button'
 import { AppIcon } from '@/components/ui/Icon'
 import { Modal } from '@/components/ui/Modal'
@@ -64,7 +64,7 @@ export function MovementDictation({ disabled, onInterpret }: {
   disabled: boolean
   onInterpret: (text: string, signal: AbortSignal) => Promise<boolean>
 }) {
-  const trigger = useRef<HTMLElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const layout = useRef<HTMLDivElement>(null)
   const transcriptScroll = useRef<HTMLDivElement>(null)
   const cue = useRef<SpeechSynthesisUtterance | null>(null)
@@ -322,21 +322,8 @@ export function MovementDictation({ disabled, onInterpret }: {
   }
 
   return <>
-    <BorderedChip ref={node => { trigger.current = node instanceof HTMLElement ? node : null }}
-      size="sm" paddingHorizontal="$sm" borderColor="$primary" role="button" aria-label="Dictar movimiento"
-      aria-haspopup="dialog" aria-expanded={open} aria-disabled={disabled} tabIndex={disabled ? -1 : 0}
-      opacity={disabled ? 0.48 : 1} cursor={disabled ? 'not-allowed' : 'pointer'}
-      hoverStyle={disabled ? undefined : { backgroundColor: '$surfaceHover' }} onPress={start}
-      onKeyDown={event => {
-        const key = (event as unknown as KeyboardEvent).key
-        if (key === 'Enter' || key === ' ') {
-          event.preventDefault()
-          start()
-        }
-      }}>
-      <Text color="$primary" display="flex"><AppIcon name="mic-outline" size={16} /></Text>
-      <Text color="$primary" fontSize={13} fontWeight="700">Dictar movimiento</Text>
-    </BorderedChip>
+    <AssistedAction ref={trigger} icon="mic-outline" title="Dictar movimiento"
+      disabled={disabled} expanded={open} onPress={start} />
     {host && createPortal(
       <Modal open centered hideTitle className="movement-dictation" onClose={close} title="Dictar movimiento"
         initialFocus='[aria-label="Cerrar"]' width={320}>

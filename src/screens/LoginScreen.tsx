@@ -1,10 +1,8 @@
-import { palette } from '@/constants/webTheme'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { Button } from '@/components/ui/Button'
-import { AppIcon } from '@/components/ui/Icon'
 import { Form, FormError, TextInput } from '@/components/ui/Field'
 import { shadow } from '@/constants/ui'
 import { useAuth } from '@/contexts/AuthContext'
@@ -30,7 +28,6 @@ export default function LoginScreen() {
 
   return (
     <AuthLayout
-      icon="wallet"
       title="Bienvenido de nuevo"
       subtitle="Inicia sesión para gestionar tus gastos">
       <Form onSubmit={() => void onSubmit()}>
@@ -73,12 +70,10 @@ export default function LoginScreen() {
 
 /** Layout compartido por login y registro */
 export function AuthLayout({
-  icon,
   title,
   subtitle,
   children,
 }: {
-  icon: string
   title: string
   subtitle: string
   children: React.ReactNode
@@ -96,15 +91,7 @@ export function AuthLayout({
         borderRadius="$xl"
         {...shadow.card}>
         <YStack alignItems="center" gap="$sm">
-          <YStack
-            width={64}
-            height={64}
-            borderRadius="$xl"
-            alignItems="center"
-            justifyContent="center"
-            backgroundColor={palette.primaryLight}>
-            <AppIcon name={icon} size={32} color={palette.primary} />
-          </YStack>
+          <img src="/icon-192.png?v=f1d91ff9" width={64} height={64} alt="Control de Gastos" />
           <Text fontSize={24} fontWeight="800" color="$text" textAlign="center">
             {title}
           </Text>

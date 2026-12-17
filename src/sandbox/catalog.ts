@@ -7,13 +7,13 @@ export const pages = [
   { id: 'inicio', group: 'Laboratorio', icon: 'sparkles', title: 'Vista general',
     intro: 'Elige un día para consultar su balance o pulsa Semana para volver al total. Los pagos son simulados.' },
   { id: 'colores', group: 'Fundamentos', icon: 'pie-chart-outline', title: 'Colores',
-    intro: 'Toca una muestra para copiar su valor. El azul identifica acciones y selecciones. El violeta se reserva para crédito.' },
+    intro: 'Toca una muestra para copiar su valor. El azul mineral identifica acciones y selecciones. El violeta se reserva para crédito.' },
   { id: 'tipografia', group: 'Fundamentos', icon: 'text-outline', title: 'Tipografía',
     intro: 'Jerarquía actual de títulos, importes, etiquetas y texto de la interfaz.' },
   { id: 'geometria', group: 'Fundamentos', icon: 'square-outline', title: 'Espacio y elevación',
     intro: 'Curvas continuas por tamaño, espaciado y sombras. Las hojas inferiores conservan sus esquinas superiores.' },
   { id: 'identidad', group: 'Fundamentos', icon: 'wallet', title: 'Identidad financiera',
-    intro: 'Crédito en violeta y débito en ámbar. Cada método conserva su identidad al alternar entre temas.' },
+    intro: 'Crédito en violeta y débito en cobre. Cada método conserva su identidad al alternar entre temas.' },
   { id: 'botones', group: 'Componentes', icon: 'add-circle-outline', title: 'Botones',
     intro: 'Compara tamaños, variantes, estados de carga y foco de teclado. Las acciones son simuladas.' },
   { id: 'campos', group: 'Componentes', icon: 'pencil-outline', title: 'Campos y selectores',
@@ -44,9 +44,10 @@ export const methodsByTheme = (scheme: Scheme) =>
   (Object.keys(methodTokens) as PaymentMethodType[]).map(id => methodPreview(id, scheme))
 
 export const swatches = {
-  Marca: ['ink', 'primary', 'primaryDark', 'primaryLight', 'tint'],
+  'Botón principal': ['primaryButton', 'primaryButtonHover', 'primaryButtonPressed', 'onPrimaryButton'],
+  Marca: ['brand', 'ink', 'primary', 'primaryDark', 'primaryLight', 'tint'],
   'Resumen': ['balance', 'balanceText', 'incomeCard', 'expenseCard'],
-  'Métodos de pago': ['credit', 'debit'],
+  'Métodos de pago': ['credit', 'creditText', 'creditLight', 'debit'],
   Estados: ['income', 'incomeAccent', 'incomeLight', 'expense', 'expenseAccent', 'expenseLight', 'warning', 'warningText'],
   Superficies: ['background', 'card', 'surfaceHover', 'border', 'borderStrong'],
   Contenido: ['text', 'textSecondary', 'tabIconDefault', 'tabIconSelected', 'white', 'black'],

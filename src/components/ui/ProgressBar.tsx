@@ -30,7 +30,7 @@ const Fill = styled(View, {
 export function ProgressBar({ progress, color, height = 8 }: Props) {
   const clamped = Math.max(0, Math.min(progress, 1));
   const over = progress > 1;
-  const barColor = over ? palette.expense : color ?? palette.primary;
+  const barColor = over ? palette.expense : color ?? palette.brand;
 
   return (
     <Track height={height}>

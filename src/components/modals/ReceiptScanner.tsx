@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
-import { BorderedChip } from '@/components/ui/BorderedStack'
+import { AssistedAction } from '@/components/ui/AssistedAction'
 import { Button } from '@/components/ui/Button'
 import { FormError } from '@/components/ui/Field'
 import { AppIcon } from '@/components/ui/Icon'
@@ -49,7 +49,7 @@ type Props = {
 export function ReceiptScanner({ disabled, onResult }: Props) {
   const { scanReceipt } = useData()
   const mobile = useMobileSheet()
-  const trigger = useRef<HTMLElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const sheet = useRef<ModalHandle>(null)
   const request = useRef<AbortController | null>(null)
   const restoreFocus = useRef(false)
@@ -134,25 +134,8 @@ export function ReceiptScanner({ disabled, onResult }: Props) {
 
   return (
     <YStack gap="$sm" alignItems="flex-start" flexShrink={1} minWidth={0}>
-      <BorderedChip ref={(node) => { trigger.current = node instanceof HTMLElement ? node : null }}
-        className="receipt-scan-trigger" size="sm" role="button" aria-label="Escanear ticket"
-        aria-haspopup="dialog" aria-expanded={open}
-        borderColor="$primary" paddingHorizontal="$sm"
-        aria-disabled={disabled} tabIndex={disabled ? -1 : 0} opacity={disabled ? 0.48 : 1}
-        cursor={disabled ? 'not-allowed' : 'pointer'} focusVisibleStyle={focusOutline}
-        hoverStyle={disabled ? undefined : { backgroundColor: '$surfaceHover' }}
-        pressStyle={disabled ? undefined : { opacity: 0.8 }}
-        onPress={() => { if (!disabled) setOpen(true) }}
-        onKeyDown={(event) => {
-          const key = (event as unknown as { key?: string }).key
-          if (!disabled && (key === 'Enter' || key === ' ')) {
-            event.preventDefault()
-            setOpen(true)
-          }
-        }}>
-        <Text color="$primary" display="flex"><AppIcon name="receipt-outline" size={16} /></Text>
-        <Text color="$primary" fontSize={13} fontWeight="700">Escanear ticket</Text>
-      </BorderedChip>
+      <AssistedAction ref={trigger} icon="receipt-outline" title="Escanear ticket"
+        disabled={disabled} expanded={open} className="receipt-scan-trigger" onPress={() => setOpen(true)} />
       {host ? createPortal(
         <Modal ref={sheet} open onClose={finishSheet} title="Escanear ticket" width={480}
           className="receipt-scan-sheet" initialFocus={mobile ? undefined : '.receipt-file-input'}

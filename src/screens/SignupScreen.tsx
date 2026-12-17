@@ -40,7 +40,7 @@ export default function SignupScreen() {
 
   if (done) {
     return (
-      <AuthLayout icon="person-add" title="Cuenta creada" subtitle="Ya puedes iniciar sesión">
+      <AuthLayout title="Cuenta creada" subtitle="Ya puedes iniciar sesión">
         <Text fontSize={14} color="$textSecondary" textAlign="center">
           Si la confirmación de correo está activada en Supabase, revisa tu bandeja de entrada.
           Te llevamos al inicio de sesión…
@@ -51,7 +51,6 @@ export default function SignupScreen() {
 
   return (
     <AuthLayout
-      icon="person-add"
       title="Crea tu cuenta"
       subtitle="Empieza a controlar tus finanzas hoy">
       <Form onSubmit={() => void onSubmit()}>

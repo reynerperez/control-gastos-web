@@ -26,7 +26,7 @@ self.addEventListener('fetch', (event) => {
     `<!doctype html><html lang="es"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Sin conexión · Control de Gastos</title>
-    <style>:root{color-scheme:dark}body{background:#10151D;color:#F2F6FC;font:1rem system-ui;margin:0;min-height:100svh;display:grid;place-items:center}main{padding:1.5rem}a{color:#ADC9EB}</style>
+    <style>:root{color-scheme:dark}body{background:#15191B;color:#F3F6F7;font:1rem system-ui;margin:0;min-height:100svh;display:grid;place-items:center}main{padding:1.5rem}a{color:#8CC5DB}</style>
     <main><h1>Sin conexión</h1><p>Conéctate a internet para consultar tus movimientos.</p>
     <a href="">Volver a intentar</a></main></html>`,
     { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }

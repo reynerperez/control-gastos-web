@@ -11,7 +11,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.lab button {
+.lab button:where(:not(.assisted-action)) {
   cursor: pointer;
   color: inherit;
   font: inherit;
@@ -45,7 +45,7 @@
   font-weight: 750;
 }
 
-.lab-brand > span, .lab-reset {
+.lab-reset {
   display: grid;
   place-items: center;
   width: 38px;
@@ -54,7 +54,7 @@
   border-radius: var(--t-radius-lg);
 }
 
-.lab-brand > span { background: var(--primary); color: var(--onAction); }
+.lab-brand > img { flex-shrink: 0; }
 .lab small { display: block; color: var(--textSecondary); font-size: 12px; font-weight: 500; }
 .lab h2, .lab h3 {
   font-size: 11px;
@@ -214,7 +214,7 @@
   .lab h1 { font-size: 26px; flex-basis: 100%; }
 }
 @media (max-width: 380px) {
-  .lab-modes .lab-disc, .lab-brand > span { display: none; }
+  .lab-modes .lab-disc, .lab-brand > img { display: none; }
   .lab-preview { padding: var(--t-space-md); }
   .lab .lab-swatch code { font-size: 11px; }
 }
@@ -237,83 +237,29 @@
 .lab-curve[data-curve=panel] { min-height: 96px; width: 90%; }
 .lab-curve[data-curve=dialog] { min-height: 112px; width: 100%; }
 
-/* No se alteran indicadores circulares, barras de progreso ni muestras de radios originales. */
-.lab-brand > span, .lab nav a, .lab select, .lab-reset, .lab-modes button,
-.lab-strip a, .lab-swatch i, .lab-controls [aria-pressed], [data-curve=compact],
-[data-size=sm] + .lab-card [role=button][aria-disabled] {
-  --curve: var(--curve-compact);
+/* Las muestras utilizan la escala de los componentes compartidos. */
+.lab nav a, .lab select, .lab-reset, .lab-modes button,
+.lab-strip a, .lab-swatch i, [data-curve=compact] { --curve: var(--curve-compact); }
+.lab-modes, .lab-tiles > div, [data-curve=control] { --curve: var(--curve-control); }
+.lab-balance, .lab-metrics section, [data-curve=card] { --curve: var(--curve-card); }
+.lab-preview, [data-curve=panel] { --curve: var(--curve-panel); }
+[data-curve=dialog] { --curve: var(--curve-dialog); }
+
+.lab nav a, .lab select, .lab-reset, .lab-modes button,
+.lab-strip a, .lab-swatch i, .lab-modes, .lab-tiles > div, .lab-balance,
+.lab-metrics section, .lab-preview, .lab-curve {
   border-radius: var(--curve) !important;
   corner-shape: squircle;
-}
-
-.lab-modes, .lab-tiles > div, .lab-controls [role=group], [data-curve=control],
-:is(.lab, .modal-layer, .side-peek-layer) :is([role=button][aria-disabled], [role=alert], textarea),
-:is(.lab, .modal-layer, .side-peek-layer) input:not([type=checkbox], [type=range], [type=date], [aria-label="Fecha"]),
-.lab-preview div:has(> input[type=date]) {
-  --curve: var(--curve-control);
-  border-radius: var(--curve) !important;
-  corner-shape: squircle;
-}
-
-.lab-balance, .lab-metrics section, .lab-card, [data-curve=card], .lab-preview > div:has(> [role=button][aria-controls]),
-div:has(> div > .search-select-options):not(.modal-panel, .modal-body) {
-  --curve: var(--curve-card);
-  border-radius: var(--curve) !important;
-  corner-shape: squircle;
-}
-
-.lab-preview, [data-curve=panel] {
-  --curve: var(--curve-panel);
-  border-radius: var(--curve) !important;
-  corner-shape: squircle;
-}
-[data-curve=dialog], .modal-layer-centered .modal-panel {
-  --curve: var(--curve-dialog);
-  border-radius: var(--curve) !important;
-  corner-shape: squircle;
-}
-
-@media (min-width: 768px) and (pointer: fine), (min-width: 768px) and (min-height: 501px) {
-  .modal-panel {
-    --curve: var(--curve-dialog);
-    border-radius: var(--curve) !important;
-    corner-shape: squircle;
-  }
-  .side-peek-layer [role=dialog] {
-    border-radius: var(--curve-panel) 0 0 var(--curve-panel) !important;
-    corner-shape: squircle;
-  }
-}
-
-/* La misma curva cúbica de la hoja móvil, reflejada en las cuatro esquinas.
-   El panel móvil anclado conserva el recorte superior que ya trae la app. */
-@supports not (corner-shape: squircle) {
-  @supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
-    .lab-curve, .lab-balance, .lab-metrics section, .lab-card, .lab-preview, .lab-modes, .lab select, .lab nav a,
-    .lab-modes button, .lab-strip a, .lab-tiles > div, .lab-controls [role=group],
-    .lab-preview div:has(> input[type=date]),
-    :is(.lab, .modal-layer, .side-peek-layer) :is([role=button][aria-disabled], [role=alert], textarea),
-    :is(.lab, .modal-layer, .side-peek-layer) input:not([type=checkbox], [type=range], [type=date], [aria-label="Fecha"]),
-    .modal-layer-centered .modal-panel, .lab-floating .modal-panel {
-      --r: var(--curve);
-      --c: calc(var(--r) * 0.15);
-      border-radius: calc(var(--r) * 0.6) !important;
-      outline-offset: -2px;
-      clip-path: shape(from 0 var(--r),
-        curve to var(--r) 0 with 0 var(--c) / var(--c) 0,
-        line to calc(100% - var(--r)) 0,
-        curve to 100% var(--r) with calc(100% - var(--c)) 0 / 100% var(--c),
-        line to 100% calc(100% - var(--r)),
-        curve to calc(100% - var(--r)) 100% with 100% calc(100% - var(--c)) / calc(100% - var(--c)) 100%,
-        line to var(--r) 100%,
-        curve to 0 calc(100% - var(--r)) with var(--c) 100% / 0 calc(100% - var(--c)),
-        close);
-    }
-  }
 }
 
 .lab-notes { margin-top: var(--t-space-xl); color: var(--textSecondary); font-size: 13px; }
-.lab-notes summary { cursor: pointer; width: fit-content; }
+.lab-notes summary {
+  cursor: pointer;
+  padding: var(--t-space-sm);
+  border-radius: var(--curve-compact);
+  transition: background-color 160ms ease;
+}
+.lab-notes summary:is(:hover, :focus-visible) { background-color: var(--surfaceHover); }
 .lab-preview-title span, .lab-preview-title a {
   display: flex;
   gap: var(--t-space-sm);
@@ -410,15 +356,10 @@ div:has(> div > .search-select-options):not(.modal-panel, .modal-body) {
 .lab-credit-line > div:last-child { margin-left: auto; text-align: right; font-weight: 650; }
 .lab-credit-line small { margin-top: var(--t-space-xs); }
 .lab-card.lab-credit { padding: var(--t-space-xl); }
-.lab .lab-credit [role=button] { background: var(--text) !important; }
-.lab .lab-credit [role=button] .is_Text { color: var(--background) !important; }
-.lab .lab-credit [role=button]:hover { opacity: .88; }
 
 .lab-preview[data-theme=dark] .lab-balance > .lab-between { color: var(--text); }
 .lab-preview[data-theme=dark] .lab-between button:not([aria-pressed=true]) { background: var(--card); }
 [data-page=identidad] .lab-preview { background: var(--card); }
-.modal-panel [aria-label="Cerrar"] svg, .side-peek-layer [aria-label="Cerrar"] svg { color: var(--text) !important; }
-.modal-panel .sheet-grip span { background: var(--borderStrong) !important; }
 @container (width < 445px) {
   .lab-preview { padding: var(--t-space-lg); gap: var(--t-space-lg); }
   .lab-balance, .lab-card.lab-credit { padding: var(--t-space-lg); }

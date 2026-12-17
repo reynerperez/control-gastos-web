@@ -343,11 +343,12 @@ function MsiSection({
       ].map(({ title, plans, expanded, setExpanded }) => (
         <CollapsibleGroup
           key={title}
+          variant="section"
           title={title}
           countLabel={`${formatNumber(plans.length)} ${plans.length === 1 ? 'plan' : 'planes'}`}
           expanded={expanded}
           onToggle={() => setExpanded((wasExpanded) => !wasExpanded)}>
-          <YStack gap="$md" padding="$md" borderTopWidth={1} borderTopColor="$border">
+          <YStack gap="$md">
             {plans.length === 0 ? (
               <Text fontSize={12} color="$tabIconDefault">
                 No hay planes {title.toLocaleLowerCase('es-MX')}.

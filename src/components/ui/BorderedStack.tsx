@@ -86,7 +86,7 @@ export const BorderedInput = styled(View, {
   variants: {
     error: {
       true: {
-        borderColor: '#F59E0B66',
+        borderColor: '$expense',
       },
     },
   } as const,

@@ -182,9 +182,9 @@ function PaymentGroup({ title, count, context, children }: {
 }) {
   const [expanded, setExpanded] = useState(false)
   return (
-    <CollapsibleGroup title={title} toggleLabel={`${title} de ${context}`} countLabel={String(count)}
+    <CollapsibleGroup variant="inset" title={title} toggleLabel={`${title} de ${context}`} countLabel={String(count)}
       expanded={expanded} onToggle={() => setExpanded(value => !value)}>
-      <YStack gap="$md" padding="$md">{children}</YStack>
+      <YStack gap="$sm">{children}</YStack>
     </CollapsibleGroup>
   )
 }

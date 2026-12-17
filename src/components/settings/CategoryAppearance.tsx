@@ -1,4 +1,5 @@
-import { palette, translucent } from '@/constants/webTheme'
+import { useRef } from 'react'
+import { categoryInk, palette, translucent } from '@/constants/webTheme'
 import { XStack, YStack } from 'tamagui'
 
 import { SectionLabel } from '@/components/ui/Field'
@@ -11,12 +12,15 @@ export function CategoryAppearance({ icon, color, onIcon, onColor }: {
   onIcon: (icon: string) => void
   onColor: (color: string) => void
 }) {
+  // Las categorías anteriores conservan su muestra seleccionada.
+  const original = useRef(color).current
+  const options = COLOR_OPTIONS.includes(original) ? COLOR_OPTIONS : [original, ...COLOR_OPTIONS]
   return (
     <>
       <YStack gap="$sm">
         <SectionLabel>Color</SectionLabel>
         <XStack flexWrap="wrap" gap="$sm">
-          {COLOR_OPTIONS.map((option) => (
+          {options.map((option) => (
             <YStack
               key={option}
               width={34}
@@ -52,11 +56,11 @@ export function CategoryAppearance({ icon, color, onIcon, onColor }: {
                 cursor="pointer"
                 pressStyle={{ opacity: 0.7 }}
                 backgroundColor={active ? translucent(color, 13) : '$background'}
-                borderColor={active ? color : palette.borderStrong}
+                borderColor={active ? categoryInk(color) : palette.borderStrong}
                 onPress={() => onIcon(option)}
                 role="button"
                 aria-label={`Ícono ${option}`}>
-                <AppIcon name={option} size={22} color={active ? color : palette.muted} />
+                <AppIcon name={option} size={22} color={active ? categoryInk(color) : palette.muted} />
               </XStack>
             )
           })}

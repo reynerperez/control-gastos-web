@@ -3,9 +3,10 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
+import { CollapsibleGroup } from '@/components/ui/CollapsibleGroup'
 import { Card } from '@/components/ui/Card'
 import { AppIcon } from '@/components/ui/Icon'
-import { CSS_TRANSITION, focusOutline, TYPO } from '@/constants/ui'
+import { focusOutline, TYPO } from '@/constants/ui'
 import type { PaymentMethod } from '@/types'
 import type { HolidaySet } from '@/utils/bankingDates'
 import { getCardUsageSchedules, type CardUsageRange } from '@/utils/cardUsageRanges'
@@ -89,17 +90,18 @@ export function CardRecommendation({ paymentMethods, holidays, loading }: {
         <>
           <XStack gap="$xl" alignItems="center" flexWrap="wrap">
             <YStack flexGrow={1} flexShrink={1} flexBasis={260} minWidth={0} gap="$sm">
-              <Text {...TYPO.caption} color="$textSecondary">
-                {current.methods.length > 1 ? 'Hoy puedes usar cualquiera' : 'Usa hoy'}
-              </Text>
-              {current.methods.map((method, index) => (
-                <YStack key={method.id} gap="$xs">
-                  <Text fontSize={24} fontWeight="800" letterSpacing={-0.5} color="$text">
-                    {method.name}
-                  </Text>
-                  {!hasCommonRange && currentRanges[index] ? <Text {...TYPO.caption} color="$textSecondary">{describeRange(currentRanges[index])}</Text> : null}
-                </YStack>
-              ))}
+              {current.methods.length === 1 && <Text {...TYPO.caption} color="$textSecondary">Usa hoy</Text>}
+              <XStack flexWrap="wrap" columnGap="$sm" rowGap="$xs" alignItems="baseline">
+                {current.methods.map((method, index) => (
+                  <YStack key={method.id} gap="$xs" maxWidth="100%" width={hasCommonRange ? 'auto' : '100%'}>
+                    <Text fontSize={24} fontWeight="800" letterSpacing={-0.5} color="$text" style={{ overflowWrap: 'anywhere' }}>
+                      {index > 0 && <Text {...TYPO.body} color="$textSecondary">ó&nbsp;</Text>}
+                      {method.name}
+                    </Text>
+                    {!hasCommonRange && currentRanges[index] ? <Text {...TYPO.caption} color="$textSecondary">{describeRange(currentRanges[index])}</Text> : null}
+                  </YStack>
+                ))}
+              </XStack>
               {hasCommonRange ? (
                 <XStack alignItems="center" gap="$xs" alignSelf="flex-start" flexWrap="wrap">
                   <AppIcon name="checkmark-circle" size={14} color={palette.income} />
@@ -109,7 +111,6 @@ export function CardRecommendation({ paymentMethods, holidays, loading }: {
             </YStack>
 
             <YStack flexGrow={0} flexShrink={1} flexBasis={240} minWidth={0} gap="$sm">
-              <Text {...TYPO.caption} color="$textSecondary">Si compras hoy</Text>
               <XStack gap="$xl" alignItems="center" flexWrap="wrap">
                 <YStack gap="$xs">
                   <XStack gap="$xs" alignItems="baseline">
@@ -134,50 +135,30 @@ export function CardRecommendation({ paymentMethods, holidays, loading }: {
             <XStack gap="$md" alignItems="flex-start" borderTopWidth={1} borderTopColor="$border" paddingTop="$md">
               <Text {...TYPO.caption} color="$textSecondary" paddingTop="$xs">Después</Text>
               <YStack flex={1} minWidth={0} gap="$xs">
-                <Text {...TYPO.bodyStrong} color="$text">{next.methods.map((method) => method.name).join(' · ')}</Text>
+                <Text {...TYPO.bodyStrong} color="$text">{next.methods.map((method) => method.name).join(' ó ')}</Text>
                 <Text {...TYPO.caption} color="$textSecondary">{usageRange(next.startDate, next.endDate)}</Text>
               </YStack>
             </XStack>
           ) : null}
 
-          <YStack gap="$md" borderTopWidth={1} borderTopColor="$border" paddingTop="$xs">
-            <XStack
-              minHeight={44}
-              justifyContent="space-between"
-              alignItems="center"
-              gap="$md"
-              cursor="pointer"
-              role="button"
-              aria-label={expanded ? 'Ocultar rangos por tarjeta' : 'Ver rangos por tarjeta'}
-              aria-expanded={expanded}
-              aria-controls="card-usage-ranges"
-              tabIndex={0}
-              focusVisibleStyle={focusOutline}
-              hoverStyle={{ opacity: 0.8 }}
-              style={{ transition: CSS_TRANSITION }}
-              onPress={() => setExpanded((value) => !value)}
-              onKeyDown={(event) => {
-                const key = (event as unknown as { key?: string }).key
-                if (key === 'Enter' || key === ' ') {
-                  event.preventDefault()
-                  setExpanded((value) => !value)
-                }
-              }}>
-              <Text {...TYPO.bodyStrong} color="$primary">{expanded ? 'Ocultar rangos' : 'Ver rangos por tarjeta'}</Text>
-              <AppIcon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={palette.primary} />
-            </XStack>
-            {expanded ? (
-              <YStack id="card-usage-ranges" role="list" aria-label="Rangos de uso por tarjeta" borderTopWidth={1} borderTopColor="$border">
+          <CollapsibleGroup
+            variant="inset"
+            title="Rangos por tarjeta"
+            countLabel={String(schedules.length)}
+            expanded={expanded}
+            onToggle={() => setExpanded(value => !value)}>
+            <YStack role="list" aria-label="Rangos de uso por tarjeta">
                 {schedules.map(({ method, range }) => (
                   <XStack
                     key={method.id}
                     role="listitem"
-                    gap="$sm"
+                    columnGap="$lg"
+                    rowGap="$xs"
                     flexWrap="wrap"
                     alignItems="baseline"
-                    paddingVertical="$md"
-                    borderBottomWidth={1}
-                    borderBottomColor="$border">
+                    paddingHorizontal="$sm"
+                    paddingVertical="$lg"
+                    className="range-row">
                     <Text {...TYPO.bodyStrong} color="$text" flexGrow={1} flexShrink={1} flexBasis={220} minWidth={0}>
                       {method.name}
                     </Text>
@@ -186,9 +167,8 @@ export function CardRecommendation({ paymentMethods, holidays, loading }: {
                     </Text>
                   </XStack>
                 ))}
-              </YStack>
-            ) : null}
-          </YStack>
+            </YStack>
+          </CollapsibleGroup>
         </>
       )}
     </Card>

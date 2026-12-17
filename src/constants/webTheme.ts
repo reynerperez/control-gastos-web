@@ -3,33 +3,40 @@ import type { PaymentMethodType } from '@/types'
 
 // Paleta de la web y del catálogo. Los componentes de Expo conservan su tema nativo.
 const common = {
-  ink: '#19283C', white: '#FFFFFF', black: '#10151D',
+  brand: '#538FA8',
+  // Variante de la marca con contraste suficiente para la etiqueta clara.
+  primaryButton: '#40778E', primaryButtonHover: '#37697E', primaryButtonPressed: '#305C70',
+  onPrimaryButton: '#F1FAFD',
+  ink: '#252936', white: '#FFFFFF', black: '#171720',
 }
 
 const light = {
   ...common,
-  onAction: common.white, balance: '#DFE9F5', balanceText: '#304D70',
-  incomeCard: '#EDF9F2', expenseCard: '#FFF0F1',
-  background: '#F3F5F8', card: common.white, surfaceHover: '#E8EDF4',
-  text: common.ink, textSecondary: '#536379', border: '#DEE5EE', borderStrong: '#AAB9CC',
-  primary: '#39597F', primaryDark: '#253F60', primaryLight: '#DCE8F7', tint: '#39597F',
-  income: '#007345', incomeLight: '#D1F2DF', expense: '#BD203C', expenseLight: '#FFDBDF',
-  warning: '#FF8500', warningText: '#A94A00', credit: '#9F67FF', debit: '#FF9B00',
-  incomeAccent: '#00874C', expenseAccent: '#DF1248',
-  tabIconDefault: '#536379', tabIconSelected: '#39597F',
+  onAction: common.white, balance: '#E2EEF2', balanceText: '#2C5364',
+  incomeCard: '#EDF5EF', expenseCard: '#FCEDEA',
+  background: '#F5F5F8', card: '#FDFDFF', surfaceHover: '#EBECF2',
+  text: common.ink, textSecondary: '#5E6272', border: '#DFE1E9', borderStrong: '#AEB3C2',
+  primary: '#33667C', primaryDark: '#264F60', primaryLight: '#DFEFF5', tint: '#33667C',
+  income: '#30684F', incomeLight: '#D9EDE1', expense: '#A73732', expenseLight: '#FADBD6',
+  warning: '#B66C19', warningText: '#884B12', credit: '#88679F', creditText: '#66437D', creditLight: '#EADFF1', debit: '#B45729',
+  // En claro, mezclar crédito al 5 % sobre la tarjeta la confunde con el fondo.
+  installmentSurface: '#FCFAFF', installmentOutline: 'color-mix(in srgb, var(--credit) 22%, transparent)',
+  incomeAccent: '#41785C', expenseAccent: '#BD4840',
+  tabIconDefault: '#5E6272', tabIconSelected: '#33667C',
 }
 
 const dark: typeof light = {
   ...common,
-  onAction: common.ink, balance: '#24354B', balanceText: '#CEE1FC',
-  incomeCard: '#192E28', expenseCard: '#352328',
-  background: '#10151D', card: '#1C2532', surfaceHover: '#283547',
-  text: '#F2F6FC', textSecondary: '#B3C0D1', border: '#334154', borderStrong: '#586C86',
-  primary: '#ADC9EB', primaryDark: '#91B3DA', primaryLight: '#2B405B', tint: '#ADC9EB',
-  income: '#7DE0AB', incomeLight: '#204233', expense: '#FF929C', expenseLight: '#512931',
-  incomeAccent: '#7DE0AB', expenseAccent: '#FF929C',
-  warning: '#FBD06B', warningText: '#FBD06B', credit: '#C3A4FF', debit: '#FFC659',
-  tabIconDefault: '#B3C0D1', tabIconSelected: '#ADC9EB',
+  onAction: common.black, balance: '#29383E', balanceText: '#F3F6F7',
+  incomeCard: '#202E2C', expenseCard: '#392429',
+  background: '#15191B', card: '#21272A', surfaceHover: '#2E3639',
+  text: '#F3F6F7', textSecondary: '#BAC4C8', border: '#3B4448', borderStrong: '#647277',
+  primary: '#8CC5DB', primaryDark: '#6AABC5', primaryLight: '#233C48', tint: '#8CC5DB',
+  income: '#98D6B4', incomeLight: '#283F38', expense: '#FF9D90', expenseLight: '#522D30',
+  installmentSurface: 'color-mix(in srgb, var(--credit) 5%, transparent)', installmentOutline: 'transparent',
+  incomeAccent: '#98D6B4', expenseAccent: '#FF9D90',
+  warning: '#EDC172', warningText: '#EDC172', credit: '#C3A1D9', creditText: '#E2C8F2', creditLight: '#493653', debit: '#EDA371',
+  tabIconDefault: '#BAC4C8', tabIconSelected: '#8CC5DB',
 }
 
 export const palettes = { light, dark }
@@ -68,4 +75,12 @@ export function getPaymentMethodColor(type: PaymentMethodType) {
 
 export function translucent(color: string, percent: number) {
   return `color-mix(in srgb, ${color} ${percent}%, transparent)`
+}
+
+// Conserva el color guardado y acerca el trazo al texto del tema para dar contraste.
+export const categoryColorWeight = 65
+
+export function categoryInk(color: string) {
+  if (!color.startsWith('#')) return color
+  return `color-mix(in srgb, ${color} ${categoryColorWeight}%, ${palette.text})`
 }

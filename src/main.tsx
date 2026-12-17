@@ -11,7 +11,7 @@ import { AppearanceContext, useAppearanceSettings } from './hooks/useTheme'
 import tamaguiConfig from './tamagui.config'
 import './index.css'
 
-function Root() {
+export function Root() {
   const appearance = useAppearanceSettings()
   return (
     <AppearanceContext.Provider value={appearance}>

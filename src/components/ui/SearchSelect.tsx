@@ -1,13 +1,13 @@
-import { palette } from '@/constants/webTheme'
+import { palette, translucent } from '@/constants/webTheme'
 import { formatNumber } from '@/utils/format'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Input, Popover, Text, View, XStack, YStack } from 'tamagui'
+import { Input, Popover, Text, View, XStack, YStack, useThemeName } from 'tamagui'
 
 import { useMobileSheet } from '@/hooks/useMobileSheet'
 import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { AppIcon } from '@/components/ui/Icon'
-import { CONTROL_HEIGHT, shadow, CSS_TRANSITION, focusOutline } from '@/constants/ui'
+import { CONTROL_HEIGHT, CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import { revealInScrollArea } from '@/utils/revealInScrollArea'
 
 /**
@@ -29,7 +29,7 @@ export type SelectOption = {
   icon?: string
   /** Color del icono / punto de la opción */
   color?: string
-  /** Texto secundario a la derecha (p. ej. "Crédito", "Débito") */
+  /** Texto secundario bajo el nombre (p. ej. "Crédito", "Débito") */
   hint?: string
   /** Etiqueta destacada (p. ej. "Recomendado"); se muestra como punto */
   badge?: string
@@ -147,10 +147,10 @@ function matchesLabel(label: string, query: string) {
 
 function filterOptions(options: SelectOption[], query: string) {
   if (!query.trim()) return options
-  return options.filter((option) => matchesLabel(option.label, query))
+  return options.filter((option) => matchesLabel([option.label, option.hint].filter(Boolean).join(' '), query))
 }
 
-/** Punto morado que marca la opción recomendada, sin ocupar una línea extra. */
+/** Punto de acento que marca la opción recomendada, sin ocupar una línea extra. */
 function RecommendedDot({ label }: { label: string }) {
   return (
     <View
@@ -166,6 +166,7 @@ function RecommendedDot({ label }: { label: string }) {
 }
 
 function OptionRow({
+  id,
   option,
   selected,
   highlighted,
@@ -173,8 +174,8 @@ function OptionRow({
   index,
   onHover,
   onPress,
-  keepSearchFocus,
 }: {
+  id: string
   option: SelectOption
   selected: boolean
   highlighted: boolean
@@ -182,48 +183,46 @@ function OptionRow({
   index: number
   onHover: () => void
   onPress: () => void
-  keepSearchFocus: boolean
 }) {
   return (
     <XStack
+      id={id}
       role="option"
       aria-selected={selected}
       aria-label={option.label}
+      aria-description={[option.hint, option.badge].filter(Boolean).join(' · ') || undefined}
       data-option-index={index}
+      className="selector-option"
       alignItems="center"
-      gap="$sm"
+      gap="$md"
       paddingHorizontal="$md"
       paddingVertical="$sm"
       cursor="pointer"
-      backgroundColor={highlighted ? '$surfaceHover' : 'transparent'}
+      backgroundColor={selected ? '$primaryLight' : highlighted ? '$surfaceHover' : 'transparent'}
       style={{ transition: CSS_TRANSITION }}
-      hoverStyle={{ backgroundColor: '$surfaceHover' }}
-      onPointerDown={keepSearchFocus ? (event) => event.preventDefault() : undefined}
-      onMouseEnter={onHover}
+      onPointerDown={event => event.preventDefault()}
+      onMouseMove={highlighted ? undefined : onHover}
       onPress={onPress}>
       {option.icon ? (
-        <AppIcon name={option.icon} size={18} color={option.color ?? palette.muted} />
+        <span className="selector-icon" style={{ background: translucent(option.color ?? palette.muted, 13) }}>
+          <AppIcon name={option.icon} size={17} color={option.color ?? palette.muted} />
+        </span>
       ) : option.color ? (
         <View width={10} height={10} borderRadius="$full" backgroundColor={option.color} />
       ) : null}
-      <Text flex={1} minWidth={0} fontSize={14} color="$text" numberOfLines={1}>
-        {option.label}
-      </Text>
-      {option.badge ? <RecommendedDot label={option.badge} /> : null}
-      {option.hint ? (
-        <Text flexShrink={0} fontSize={12} color="$tabIconDefault">
-          {option.hint}
+      <YStack flex={1} minWidth={0} gap={2}>
+        <Text fontSize={14} fontWeight={selected ? '600' : '500'} color="$text" numberOfLines={2}>
+          {option.label}
         </Text>
-      ) : null}
-      {multiple ? (
-        <AppIcon
-          name={selected ? 'checkbox' : 'square-outline'}
-          size={18}
-          color={selected ? palette.primary : palette.muted}
-        />
-      ) : selected ? (
-        <AppIcon name="checkmark" size={16} color={palette.primary} />
-      ) : null}
+        {option.hint && <Text fontSize={12} color="$textSecondary">{option.hint}</Text>}
+      </YStack>
+      {option.badge && <RecommendedDot label={option.badge} />}
+      <span className="selector-mark">
+        {multiple ? (
+          <AppIcon name={selected ? 'checkbox' : 'square-outline'} size={18}
+            color={selected ? palette.primary : palette.muted} />
+        ) : selected ? <AppIcon name="checkmark" size={18} color={palette.primary} /> : null}
+      </span>
     </XStack>
   )
 }
@@ -243,6 +242,8 @@ export function SearchSelect(props: SearchSelectProps) {
     onOpenChange,
   } = props
   const mobile = useMobileSheet()
+  const listId = useId()
+  const theme = useThemeName()
   const multiple = props.multiple === true
   const inline = variant === 'inline'
   const interactive = !disabled && !readOnly
@@ -266,6 +267,11 @@ export function SearchSelect(props: SearchSelectProps) {
 
   const changeOpen = (next: boolean) => {
     if (openRef.current === next) return
+    if (next) {
+      setQuery('')
+      setHighlight(options.findIndex(option => selectedIds.includes(option.id)))
+      setWidth(triggerRef.current?.getBoundingClientRect().width)
+    }
     openRef.current = next
     setOpen(next)
     onOpenChange?.(next)
@@ -295,23 +301,22 @@ export function SearchSelect(props: SearchSelectProps) {
 
   const filtered = useMemo(() => filterOptions(options, query), [options, query])
 
-  // Al abrir: enfocar la búsqueda y heredar el ancho del campo
-  useEffect(() => {
-    if (!open) {
-      setQuery('')
-      setHighlight(0)
-      return
-    }
-    if (mobile) return
-    const rect = triggerRef.current?.getBoundingClientRect()
-    if (rect) setWidth(rect.width)
-    const timer = setTimeout(() => inputRef.current?.focus?.(), 30)
-    return () => clearTimeout(timer)
-  }, [open, mobile])
+  const searchFor = (text: string) => {
+    setQuery(text)
+    setHighlight(text ? 0 : -1)
+  }
 
   useEffect(() => {
-    setHighlight(0)
-  }, [query])
+    if (!open || mobile) return
+    const trigger = triggerRef.current
+    const observer = new ResizeObserver(() => setWidth(trigger?.getBoundingClientRect().width))
+    if (trigger) observer.observe(trigger)
+    const timer = setTimeout(() => inputRef.current?.focus(), 30)
+    return () => {
+      clearTimeout(timer)
+      observer.disconnect()
+    }
+  }, [open, mobile])
 
   // Mantener visible la opción resaltada con el teclado
   useEffect(() => {
@@ -320,7 +325,7 @@ export function SearchSelect(props: SearchSelectProps) {
     const option = list?.querySelector(`[data-option-index="${highlight}"]`)
     const scroller = mobile ? list?.closest<HTMLElement>('.modal-body') : list
     if (scroller && option) revealInScrollArea(scroller, option)
-  }, [highlight, open, mobile])
+  }, [highlight, open, mobile, query])
 
   const choose = (id: string) => {
     if (!interactive) return
@@ -329,7 +334,10 @@ export function SearchSelect(props: SearchSelectProps) {
         ? selectedIds.filter((value) => value !== id)
         : [...selectedIds, id]
       props.onChange(next)
-      setQuery('')
+      if (query) {
+        setQuery('')
+        setHighlight(options.findIndex(option => option.id === id))
+      }
     } else {
       props.onChange(id)
       dismiss()
@@ -353,7 +361,7 @@ export function SearchSelect(props: SearchSelectProps) {
       setHighlight((value) => Math.max(value - 1, 0))
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      const option = filtered[highlight]
+      const option = filtered[Math.max(0, highlight)]
       if (option) choose(option.id)
     } else if (event.key === 'Escape') {
       // Cierra el selector sin cerrar el modal que lo contiene
@@ -375,11 +383,12 @@ export function SearchSelect(props: SearchSelectProps) {
   const trigger = (
     <XStack
       ref={triggerRef as never}
-      className={inline ? undefined : 'field-control'}
+      className={inline ? undefined : 'field-control selector-trigger'}
       width={inline ? '100%' : undefined}
       role="button"
       aria-label={ariaLabel}
       aria-haspopup={mobile ? 'dialog' : 'listbox'}
+      aria-controls={open ? listId : undefined}
       aria-expanded={interactive ? open : undefined}
       aria-disabled={!interactive}
       aria-readonly={readOnly}
@@ -439,7 +448,7 @@ export function SearchSelect(props: SearchSelectProps) {
         flex={1}
         minWidth={0}
         fontSize={15}
-        fontWeight={inline ? '600' : undefined}
+        fontWeight={inline ? '600' : '500'}
         numberOfLines={1}
         color={hasSelection ? '$text' : '$tabIconDefault'}>
         {summary}
@@ -449,6 +458,7 @@ export function SearchSelect(props: SearchSelectProps) {
       ) : null}
       {!inline && !multiple && hasSelection && interactive ? (
         <XStack
+          className="selector-clear"
           cursor="pointer"
           pressStyle={{ opacity: 0.6 }}
           aria-label={`Quitar ${ariaLabel}`}
@@ -457,7 +467,7 @@ export function SearchSelect(props: SearchSelectProps) {
             event.stopPropagation()
             clearSelection()
           }}>
-          <AppIcon name="close-circle" size={16} color={palette.muted} />
+          <AppIcon name="close" size={16} color={palette.muted} />
         </XStack>
       ) : null}
       {inline ? (
@@ -471,7 +481,7 @@ export function SearchSelect(props: SearchSelectProps) {
           <AppIcon name="chevron-down" size={14} color={palette.muted} />
         </XStack>
       ) : (
-        <AppIcon name="chevron-down" size={18} color={palette.muted} />
+        <AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={16} color={palette.muted} />
       )}
     </XStack>
   )
@@ -482,9 +492,7 @@ export function SearchSelect(props: SearchSelectProps) {
       alignItems="center"
       gap="$sm"
       paddingHorizontal="$md"
-      height={44}
-      borderBottomWidth={1}
-      borderBottomColor="$border">
+      height={44}>
       <AppIcon name="search" size={16} color={palette.muted} />
       <Input
         ref={(node) => { inputRef.current = node instanceof HTMLInputElement ? node : null }}
@@ -496,10 +504,12 @@ export function SearchSelect(props: SearchSelectProps) {
         placeholderTextColor="$tabIconDefault"
         placeholder={searchPlaceholder}
         value={query}
-        onChangeText={(text) => {
-          setQuery(text)
-          if (!open) changeOpen(true)
-        }}
+        role="combobox"
+        aria-controls={listId}
+        aria-expanded={open}
+        aria-autocomplete="list"
+        aria-activedescendant={filtered[highlight] ? `${listId}-${highlight}` : undefined}
+        onChangeText={searchFor}
         onKeyDown={onSearchKeyDown as never}
         aria-label={`Buscar ${ariaLabel}`}
       />
@@ -508,10 +518,10 @@ export function SearchSelect(props: SearchSelectProps) {
           cursor="pointer"
           pressStyle={{ opacity: 0.6 }}
           onPointerDown={mobile ? (event) => event.preventDefault() : undefined}
-          onPress={() => setQuery('')}
+          onPress={() => { searchFor(''); inputRef.current?.focus() }}
           aria-label="Limpiar búsqueda"
           role="button">
-          <AppIcon name="close-circle" size={16} color={palette.muted} />
+          <AppIcon name="close" size={16} color={palette.muted} />
         </XStack>
       ) : null}
     </XStack>
@@ -519,15 +529,16 @@ export function SearchSelect(props: SearchSelectProps) {
 
   const results = (
     <YStack
+      id={listId}
       ref={listRef as never}
       className="search-select-options"
       role={'listbox' as never}
       aria-label={ariaLabel}
       aria-multiselectable={multiple || undefined}
-      maxHeight={mobile ? undefined : 260}
+      maxHeight={mobile ? undefined : 320}
       style={mobile ? undefined : { overflowY: 'auto' }}>
       {filtered.length === 0 ? (
-        <Text padding="$md" fontSize={13} color="$tabIconDefault">
+        <Text role="status" textAlign="center" padding="$xl" fontSize={13} color="$textSecondary">
           {emptyMessage}
         </Text>
       ) : (
@@ -539,7 +550,7 @@ export function SearchSelect(props: SearchSelectProps) {
             selected={selectedIds.includes(option.id)}
             highlighted={highlight === index}
             multiple={multiple}
-            keepSearchFocus={mobile}
+            id={`${listId}-${index}`}
             onHover={() => setHighlight(index)}
             onPress={() => choose(option.id)}
           />
@@ -555,7 +566,8 @@ export function SearchSelect(props: SearchSelectProps) {
         {trigger}
         {host ? createPortal(
           <Modal ref={sheet} open onClose={finishSheet} title={ariaLabel}
-            className="search-select-sheet" bodyHeader={search}>
+            className={`search-select-sheet t_${theme}${options.length <= 5 ? ' short-list' : ''}`}
+            bodyHeader={search}>
             {results}
           </Modal>,
           host
@@ -570,19 +582,20 @@ export function SearchSelect(props: SearchSelectProps) {
       onOpenChange={(next) => {
         if (interactive) changeOpen(next)
       }}
+      offset={6}
       placement="bottom-start"
       zIndex={100000}>
       <Popover.Trigger asChild disabled={!interactive}>{trigger}</Popover.Trigger>
       <Popover.Content
+        className="selector-menu"
         width={width}
-        minWidth={240}
+        minWidth={260}
         padding={0}
         borderWidth={1}
         borderColor="$border"
         borderRadius="$lg"
         backgroundColor="$card"
-        overflow="hidden"
-        {...shadow.raised}>
+        overflow="hidden">
         <YStack width="100%" style={{ animation: 'popover-in 120ms ease-out' }}>
           {search}
           {results}

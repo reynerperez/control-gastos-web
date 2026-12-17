@@ -13,7 +13,7 @@ import './sandbox.css'
 
 const currentPage = () => pages.find(page => page.id === location.hash.slice(1)) ?? pages[0]
 
-function Sandbox() {
+export function Sandbox() {
   const [page, setPage] = useState(currentPage)
   const [mode, setMode] = useState<keyof typeof modes>('both')
   const [revision, setRevision] = useState(0)
@@ -32,7 +32,7 @@ function Sandbox() {
     <div className="lab">
       <aside>
         <div className="lab-brand">
-          <span><AppIcon name="wallet" color="currentColor" size={22} /></span>
+          <img src="/icon-96.png?v=f1d91ff9" width={38} height={38} alt="" />
           <div>Control de Gastos<small>Design System</small></div>
         </div>
         <nav aria-label="Catálogo">

@@ -34,7 +34,7 @@ export function Button({
 
   const backgroundColor =
     variant === 'primary'
-      ? '$primary'
+      ? palette.primaryButton
       : variant === 'danger'
         ? '$expense'
         : variant === 'secondary'
@@ -44,7 +44,7 @@ export function Button({
   const borderColor =
     variant === 'secondary' ? '$border' : variant === 'ghost' ? 'transparent' : 'transparent'
 
-  const textColor = variant === 'primary' || variant === 'danger' ? palette.onAction : '$text'
+  const textColor = variant === 'primary' ? palette.onPrimaryButton : variant === 'danger' ? palette.onAction : '$text'
 
   return (
     <XStack
@@ -66,9 +66,13 @@ export function Button({
       hoverStyle={
         isDisabled
           ? undefined
-          : { opacity: 0.92, backgroundColor: variant === 'secondary' ? '$surfaceHover' : backgroundColor }
+          : variant === 'primary'
+            ? { backgroundColor: palette.primaryButtonHover }
+            : { opacity: 0.92, backgroundColor: variant === 'secondary' ? '$surfaceHover' : backgroundColor }
       }
-      pressStyle={isDisabled ? undefined : { opacity: 0.8 }}
+      pressStyle={isDisabled ? undefined : variant === 'primary'
+        ? { backgroundColor: palette.primaryButtonPressed }
+        : { opacity: 0.8 }}
       focusVisibleStyle={focusOutline}
       onPress={() => {
         if (!isDisabled) onPress()

@@ -262,12 +262,13 @@ y para sus fondos usa `translucent`, que admite tanto variables CSS como colores
 
 | Uso | Claro | Oscuro |
 | --- | --- | --- |
-| Marca | `#39597F` | `#ADC9EB` |
-| Ingresos | `#007345` | `#7DE0AB` |
-| Gastos | `#BD203C` | `#FF929C` |
-| Crédito | `#9F67FF` | `#C3A4FF` |
-| Débito | `#FF9B00` | `#FFC659` |
-| Aviso | `#FF8500` | `#FBD06B` |
+| Marca | `#538FA8` | `#538FA8` |
+| Acento de texto | `#33667C` | `#8CC5DB` |
+| Ingresos | `#30684F` | `#98D6B4` |
+| Gastos | `#A73732` | `#FF9D90` |
+| Crédito | `#88679F` | `#C3A1D9` |
+| Débito | `#B45729` | `#EDA371` |
+| Aviso | `#B66C19` | `#EDC172` |
 
 - Los avisos de texto pequeño usan `warningText` para conservar contraste.
 - Los radios de controles compactos, campos, tarjetas, paneles y diálogos son 16, 20, 32, 40 y 48 px.
@@ -281,6 +282,20 @@ y para sus fondos usa `translucent`, que admite tanto variables CSS como colores
 
 > `tamagui.config.ts`, `constants/theme.ts` y `components/ui/Card.tsx` son archivos
 > compartidos con la app móvil: si cambias la paleta o los radios, replica el cambio allí.
+
+### Botones de captura asistida
+
+Usa [AssistedAction](src/components/ui/AssistedAction.tsx) para ofrecer otra forma de
+rellenar un formulario. Consulta los ejemplos en [Botones del catálogo](/sandbox/#botones).
+«Dictar movimiento» aparece al crear un movimiento. «Escanear ticket» requiere un gasto
+nuevo y un espacio compartido disponible. Ambas acciones permiten revisar los datos antes
+de guardar. Reserva el botón principal para confirmar el formulario.
+
+- Combina un icono de 16 px con un verbo en infinitivo y su objeto. Usa el mismo texto como nombre accesible.
+- Agrupa las acciones con separación `$sm` y permite el salto de línea. El alto mínimo es 36 px o 44 px con puntero táctil.
+- El borde usa la marca y el texto usa el acento del tema. Al pasar el cursor o abrir el diálogo se tiñe el fondo. El foco de teclado muestra el contorno global.
+- Usa `expanded` para indicar si el diálogo está abierto y `ref` para devolver el foco al cerrarlo. El botón nativo admite Enter y Espacio sin enviar el formulario.
+- Mientras se guarda, pasa `disabled`. La actividad de lectura o escucha se comunica dentro del diálogo.
 
 ## Requisitos
 

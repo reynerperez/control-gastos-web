@@ -172,11 +172,11 @@ export default function DashboardScreen() {
           <strong>{formatCurrency(balance)}</strong>
         </section>
         <section data-metric="income">
-          <span><AppIcon name="arrow-down" size={17} color={palette.income} />Ingresos</span>
+          <span><i><AppIcon name="arrow-down" size={17} color="currentColor" /></i>Ingresos</span>
           <strong>{formatCurrency(income)}</strong>
         </section>
         <section data-metric="expense">
-          <span><AppIcon name="arrow-up" size={17} color={palette.expense} />Gastos</span>
+          <span><i><AppIcon name="arrow-up" size={17} color="currentColor" /></i>Gastos</span>
           <strong>{formatCurrency(expense)}</strong>
         </section>
       </div>
@@ -337,11 +337,11 @@ export default function DashboardScreen() {
                             paddingHorizontal={6}
                             paddingVertical={1}
                             borderRadius="$full"
-                            backgroundColor="$primaryLight">
+                            backgroundColor={palette.creditLight}>
                             <Text
                               fontSize={9.5}
                               fontWeight="800"
-                              color="$primary">
+                              color={palette.creditText}>
                               MSI {installment.number}/{transaction.installments_count}
                             </Text>
                           </XStack>
@@ -488,19 +488,13 @@ function CardPaymentFeatured({ payment }: { payment: UpcomingCardPayment }) {
   const accent = minimumOverdue ? palette.expense : methodColor
 
   return (
-    <YStack gap="$md" padding="$lg" backgroundColor={translucent(accent, 4)}>
-      <XStack alignItems="flex-start" justifyContent="space-between" gap="$md">
-        <XStack alignItems="center" gap="$md" flex={1} minWidth={0}>
-          <YStack
-            width={42}
-            height={42}
-            borderRadius="$md"
-            alignItems="center"
-            justifyContent="center"
-            backgroundColor={translucent(methodColor, 13)}
-            flexShrink={0}>
-            <AppIcon name="card" size={21} color={methodColor} />
-          </YStack>
+    <XStack gap="$md" alignItems="flex-start" padding="$lg" backgroundColor={translucent(accent, 4)}>
+      <YStack width={32} height={32} borderRadius="$full" alignItems="center" justifyContent="center"
+        backgroundColor={translucent(methodColor, 13)} flexShrink={0}>
+        <AppIcon name="card" size={16} color={methodColor} />
+      </YStack>
+      <YStack flex={1} minWidth={0} gap="$sm">
+        <XStack alignItems="flex-start" justifyContent="space-between" gap="$md" flexWrap="wrap">
           <YStack flex={1} minWidth={0} gap={2}>
             <Text
               fontSize={10}
@@ -515,55 +509,51 @@ function CardPaymentFeatured({ payment }: { payment: UpcomingCardPayment }) {
               fontWeight="800"
               letterSpacing={-0.2}
               color="$text"
-              numberOfLines={1}>
+              style={{ overflowWrap: 'anywhere' }}>
               {payment.card.name}
             </Text>
           </YStack>
+          <YStack alignItems="flex-end" gap={2} flexShrink={0}>
+            <Text
+              fontSize={22}
+              $gtXs={{ fontSize: 24 }}
+              fontWeight="800"
+              letterSpacing={-0.4}
+              color="$expense"
+              style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {formatCurrency(payment.amount)}
+            </Text>
+            {payment.minimumRemaining != null && (
+              <Text fontSize={11} color="$textSecondary">
+                {payment.minimumRemaining === 0 ? 'Mínimo cubierto' : `Falta para el mínimo: ${formatCurrency(payment.minimumRemaining)}`}
+              </Text>
+            )}
+            {isEstimatedPayment(payment) ? (
+              <Text
+                fontSize={9}
+                fontWeight="800"
+                textTransform="uppercase"
+                letterSpacing={0.4}
+                color={palette.warningText}>
+                Estimado
+              </Text>
+            ) : null}
+          </YStack>
         </XStack>
 
-        <YStack alignItems="flex-end" gap={2} flexShrink={0}>
-          <Text
-            fontSize={22}
-            $gtXs={{ fontSize: 24 }}
-            fontWeight="800"
-            letterSpacing={-0.4}
-            color="$expense"
-            style={{ fontVariantNumeric: 'tabular-nums' }}>
-            {formatCurrency(payment.amount)}
-          </Text>
-          {payment.minimumRemaining != null && (
-            <Text fontSize={11} color="$textSecondary">
-              {payment.minimumRemaining === 0 ? 'Mínimo cubierto' : `Falta para el mínimo: ${formatCurrency(payment.minimumRemaining)}`}
-            </Text>
-          )}
-          {isEstimatedPayment(payment) ? (
-            <Text
-              fontSize={9}
-              fontWeight="800"
-              textTransform="uppercase"
-              letterSpacing={0.4}
-              color={palette.warningText}>
-              Estimado
-            </Text>
-          ) : null}
-        </YStack>
-      </XStack>
-
-      <XStack alignItems="center" gap="$sm" flexWrap="wrap">
-        <XStack alignItems="center" gap={5}>
-          <AppIcon name="calendar-outline" size={13} color={accent} />
+        <XStack alignItems="baseline" columnGap="$sm" rowGap="$xs" flexWrap="wrap">
           <Text fontSize={12} fontWeight="700" color="$text">
             {overdue ? 'Venció' : 'Vence'} {formatDateLabel(toISODate(payment.period.dueDate))}
           </Text>
+          {!overdue && (
+            <Text fontSize={11} color="$tabIconDefault">· {formatDueHint(payment.daysUntilDue)}</Text>
+          )}
+          <Text fontSize={11} color="$tabIconDefault">
+            · Corte {formatDateLabel(toISODate(payment.period.closingDate))}
+          </Text>
         </XStack>
-        {!overdue && (
-          <Text fontSize={11} color="$tabIconDefault">· {formatDueHint(payment.daysUntilDue)}</Text>
-        )}
-        <Text fontSize={11} color="$tabIconDefault">
-          · Corte {formatDateLabel(toISODate(payment.period.closingDate))}
-        </Text>
-      </XStack>
-    </YStack>
+      </YStack>
+    </XStack>
   )
 }
 

@@ -95,12 +95,13 @@ export function HistoryInput({
       {shown ? (
         <div id={id} role="listbox" aria-label="Sugerencias del historial"
           style={inline ? undefined : { position: 'absolute', top: '100%', width: '100%', zIndex: 2 }}>
-          <YStack marginTop="$xs" borderRadius="$md" borderWidth={1} borderColor="$border"
+          <YStack className="history-suggestions" marginTop="$xs" padding="$xs" borderWidth={1} borderColor="$border"
             backgroundColor="$card" overflow="hidden">
             {suggestions.map((suggestion, index) => (
               <XStack key={suggestion.label} id={id + '-' + index} role="option"
                 aria-selected={index === activeIndex} tabIndex={-1} alignItems="center" gap="$sm"
-                paddingHorizontal="$md" paddingVertical="$sm" cursor="pointer"
+                paddingHorizontal="$sm" paddingVertical="$sm" cursor="pointer"
+                style={{ transition: CSS_TRANSITION }}
                 backgroundColor={index === activeIndex ? '$surfaceHover' : undefined}
                 hoverStyle={{ backgroundColor: '$surfaceHover' }}
                 onMouseDown={(event) => event.preventDefault()}

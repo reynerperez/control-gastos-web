@@ -9,7 +9,6 @@ import { AppVersion } from '@/components/ui/AppVersion'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { useAuth } from '@/contexts/AuthContext'
 import { useModals } from '@/contexts/ModalsContext'
-import { useData } from '@/hooks/useData'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { getUserDisplayName } from '@/utils/user'
 
@@ -28,13 +27,15 @@ const NAV_ITEMS = [
 const secondaryItems = [
   { to: '/compromisos', label: 'Compromisos', icon: 'repeat' },
   { to: '/presupuestos', label: 'Presupuestos', icon: 'wallet' },
-  { to: '/ajustes', label: 'Ajustes', icon: 'settings-outline' },
 ]
+
+const settingsItem = { to: '/ajustes', label: 'Ajustes', icon: 'settings-outline' }
+const mobileMoreItems = [...secondaryItems, settingsItem]
 
 const moreItem = { to: '/mas', label: 'Más', icon: 'ellipsis-horizontal' }
 
 export function MoreScreen() {
-  return <YStack gap="$sm">{secondaryItems.map(item => (
+  return <YStack gap="$sm">{mobileMoreItems.map(item => (
     <Link key={item.to} to={item.to} aria-label={item.label} style={{ textDecoration: 'none' }}>
       <XStack padding="$lg" gap="$md" alignItems="center" backgroundColor="$card" borderRadius="$lg" borderColor="$border" borderWidth={1}>
         <AppIcon name={item.icon} size={20} color={palette.primary} />
@@ -75,7 +76,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [isMoreLeaving, setIsMoreLeaving] = useState(false)
   const { user } = useAuth()
   const { openTransactionForm } = useModals()
-  const { signOutThisDevice } = useData()
 
   // Refresco al volver a la pestaña: el espacio compartido no usa realtime.
   useAutoRefresh()
@@ -114,15 +114,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }}>
         {/* Marca */}
         <XStack className="app-brand" alignItems="center" gap="$md" padding="$lg">
-          <YStack
-            width={38}
-            height={38}
-            borderRadius="$md"
-            alignItems="center"
-            justifyContent="center"
-            backgroundColor="$primary">
-            <AppIcon name="wallet" size={20} color={palette.onAction} />
-          </YStack>
+          <img src="/icon-96.png?v=f1d91ff9" width={38} height={38} alt="" />
           <YStack flex={1}>
             <Text fontSize={15} fontWeight="800" color="$text">
               Control de Gastos
@@ -135,7 +127,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <XStack className="primary-nav" gap="$xs" paddingHorizontal="$md" paddingBottom="$md" $gtSm={{ flexDirection: 'column', paddingBottom: 0 }}>
           {[...NAV_ITEMS, ...secondaryItems, moreItem].map((item) => {
             const active =
-              item === moreItem ? location.pathname === '/mas' || secondaryItems.some(i => location.pathname.startsWith(i.to)) : item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
+              item === moreItem ? location.pathname === '/mas' || mobileMoreItems.some(i => location.pathname.startsWith(i.to)) : item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
             return (
               <XStack
                 key={item.to}
@@ -178,7 +170,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </XStack>
 
-        {/* Usuario + salir (solo desktop) */}
+        {/* Usuario y ajustes (solo desktop) */}
         <YStack flex={1} />
 
         <YStack
@@ -207,25 +199,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {user?.email}
               </Text>
             </YStack>
-            <XStack
-              width={34}
-              height={34}
-              alignItems="center"
-              justifyContent="center"
-              borderRadius="$md"
-              cursor="pointer"
-              style={{ transition: CSS_TRANSITION }}
-              hoverStyle={{ backgroundColor: '$surfaceHover' }}
-              pressStyle={{ opacity: 0.6 }}
-              onPress={() => {
-                if (window.confirm('¿Seguro que quieres cerrar sesión?')) {
-                  void signOutThisDevice()
-                }
-              }}
-              role="button"
-              aria-label="Cerrar sesión">
-              <AppIcon name="log-out-outline" size={18} color={palette.expense} />
-            </XStack>
+            <Link className="user-settings" to={settingsItem.to}
+              aria-label={settingsItem.label} title={settingsItem.label}
+              aria-current={location.pathname.startsWith(settingsItem.to) ? 'page' : undefined}>
+              <AppIcon name={settingsItem.icon} size={18} color="currentColor" />
+            </Link>
           </XStack>
         </YStack>
       </YStack>

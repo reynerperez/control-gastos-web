@@ -237,6 +237,20 @@ try {
   await send('Page.navigate', { url: `${BASE}/login` })
   await waitFor('pantalla de login', `document.body.innerText.includes('Bienvenido de nuevo')`)
 
+  await waitFor('icono de acceso', `document.querySelector('.auth-layout img')?.naturalWidth === 192`)
+  check('Iconos: favicon, Apple e instalación web', await evaluate(`(async () => {
+    const links = [...document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]')]
+    const manifest = await (await fetch(document.querySelector('link[rel="manifest"]').href)).json()
+    const icons = [...links.map(link => ({ src: link.href, sizes: link.sizes.value })), ...manifest.icons]
+    const valid = await Promise.all(icons.map(async ({ src, sizes }) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      return sizes.split(' ').includes(image.naturalWidth + 'x' + image.naturalHeight)
+    }))
+    return valid.every(Boolean) && links.some(link => link.rel === 'apple-touch-icon') &&
+      links.some(link => link.rel === 'icon') && manifest.icons.some(icon => icon.purpose === 'maskable')
+  })()`))
   const loginText = await visibleText()
   check('Login: título y enlaces', loginText.includes('Bienvenido de nuevo') && loginText.includes('Regístrate'))
   check(
@@ -266,8 +280,18 @@ try {
   await send('Page.navigate', { url: `${BASE}/` })
   await waitFor('shell autenticado', `document.body.innerText.includes('Balance del mes')`)
 
+  await waitFor('icono de la barra lateral', `document.querySelector('.app-brand img')?.naturalWidth === 96`)
   const shellText = await visibleText()
-  check('Shell: navegación y usuario', ['Resumen', 'Movimientos', 'Presupuestos', 'Ajustes', 'Usuario de Prueba'].every((t) => shellText.includes(t)))
+  check('Shell: navegación y usuario', ['Resumen', 'Movimientos', 'Presupuestos', 'Usuario de Prueba'].every((t) => shellText.includes(t)))
+  check('Shell: Ajustes junto al perfil y sin cierre de sesión en la barra', await evaluate(`
+    !!document.querySelector('.app-user a[aria-label="Ajustes"]')?.offsetWidth &&
+    !document.querySelector('.primary-nav [aria-label="Ajustes"], .app-sidebar [aria-label="Cerrar sesión"]')
+  `))
+  check('Resumen: iconos circulares de ingresos y gastos', await evaluate(`(() => {
+    const icons = document.querySelectorAll('.balance-summary [data-metric] i')
+    return icons.length === 2 && [...icons].every(icon => getComputedStyle(icon).borderRadius === '50%' &&
+      icon.offsetWidth === icon.offsetHeight && !!icon.querySelector('svg'))
+  })()`))
   check('Shell: versión de la compilación cargada', await evaluate(`document.querySelector('[data-app-version]')?.textContent === ${JSON.stringify(expectedVersion)}`))
   check('Resumen: balance, ingresos y gastos', await hasText('Balance del mes', 'Ingresos', 'Gastos', 'Gastos por categoría'))
   check(
@@ -299,6 +323,19 @@ try {
     'Modal alta: guardar deshabilitado sin datos',
     await evaluate(`[...document.querySelectorAll('[role="button"]')].some((el) => el.getAttribute('aria-label') === 'Agregar movimiento' && el.getAttribute('aria-disabled') === 'true')`)
   )
+
+  check('Modal alta: Gasto e Ingreso siguen la curva del selector', await evaluate(`(() => {
+    const group = document.querySelector('[role="radiogroup"][aria-label="Tipo de movimiento"]')
+    if (!group) return false
+    const outer = getComputedStyle(group)
+    const inset = parseFloat(outer.paddingTop) + parseFloat(outer.borderTopWidth)
+    const options = group.querySelectorAll('[role="radio"]')
+    return options.length === 2 && [...options].every(option =>
+      parseFloat(getComputedStyle(option).borderRadius) + inset === parseFloat(outer.borderRadius))
+  })()`))
+  check('Modal alta: dictar anuncia un diálogo y no es un botón de envío', await evaluate(`!!document.querySelector(
+    'button[type="button"][aria-label="Dictar movimiento"][aria-haspopup="dialog"]'
+  )`))
 
   // Combobox de categoría: popover con búsqueda, sin cerrar el modal
   check('Modal alta: abre el combobox de categoría', await clickElement(byAriaLabel('Categoría')))
@@ -351,7 +388,7 @@ try {
   check('Presupuestos: totales del mes', await hasText('Presupuestado', 'Gastado'))
 
   // ── 7. Ajustes ─────────────────────────────────────────────────
-  await send('Page.navigate', { url: `${BASE}/ajustes` })
+  check('Ajustes: abre desde el perfil', await clickElement(byAriaLabel('Ajustes')))
   await waitFor('pantalla de ajustes', `document.body.innerText.includes('Configuración')`)
   check('Ajustes: perfil y accesos a secciones', await hasText('smoke@test.local', 'Cerrar sesión', 'Categorías', 'Métodos de pago', 'Espacio compartido', 'DevTools'))
   check('Ajustes: preferencias de notificaciones', await hasText('Notificaciones', 'En este dispositivo', 'Recordatorios de pago', 'Cambio de tarjeta recomendada'))
@@ -1217,6 +1254,14 @@ try {
   check('Historial: Comercio sugiere una coincidencia guardada', await evaluate(
     `${merchantOption}?.textContent === 'Compra de prueba'`
   ))
+  check('Historial: el menú tiene elevación, curvas y animación de entrada', await evaluate(`(() => {
+    const item = ${merchantOption}
+    if (!item) return false
+    const menu = getComputedStyle(item.parentElement)
+    return menu.boxShadow !== 'none' && menu.animationName === 'popover-in'
+      && menu.borderRadius === menu.getPropertyValue('--curve-control').trim()
+      && getComputedStyle(item).borderRadius === menu.getPropertyValue('--curve-compact').trim()
+  })()`))
   await clickElement(merchantOption)
   check('Historial: elegir la sugerencia rellena Comercio y cierra la lista', await evaluate(
     `document.querySelector(${JSON.stringify(merchantHistoryInput)}).value === 'Compra de prueba' && !(${merchantOption})`
@@ -1336,9 +1381,13 @@ try {
     if (!amount || !expenseAmount || !icon || !categoryIcon) return false
     const style = getComputedStyle(row)
     const swatch = document.createElement('span')
-    swatch.style.color = '#7c83ff08'
+    swatch.style.color = document.documentElement.dataset.appearance === 'light'
+      ? 'var(--installmentSurface)' : 'color-mix(in srgb, var(--credit) 5%, transparent)'
+    row.appendChild(swatch)
+    const expectedColor = getComputedStyle(swatch).color
+    swatch.remove()
     return style.borderLeftColor === 'rgba(0, 0, 0, 0)' &&
-      style.backgroundColor === swatch.style.color && style.borderRadius === '0px' &&
+      style.backgroundColor === expectedColor && style.borderRadius === '0px' &&
       (icon.getBoundingClientRect().width > 0) === ${showIcons} &&
       (categoryIcon.getBoundingClientRect().width > 0) === ${showIcons} &&
       icon.innerHTML === categoryIcon.innerHTML &&
@@ -1413,13 +1462,16 @@ try {
     const bounds = row.getBoundingClientRect()
     const regularBounds = regular.getBoundingClientRect()
     const swatch = document.createElement('span')
-    swatch.style.color = '#7c83ff2e'
+    swatch.style.color = 'color-mix(in srgb, var(--credit) 14%, transparent)'
+    row.appendChild(swatch)
+    const expectedColor = getComputedStyle(swatch).color
+    swatch.remove()
     return !!regular.querySelector('a[href="/movimientos/smoke-card-3"]') &&
       Math.abs(bounds.top - regularBounds.bottom) < 1 &&
       bounds.left === regularBounds.left && bounds.right === regularBounds.right &&
       getComputedStyle(row).borderTopWidth === '1px' &&
-      getComputedStyle(row).borderTopColor === swatch.style.color &&
-      getComputedStyle(row.parentElement).borderBottomColor === swatch.style.color
+      getComputedStyle(row).borderTopColor === expectedColor &&
+      getComputedStyle(row.parentElement).borderBottomColor === expectedColor
   })()`))
 
   const periodPicker = `document.querySelector('.modal-panel[aria-label="Elegir periodo"]')`
@@ -1788,7 +1840,7 @@ try {
   await clickElement(byAriaLabel('Más'))
   await waitFor('menú Más visible', `!!document.querySelector('[data-more-screen] > .screen-frame')`)
   await evaluate(`Promise.all(document.querySelector('[data-more-screen] > .screen-frame').getAnimations().map(animation => animation.finished))`)
-  await clickElement(`document.querySelector('a[aria-label="Ajustes"]')`)
+  await clickElement(`document.querySelector('.screen-frame a[aria-label="Ajustes"]')`)
   await waitFor('ajustes visibles', `!!(${byAriaLabel('Categorías')})`)
   await clickElement(byAriaLabel('Categorías'))
   const leisureGroup = `document.querySelector('[role="group"][aria-label="Ocio"]')`

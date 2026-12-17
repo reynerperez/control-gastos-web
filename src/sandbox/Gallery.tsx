@@ -1,3 +1,4 @@
+import { AssistedAction } from '@/components/ui/AssistedAction'
 import { useState } from 'react'
 import { Text, Theme, XStack, YStack } from 'tamagui'
 import { Button } from '@/components/ui/Button'
@@ -88,6 +89,22 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
                   title={variants[variant]} onPress={() => setAction(variants[variant])} />
               </XStack>
             ))}
+          </Card>
+          <Card className="lab-card" gap="$md">
+            <SectionLabel>Captura asistida</SectionLabel>
+            <Text {...TYPO.caption} color="$textSecondary">
+              Ofrece una forma opcional de completar el formulario. Usa un icono y un verbo.
+              El tamaño es fijo y el área táctil crece a 44 px en móvil.
+            </Text>
+            <XStack gap="$sm" flexWrap="wrap">
+              <AssistedAction icon="receipt-outline" title="Escanear ticket" disabled={state !== 'ready'}
+                onPress={() => setAction('Escanear ticket')} />
+              <AssistedAction icon="mic-outline" title="Dictar movimiento" disabled={state !== 'ready'}
+                onPress={() => setAction('Dictar movimiento')} />
+            </XStack>
+            <Text {...TYPO.caption} color="$textSecondary">
+              Al guardar, ambos accesos se deshabilitan. Aquí se simulan sin cámara ni micrófono.
+            </Text>
           </Card>
           <div className="lab-caption" role="status">{action ? 'Última acción · ' + action : 'Prueba con Tab, Enter o la barra espaciadora.'}</div>
         </>

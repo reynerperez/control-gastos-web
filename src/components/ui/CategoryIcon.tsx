@@ -1,4 +1,4 @@
-import { palette, translucent } from '@/constants/webTheme'
+import { categoryInk, palette, translucent } from '@/constants/webTheme'
 import { styled, Text, View, XStack } from 'tamagui'
 
 import { AppIcon } from '@/components/ui/Icon'
@@ -27,7 +27,7 @@ export function CategoryIcon({ icon, color, size = 44 }: Props) {
       height={size}
       borderRadius={size / 2}
       backgroundColor={translucent(color, 13)}>
-      <AppIcon name={icon} size={Math.round(size * 0.5)} color={color} />
+      <AppIcon name={icon} size={Math.round(size * 0.5)} color={categoryInk(color)} />
     </Badge>
   )
 }
