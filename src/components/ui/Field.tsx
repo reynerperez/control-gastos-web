@@ -31,6 +31,7 @@ const inputBase = {
   variants: {
     error: {
       true: {
+        "aria-invalid": true,
         borderColor: '$expense',
         focusStyle: { ...focusRing, borderColor: '$expense' },
       },
@@ -126,6 +127,7 @@ export function Form({
 export function FormError({ children }: { children: React.ReactNode }) {
   return (
     <YStack
+      className="form-error"
       role="alert"
       paddingVertical="$sm"
       paddingHorizontal="$md"

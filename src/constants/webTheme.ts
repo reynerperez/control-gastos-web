@@ -51,8 +51,45 @@ export const curves = {
 } as const
 
 const curveStyles = Object.entries(curves).map(([name, { px }]) => `--curve-${name}: ${px}px;`).join('')
+// Las nueve regiones de border-image mantienen fijas las esquinas y estiran
+// solo los lados. El recorte deja visible la mitad interior del trazo.
+function curvedBorder(r: number, color: string, sheet = false, thickness = 1) {
+  const n = 2 * r + 4
+  const c = r * 0.15
+  const top = `M0 ${r} C0 ${c} ${c} 0 ${r} 0 H${n-r} C${n-c} 0 ${n} ${c} ${n} ${r}`
+  const bottom = sheet
+    ? `V${n} H0 Z`
+    : `V${n-r} C${n} ${n-c} ${n-c} ${n} ${n-r} ${n} H${r} C${c} ${n} 0 ${n-c} 0 ${n-r} Z`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="${n}"><path d="${top} ${bottom}" fill="none" stroke="${color}" stroke-width="${2 * thickness}"/></svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${r} / ${r}px`
+}
+
+function curvedBorders(t: typeof light) {
+  const compact = curves.compact.px
+  const control = curves.control.px
+  return `
+    --edge-field: ${curvedBorder(control, t.border)};
+    --edge-hover: ${curvedBorder(control, t.borderStrong)};
+    --edge-focus: ${curvedBorder(control, t.textSecondary)};
+    --edge-error: ${curvedBorder(control, t.expense)};
+    --edge-warning: ${curvedBorder(control, t.warning + '66')};
+    --edge-primary: ${curvedBorder(control, t.primary)};
+    --edge-menu: ${curvedBorder(curves.card.px, t.border)};
+    --edge-installment: ${curvedBorder(curves.card.px, t.installmentOutline.replace('var(--credit)', t.credit))};
+    --edge-selected: ${curvedBorder(compact, t.primary, false, 2)};
+    --edge-compact-strong: ${curvedBorder(compact, t.borderStrong)};
+    --edge-compact: ${curvedBorder(compact, t.border)};
+    --edge-expense: ${curvedBorder(compact, t.expense + '66')};
+    --edge-income: ${curvedBorder(compact, t.income + '66')};
+    --edge-assisted: ${curvedBorder(compact, `color-mix(in srgb, ${t.brand} 48%, ${t.border})`)};
+    --edge-active: ${curvedBorder(compact, t.primary)};
+    --edge-dialog: ${curvedBorder(curves.dialog.px, t.border)};
+    --edge-sheet: ${curvedBorder(curves.dialog.px, t.border, true)};
+  `
+}
+
 export const themeStyles = `:root {${curveStyles}}\n` + Object.entries(palettes).map(([scheme, tokens]) =>
-  `:root[data-appearance="${scheme}"], :root .t_${scheme}, :root.t_${scheme} {${Object.entries(tokens).map(([name, value]) =>
+  `:root[data-appearance="${scheme}"], :root .t_${scheme}, :root.t_${scheme} {${curvedBorders(tokens)}${Object.entries(tokens).map(([name, value]) =>
     `--${name}: ${value} !important;`).join('')}}`
 ).join('\n')
 

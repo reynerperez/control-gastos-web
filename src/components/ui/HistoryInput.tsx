@@ -70,6 +70,7 @@ export function HistoryInput({
         style: { transition: CSS_TRANSITION, caretColor: readOnly ? 'transparent' : 'currentColor' },
       } : {})}
       {...inputProps}
+      data-warning={inputProps.borderColor ? 'true' : undefined}
       value={value}
       readOnly={readOnly}
       tabIndex={readOnly ? -1 : undefined}

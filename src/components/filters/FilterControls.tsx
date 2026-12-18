@@ -19,7 +19,8 @@ export function FilterButton({ count, onPress, size = 'md' }: {
 
   return (
     <XStack
-      className="field-control"
+      className={size === 'sm' ? 'field-control compact' : 'field-control'}
+      data-active={count > 0 ? 'true' : undefined}
       width={height}
       flexShrink={0}
       height={height}

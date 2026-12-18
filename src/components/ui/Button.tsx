@@ -49,6 +49,7 @@ export function Button({
   return (
     <XStack
       className={size === 'sm' ? 'action-button compact' : 'action-button'}
+      data-secondary={variant === "secondary" ? "true" : undefined}
       flex={flex}
       flexShrink={0}
       alignItems="center"

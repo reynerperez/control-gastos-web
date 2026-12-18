@@ -341,7 +341,7 @@ body.modal-scroll-locked {
 }
 
 .modal-panel {
-  --sheet-radius: 48px;
+  --sheet-radius: var(--curve-dialog);
   pointer-events: auto;
   animation: modal-in 140ms ease-out;
 }
@@ -517,16 +517,10 @@ body.modal-scroll-locked {
   /* Safari sin corner-shape: la curva conserva la tangencia con ambos bordes. */
   @supports not (corner-shape: squircle) {
     @supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
-      :where(.modal-layer:not(.modal-layer-centered) > .modal-overlay) > .modal-panel {
-        --sheet-control: calc(var(--sheet-radius) * 0.15);
+      .modal-layer:not(.modal-layer-centered) > .modal-overlay > .modal-panel {
         border-radius: 0 !important;
-        clip-path: shape(from 0 var(--sheet-radius),
-            curve to var(--sheet-radius) 0 with 0 var(--sheet-control) / var(--sheet-control) 0,
-            line to calc(100% - var(--sheet-radius)) 0,
-            curve to 100% var(--sheet-radius) with calc(100% - var(--sheet-control)) 0 / 100% var(--sheet-control),
-            line to 100% calc(100% + var(--sheet-bleed)),
-            line to 0 calc(100% + var(--sheet-bleed)),
-            close);
+        border-image: var(--edge-sheet);
+        clip-path: var(--sheet-shape);
       }
     }
   }
@@ -1453,14 +1447,14 @@ body.modal-scroll-locked {
   --curve: var(--curve-control);
 }
 .selector-menu { --curve: var(--curve-card); }
-.history-suggestions > [role=option], .assisted-action, .action-button.compact, .segmented-control > :is([role=button], [role=radio]),
-.primary-nav [role=link], .calendar-day, .card-payment-option {
+.history-suggestions > [role=option], .assisted-action, .action-button.compact, .field-control.compact, .segmented-control > :is([role=button], [role=radio]),
+.primary-nav [role=link], .calendar-day, .calendar-adjacent-day, .card-payment-option {
   --curve: var(--curve-compact);
 }
 .history-suggestions, .history-suggestions > [role=option],
 .app-sidebar, .selector-menu, .is_AppCard, .auth-layout > div, .balance-summary section,
 .assisted-action, .action-button, .field-control, .is_AppField, .segmented-control, .segmented-control > :is([role=button], [role=radio]),
-.primary-nav [role=link], .calendar-day, .card-payment-option, [role=alert] {
+.primary-nav [role=link], .calendar-day, .calendar-adjacent-day, .card-payment-option, [role=alert] {
   border-radius: var(--curve) !important;
   corner-shape: squircle;
 }
@@ -1592,11 +1586,15 @@ body.modal-scroll-locked {
    Las hojas ancladas usan el recorte de dos esquinas definido arriba. */
 @supports not (corner-shape: squircle) {
   @supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
-    .action-button:not(.movement-launcher *), .is_AppField, .field-control,
+    .search-select-input { --curve: var(--curve-control); }
+    .selector-option { --curve: var(--curve-compact); }
+    .action-button:not(.movement-launcher *), .is_AppField:not(.field-control *), .field-control,
+    .history-suggestions, .form-error, .calendar-day, .calendar-adjacent-day, .card-payment-option,
+    .search-select-input, .selector-option,
     .balance-summary section, .is_AppCard, .auth-layout > div,
     .history-suggestions > [role=option],
-    .selector-menu, .segmented-control, .segmented-control > [role=radio], .assisted-action, .modal-layer-centered .modal-panel,
-    .lab-curve, .lab-balance, .lab-metrics section, .lab-preview, .lab-modes, .lab select, .lab nav a {
+    .selector-menu, .segmented-control, .segmented-control > [role=radio], .assisted-action, .modal-layer .modal-panel,
+    .lab-swatch i, .lab-curve, .lab-balance, .lab-metrics section, .lab-preview, .lab-modes, .lab select, .lab nav a {
       --r: min(var(--curve), 50%);
       --c: calc(var(--r) * 0.15);
       border-radius: calc(var(--r) * 0.6) !important;
@@ -1611,6 +1609,57 @@ body.modal-scroll-locked {
         curve to 0 calc(100% - var(--r)) with var(--c) 100% / 0 calc(100% - var(--c)),
         close);
     }
+
+    /* La cabecera opaca empieza dentro del borde. Recortarla también evita
+       que tape el trazo en las esquinas superiores del panel. */
+    .modal-panel {
+      --curve: var(--curve-dialog);
+      --sheet-control: calc(var(--sheet-radius) * 0.15);
+      --sheet-shape: shape(from 0 var(--sheet-radius),
+        curve to var(--sheet-radius) 0 with 0 var(--sheet-control) / var(--sheet-control) 0,
+        line to calc(100% - var(--sheet-radius)) 0,
+        curve to 100% var(--sheet-radius) with calc(100% - var(--sheet-control)) 0 / 100% var(--sheet-control),
+        line to 100% calc(100% + var(--sheet-bleed, 0px)),
+        line to 0 calc(100% + var(--sheet-bleed, 0px)),
+        close);
+    }
+    .modal-panel:not(.movement-dictation *) > .sheet-header { clip-path: var(--sheet-shape); }
+
+    /* El borde sigue la misma curva cúbica que el recorte, incluso en inputs. */
+    .is_AppField:not(.field-control *), .field-control, .history-suggestions,
+    .segmented-control, .action-button[data-secondary] {
+      border-image: var(--edge-field);
+    }
+    .is_AppField:not(.field-control *)[data-warning] { border-image: var(--edge-warning); }
+    .is_AppField:not(.field-control *):hover, .field-control:not([role=button]):hover, .selector-trigger:hover {
+      border-image: var(--edge-hover);
+    }
+    .is_AppField:not(.field-control *):focus, .field-control:not([role=button]):focus-within,
+    .selector-trigger:focus-within {
+      border-image: var(--edge-focus);
+    }
+    .field-control[role=button]:where(:not(.selector-trigger)):is(:hover, [data-active]),
+    .selector-trigger[aria-expanded=true] { border-image: var(--edge-primary); }
+    .field-control.compact { border-image: var(--edge-compact); }
+    .field-control.compact[role=button]:is(:hover, [data-active]) { border-image: var(--edge-active); }
+    .selector-menu { border-image: var(--edge-menu); }
+    .card-payment-option:focus-within { outline-offset: -2px; }
+    .card-payment-option, .lab-swatch i { border-image: var(--edge-compact); }
+    .card-payment-option:has(:checked) { border-image: var(--edge-active); }
+    .lab select { border-image: var(--edge-compact-strong); }
+    .calendar-day[aria-pressed=true] {
+      border-image: var(--edge-selected);
+      box-shadow: none;
+    }
+    .form-error, .is_AppField:not(.field-control *)[aria-invalid=true], .field-control.field-invalid {
+      border-image: var(--edge-error) !important;
+    }
+    .action-button.compact[data-secondary] { border-image: var(--edge-compact); }
+    .segmented-control > [role=radio][aria-checked=true]:first-child { border-image: var(--edge-expense); }
+    .segmented-control > [role=radio][aria-checked=true]:last-child { border-image: var(--edge-income); }
+    .assisted-action { border-image: var(--edge-assisted); }
+    .assisted-action:enabled:hover, .assisted-action[aria-expanded=true] { border-image: var(--edge-active); }
+    .modal-panel { border-image: var(--edge-dialog); }
   }
 }
 
@@ -1791,4 +1840,13 @@ body.modal-scroll-locked {
 .is_AppCard:has(> .installment-row:only-child) {
   outline: 1px solid var(--installmentOutline);
   outline-offset: -1px;
+}
+
+@supports not (corner-shape: squircle) {
+  @supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
+    .is_AppCard:has(> .installment-row:only-child) {
+      outline: none;
+      border-image: var(--edge-installment);
+    }
+  }
 }

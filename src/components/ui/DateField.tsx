@@ -105,7 +105,7 @@ export function DateField({
     <XStack
       alignItems="center"
       gap="$sm"
-      className="field-control"
+      className={hasError ? "field-control field-invalid" : "field-control"}
       height={CONTROL_HEIGHT}
       paddingHorizontal="$md"
       borderRadius="$md"
