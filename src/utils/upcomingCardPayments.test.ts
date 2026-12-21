@@ -183,6 +183,22 @@ describe('abonos por corte de tarjeta', () => {
     expect(covered).toMatchObject({ minimumRemaining: 0, amount: 299.69 })
   })
 
+  it('al día siguiente del vencimiento conserva el saldo financiado solo en el historial', () => {
+    const params = {
+      paymentMethods: [method], transactions: [first, next], recurringCharges: [], includeOverdue: true,
+      cardStatements: [{ ...statement, minimum_payment: 100 }],
+      today: new Date(2026, 10, 3, 23, 59),
+    }
+    expect(getUpcomingCardPayments(params).map(p => p.amount)).toEqual([299.75])
+    const after = { ...params, today: new Date(2026, 10, 4) }
+    expect(getCardPaymentPeriods(after)[0]).toMatchObject({ financed: true, remaining: 299.75 })
+    expect(getUpcomingCardPayments(after).map(p => p.amount)).toEqual([450])
+    const confirmed = { ...statement, closing_date: '2026-11-15', due_date: '2026-12-07', amount_due: 780, payments: [] }
+    expect(getUpcomingCardPayments({
+      ...after, today: new Date(2026, 10, 20), cardStatements: [...params.cardStatements, confirmed],
+    }).map(p => p.amount)).toEqual([780])
+  })
+
   it('conserva un corte con su fecha y pagos al cambiar el día de corte', () => {
     const periods = getCardPaymentPeriods({
       paymentMethods: [{ ...method, closing_day: 18 }],

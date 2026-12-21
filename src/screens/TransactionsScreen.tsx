@@ -1,12 +1,18 @@
+import { createPortal } from 'react-dom'
+import { BreakdownCount, MovementCategoryBadge } from '@/components/transaction/MovementSummary'
+import { DuplicateReview } from '@/components/DuplicateReview'
+import { Modal } from '@/components/ui/Modal'
 import { buttonKeys } from '@/utils/buttonKeys'
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Text, XStack, YStack } from 'tamagui'
+import { Text, XStack, YStack, useMedia } from 'tamagui'
 
 import { getPaymentMethodIcon, isFinancedPaymentMethod } from '@/utils/paymentMethod'
 import { ActiveFilterChips, PaymentMethodFilterChips, RemovableFilterChip } from '@/components/filters/ActiveFilterChips'
+import { MovementExportModal } from '@/components/modals/MovementExportModal'
 import { FilterButton } from '@/components/filters/FilterControls'
 import { Card } from '@/components/ui/Card'
+import { ActionsMenu } from '@/components/ui/ActionsMenu'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { CollapsibleGroup } from '@/components/ui/CollapsibleGroup'
 import { TextInput } from '@/components/ui/Field'
@@ -20,7 +26,8 @@ import { useFilters } from '@/contexts/FiltersContext'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { useModals } from '@/contexts/ModalsContext'
 import { isWithinPeriod, usePeriod } from '@/contexts/PeriodContext'
-import { getTransactionBreakdown, hasVisibleBreakdown } from '@/utils/transactionBreakdown'
+import { getMovementPresentation } from '@/utils/movementPresentation'
+import { getTransactionBreakdown } from '@/utils/transactionBreakdown'
 import { useData } from '@/hooks/useData'
 import { useMovementLedger } from '@/hooks/useMovementLedger'
 import { RecurringCharge, Transaction } from '@/types'
@@ -45,7 +52,7 @@ import {
 import { getCardStatementTotals } from '@/utils/cardStatementAmounts'
 import { formatCreditPaymentSchedule } from '@/utils/paymentSchedule'
 import { stopLinkActivation } from '@/utils/linkClicks'
-import { capitalizeLabel, getTransactionLabel } from '@/utils/text'
+import { capitalizeLabel } from '@/utils/text'
 import { getTransactionAuthorName } from '@/utils/transactionAuthor'
 
 /** Fecha corta para rangos de ciclo: "16 oct" */
@@ -67,7 +74,7 @@ type PeriodMovement = DatedMovement & {
  * totales del filtro y filas con desglose expandible.
  */
 export default function TransactionsScreen() {
-  const { transactions, categories, paymentMethods, recurringCharges, cardStatements, householdMembers, loading } = useData()
+  const { transactions, categories, paymentMethods, recurringCharges, cardStatements, householdMembers, loading, historyError } = useData()
   const { user } = useAuth()
   const { holidays } = useHolidays()
   const { period, bounds, setAll } = usePeriod()
@@ -83,7 +90,10 @@ export default function TransactionsScreen() {
     onlyPending,
     setOnlyPending,
   } = useFilters()
+  const { sm } = useMedia()
   const [search, setSearch] = useState('')
+  const [action, setAction] = useState<'export' | 'review' | null>(null)
+  const reviewHost = action === 'review' ? document.getElementById('sheet-root') : null
   const [groupingMode, setGroupingMode] = useState<'auto' | 'month' | 'period'>('auto')
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set())
 
@@ -366,7 +376,7 @@ export default function TransactionsScreen() {
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder="Buscar por comercio, concepto o nota…"
+              placeholder={sm ? 'Buscar…' : 'Buscar por comercio, concepto o nota…'}
               height={CONTROL_HEIGHT - 2}
               borderWidth={0}
               backgroundColor="transparent"
@@ -392,6 +402,48 @@ export default function TransactionsScreen() {
         </XStack>
 
         <FilterButton count={activeFilterCount} onPress={openFilters} />
+        {!loading && !historyError && (
+          <ActionsMenu label="Acciones de movimientos" actions={[
+            {
+              title: 'Exportar', icon: 'download-outline', ariaLabel: 'Exportar movimientos',
+              subtitle: groupCount ? 'Excel o CSV' : 'Sin movimientos para exportar',
+              disabled: !groupCount, onPress: () => setAction('export'),
+            },
+            {
+              title: 'Duplicados', icon: 'copy-outline', ariaLabel: 'Revisar duplicados',
+              subtitle: 'Comparar coincidencias', onPress: () => setAction('review'),
+            },
+          ]} />
+        )}
+        {reviewHost && createPortal(
+          <Modal open title="Posibles duplicados" className="duplicate-review" width={600} onClose={() => setAction(null)}>
+            <DuplicateReview entries={monthlyEntries} periods={periodGroups} detailLink={(id, label) => (
+              <a href={`/movimientos/${id}`} className="transaction-link review-link" target="_blank" rel="noopener noreferrer"
+                aria-label={label + ' en otra pestaña'}>
+                {label} <AppIcon name="open-outline" color="currentColor" size={15} />
+              </a>
+            )} />
+          </Modal>, reviewHost
+        )}
+        {!loading && !historyError && groupCount > 0 && (
+          <MovementExportModal
+            open={action === 'export'}
+            onClose={() => setAction(null)}
+            entries={monthlyEntries}
+            periods={periodGroups}
+            methods={paymentMethods}
+            author={id => getTransactionAuthorName(id, user, householdMembers)}
+            total={displayTotal}
+            summary={displayCountLabel}
+            filters={[
+              ...(typeFilter === 'all' ? [] : [typeFilter === 'expense' ? 'Gastos' : 'Ingresos']),
+              ...(onlyPending ? ['Pendientes'] : []),
+              ...categories.filter(item => selectedCategories.includes(item.id)).map(item => item.name),
+              ...paymentMethods.filter(item => selectedPaymentMethods.includes(item.id)).map(item => item.name),
+              ...(query ? ['«' + search.trim() + '»'] : []),
+            ]}
+          />
+        )}
       </XStack>
 
       {/* Chips de filtros activos */}
@@ -781,14 +833,12 @@ const TransactionRow = memo(function TransactionRow({
   const methodColor = paymentMethod && !showAllPayments ? getPaymentMethodColor(paymentMethod.type) : palette.textSecondary
   const methodLabel = showAllPayments && operation ? `${formatNumber(operation.transactions.length)} medios de pago` : paymentMethod?.name
 
-  const primaryDetail = transaction.details?.[0]
-  const categoryIcon = primaryDetail?.category?.icon ?? (isIncome ? 'cash' : 'pricetag')
-  const categoryColor = primaryDetail?.category?.color ?? (isIncome ? palette.income : palette.expense)
-  const categoryName = primaryDetail?.category?.name ?? (isIncome ? 'Ingreso' : 'Gasto')
-  const { title, secondary } = getTransactionLabel(transaction, categoryName)
+  const { title, secondary, category, categoryLabel, breakdown } = getMovementPresentation(transaction)
 
-  const details = getTransactionBreakdown(transaction)
-  const hasMultipleDetails = hasVisibleBreakdown(transaction)
+  const toggleBreakdown = () => {
+    setHasOpenedBreakdown(true)
+    setExpanded((value) => !value)
+  }
 
   return (
     <YStack
@@ -811,8 +861,8 @@ const TransactionRow = memo(function TransactionRow({
           style={{ transition: CSS_TRANSITION }}
           hoverStyle={{ backgroundColor: isMSI ? translucent(palette.credit, 9) : '$surfaceHover' }}
           pressStyle={{ opacity: 0.9 }}>
-        <YStack display="none" $gtXs={{ display: 'flex' }} flexShrink={0}>
-          <CategoryIcon icon={categoryIcon} color={categoryColor} size={34} />
+        <YStack display={breakdown ? 'flex' : 'none'} $gtXs={{ display: 'flex' }} flexShrink={0}>
+          <CategoryIcon icon={category.icon} color={category.color} size={34} categories={breakdown?.categories} />
         </YStack>
 
         <YStack flex={1} minWidth={0} gap={6}>
@@ -837,7 +887,7 @@ const TransactionRow = memo(function TransactionRow({
                 · {secondary}
               </Text>
             ) : null}
-            {isPending && !secondary ? (
+            {isPending && !secondary && !breakdown ? (
               <XStack
                 flexShrink={0}
                 alignSelf="center"
@@ -857,21 +907,35 @@ const TransactionRow = memo(function TransactionRow({
                 </Text>
               </XStack>
             ) : null}
-            {hasMultipleDetails && details.length > 1 ? (
-              <Text
-                display="none"
-                $gtXs={{ display: 'flex' }}
-                fontSize={10}
-                fontWeight="700"
-                color="$tabIconDefault"
-                flexShrink={0}>
-                +{details.length - 1}
-              </Text>
+            {breakdown ? (
+              <XStack
+                alignItems="center"
+                gap="$xs"
+                flexShrink={0}
+                cursor="pointer"
+                borderRadius="$sm"
+                paddingHorizontal="$xs"
+                hoverStyle={{ backgroundColor: '$surfaceHover' }}
+                pressStyle={{ opacity: 0.6 }}
+                {...buttonKeys(toggleBreakdown)}
+                onPress={(event) => {
+                  stopLinkActivation(event)
+                  toggleBreakdown()
+                }}
+                role="button"
+                aria-controls={breakdownId}
+                aria-expanded={expanded}
+                aria-label={expanded ? 'Ocultar desglose' : (operation?.transactions.length ?? 0) > 1
+                  ? `Ver ticket compartido (${formatNumber(breakdown.details.length)})`
+                  : `Ver desglose (${formatNumber(breakdown.details.length)})`}>
+                <BreakdownCount count={breakdown.details.length} />
+                <AppIcon name={expanded ? 'chevron-up' : 'chevron-down'} size={13} color={palette.muted} />
+              </XStack>
             ) : null}
           </XStack>
 
           <XStack alignItems="center" gap={installment ? "$xs" : 8} flexWrap="wrap" minWidth={0}>
-            <CategoryTag color={categoryColor} label={categoryName} />
+            <MovementCategoryBadge color={category.color} label={categoryLabel} />
             <XStack
               alignItems="center"
               gap={4}
@@ -929,7 +993,7 @@ const TransactionRow = memo(function TransactionRow({
                 </Text>
               </XStack>
             ) : null}
-            {isPending && secondary ? (
+            {isPending && (secondary || breakdown) ? (
               <Text
                 fontSize={10}
                 fontWeight="800"
@@ -938,32 +1002,6 @@ const TransactionRow = memo(function TransactionRow({
                 color={palette.warningText}>
                 Pendiente
               </Text>
-            ) : null}
-            {hasMultipleDetails ? (
-              <XStack
-                alignItems="center"
-                gap={3}
-                cursor="pointer"
-                style={{ transition: CSS_TRANSITION }}
-                borderRadius="$sm"
-                paddingHorizontal="$xs"
-                hoverStyle={{ backgroundColor: '$surfaceHover' }}
-                pressStyle={{ opacity: 0.6 }}
-                onPress={(event) => {
-                  stopLinkActivation(event)
-                  setHasOpenedBreakdown(true)
-                  setExpanded((value) => !value)
-                }}
-                role="button"
-                className="breakdown-toggle"
-                aria-controls={breakdownId}
-                aria-expanded={expanded}
-                aria-label={expanded ? 'Ocultar desglose' : (transaction.operation?.transactions.length ?? 0) > 1 ? `Ver ticket compartido (${formatNumber(details.length)})` : `Ver desglose (${formatNumber(details.length)})`}>
-                <Text fontSize={12} fontWeight="600" color="$textSecondary">
-                  {(transaction.operation?.transactions.length ?? 0) > 1 ? 'Ticket compartido' : 'Desglose'} · {formatNumber(details.length)}
-                </Text>
-                <AppIcon name="chevron-down" size={13} color={palette.muted} />
-              </XStack>
             ) : null}
             {installment ? (
               <XStack
@@ -1008,7 +1046,7 @@ const TransactionRow = memo(function TransactionRow({
       </TransactionLink>
 
       {/* Desglose expandible con transición de altura */}
-      {hasMultipleDetails ? (
+      {breakdown ? (
         <YStack
           id={breakdownId}
           aria-hidden={!expanded}
@@ -1020,11 +1058,6 @@ const TransactionRow = memo(function TransactionRow({
           <YStack style={{ overflow: 'hidden', minHeight: 0 }}>
             {hasOpenedBreakdown ? (
               <YStack paddingHorizontal="$md" paddingTop="$sm" paddingBottom="$sm">
-                {transaction.operation ? (
-                  <Text fontSize={12} color="$textSecondary" paddingBottom="$sm">
-                    Total de la operación {formatCurrency(transaction.operation.amount)}{!showAllPayments ? ` · Este cargo ${formatCurrency(rowAmount)}` : ''}
-                  </Text>
-                ) : null}
                 {showAllPayments ? (
                   <YStack gap="$xs" paddingBottom="$sm">
                     {operation!.transactions.map((payment) => (
@@ -1043,7 +1076,7 @@ const TransactionRow = memo(function TransactionRow({
                   borderWidth={1}
                   borderColor="$border"
                   backgroundColor="$background">
-                  {details.map((detail, index) => (
+                  {breakdown.details.map((detail, index) => (
                     <XStack
                       key={detail.id}
                       alignItems="center"
@@ -1148,20 +1181,5 @@ function ProjectedRecurringCharges({
         Proyección informativa. Registra el cargo real cuando ocurra.
       </Text>
     </YStack>
-  )
-}
-
-function CategoryTag({ color, label }: { color: string; label: string }) {
-  return (
-    <XStack
-      alignItems="center"
-      paddingHorizontal="$xs"
-      paddingVertical={1}
-      borderRadius="$full"
-      backgroundColor={translucent(color, 10)}>
-      <Text fontSize={11} fontWeight="600" color="$textSecondary" numberOfLines={1}>
-        {label}
-      </Text>
-    </XStack>
   )
 }

@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 
+import { loadHistory } from '@/utils/loadHistory';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   AddTransactionInput,
@@ -102,6 +103,7 @@ type DataContextValue = {
   /** Servicios/suscripciones recurrentes (proyecciones, no movimientos) */
   recurringCharges: RecurringCharge[];
   loading: boolean;
+  historyError: boolean;
   refreshing: boolean;
   refresh: () => Promise<void>;
   operations: Operation[];
@@ -175,6 +177,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [recurringCharges, setRecurringCharges] = useState<RecurringCharge[]>([]);
   const [loading, setLoading] = useState(true);
+  const [historyError, setHistoryError] = useState(false);
+  const loadVersion = useRef(0);
+  const historyOwner = useRef<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   // Flags para evitar race conditions en el seed
   const seedingPms = useRef(false);
@@ -214,7 +219,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const loadAll = useCallback(async () => {
     if (!user) return;
 
-    const [membershipRes, catRes, pmRes, txRes, budgetRes, cardStatementsRes, recurringRes, groupRes, classificationRes] = await Promise.all([
+    const version = ++loadVersion.current;
+    const [membershipRes, catRes, pmRes, history, budgetRes, cardStatementsRes, recurringRes, groupRes, classificationRes] = await Promise.all([
       supabase
         .from('household_members')
         .select('household_id, user_id, role, joined_at')
@@ -223,10 +229,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         .limit(1),
       supabase.from('categories').select('*').order('name'),
       supabase.from('payment_methods').select('*').order('name'),
-      supabase
-        .from('transactions')
-        .select('*, operation:operations(*, details:operation_details(*)), payment_method:payment_methods(*)')
-        .order('created_at', { ascending: false }),
+      loadHistory<OperationPayment & { operation: Operation }>((from, to) =>
+        supabase.from('transactions')
+          .select('*, operation:operations(*, details:operation_details(*)), payment_method:payment_methods(*)', { count: 'exact' })
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to)
+      ).catch(() => null),
       supabase.from('budgets').select('*, category:categories(*)'),
       supabase.from('card_statements')
         .select('*, payments:card_payments(id, amount, paid_on)'),
@@ -241,10 +250,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         .order('name'),
     ]);
 
+    if (version !== loadVersion.current) return;
     if (membershipRes.error) console.error(membershipRes.error.message);
     if (catRes.error) console.error(catRes.error.message);
     if (pmRes.error) console.error(pmRes.error.message);
-    if (txRes.error) console.error(txRes.error.message);
     if (budgetRes.error) console.error(budgetRes.error.message);
     // La tabla puede no existir si aún no se aplicó la migración: la app
     // sigue funcionando y solo se muestra el estado vacío de compromisos.
@@ -290,15 +299,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    setHousehold(currentHousehold);
-    setHouseholdMembers(members);
+    if (version !== loadVersion.current) return;
 
     // El catálogo se crea en la base al registrar el espacio.
     const cats = (catRes.data as Category[]) ?? [];
 
     // Seed de métodos de pago por defecto para hogares nuevos
     let pms = (pmRes.data as PaymentMethod[]) ?? [];
-    if (pms.length === 0 && householdId) {
+    if (!pmRes.error && pms.length === 0 && householdId) {
       pms = await seedDefaultPaymentMethods(householdId);
       if (pms.length === 0) {
         const { data: recheck } = await supabase
@@ -309,7 +317,17 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    const rows = (txRes.data ?? []) as unknown as (OperationPayment & { operation: Operation })[];
+    if (version !== loadVersion.current) return;
+    setHousehold(currentHousehold);
+    setHouseholdMembers(members);
+
+    // Conservar la última lectura completa solo para la misma cuenta y hogar.
+    const owner = householdId ? [user.id, householdId].join('/') : null;
+    const complete = history !== null && history.every(row => row.operation);
+    setHistoryError(!complete);
+    if (!complete && owner && historyOwner.current === owner) return;
+    historyOwner.current = complete ? owner : null;
+    const rows = complete ? history : [];
     const loadedOperations = new Map<string, Operation>();
     for (const row of rows) {
       if (!row.operation) continue;
@@ -355,6 +373,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     if (!user) {
+      loadVersion.current++;
+      historyOwner.current = null;
+      setHistoryError(false);
       setHousehold(null);
       setHouseholdMembers([]);
       setCategories([]);
@@ -563,6 +584,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       budgets,
       recurringCharges,
       loading,
+      historyError,
       refreshing,
       refresh,
       operations: [...new Map(transactions.flatMap((tx) => tx.operation ? [[tx.operation.id, tx.operation] as const] : [])).values()],
@@ -911,6 +933,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       budgets,
       recurringCharges,
       loading,
+      historyError,
       refreshing,
       refresh,
       persistOperation,

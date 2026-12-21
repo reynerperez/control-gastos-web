@@ -1,5 +1,7 @@
 # 💰 Control de Gastos — Web
 
+[Roadmap del proyecto](docs/roadmap.md)
+
 Versión **web** del control de gastos personal. Se conecta a la **misma base de datos Supabase** que la app móvil (`../cotrol-gastos`), con las **mismas tablas, políticas RLS y usuario**: registras algo en el móvil y aparece aquí, y al revés.
 
 - **Stack:** React 19 + Vite 8 + TypeScript
@@ -34,6 +36,47 @@ Diferencias propias de la web: layout con barra lateral (iconos en pantallas chi
 
 > La lógica de recomendación de tarjetas está documentada en
 > [`docs/recomendacion-tarjetas.md`](docs/recomendacion-tarjetas.md).
+
+## Aviso de posibles duplicados
+
+Al crear un movimiento, la web y la app móvil comparan el borrador con las operaciones cargadas del hogar. En la web esto incluye captura manual, dictado y escaneo. Se muestra la coincidencia más fuerte con sus motivos, fecha, importe, autor y métodos de pago. En la web puedes abrir el movimiento existente en otra pestaña y conservar el borrador.
+
+El [motor compartido](src/utils/duplicateDetection.ts) considera solo operaciones del mismo tipo a tres días de distancia como máximo. Usa la fecha de compra y el total original, incluso para MSI o pagos divididos. Excluye proyecciones y abonos. La puntuación mide similitud y no representa una probabilidad estadística.
+
+| Campo | Puntos |
+| --- | --- |
+| Importe | 35 si es exacto, 25 hasta $1 de diferencia, 15 hasta el 1 % del importe registrado con tope de $5. Fuera de esos márgenes se descarta. |
+| Fecha | 25, 18, 10 o 5 para diferencias de 0, 1, 2 o 3 días naturales. |
+| Comercio | 20, 17, 13 u 8 desde 100 %, 90 %, 80 % o 70 % de similitud. Se normalizan acentos, signos, espacios y el alias Wal-Mart. Se compara también sin importar el orden de las palabras. |
+| Pago | 10 por el mismo método o por el mismo reparto de importes entre métodos, 5 por coincidencia parcial. |
+| Concepto | 5 al alcanzar 90 % de similitud con un concepto registrado. |
+| Categoría | 5 si coincide con alguna categoría de la operación. |
+
+Con **80–89** puntos aparece un aviso. Desde **90** se solicita confirmación antes de guardar. Cancelar conserva el formulario. Si ambos comercios tienen nombre y su similitud es inferior al 70 %, se omite el aviso. Las coincidencias de 70–79 se muestran únicamente en la revisión del historial. Los campos vacíos no suman puntos.
+
+El análisis es local y se limita a la última lectura disponible. Dos dispositivos pueden registrar el mismo gasto antes de sincronizarse. La detección no elimina ni fusiona movimientos.
+
+### Revisar el historial desde Movimientos
+
+En **Movimientos**, pulsa el botón de tres puntos junto a **Filtros** y elige **Duplicados**. En móvil, las acciones se abren en una hoja inferior. Al abrir, el análisis incluye todas las operaciones cargadas del hogar con puntuación de al menos 70. Los pares se ordenan de mayor a menor coincidencia y se muestran de doce en doce. Cada combinación aparece una sola vez. Si hubo un error al cargar el historial, reintenta la carga antes de revisar.
+
+- **Vista actual** conserva los pares donde al menos un movimiento aparece en los resultados actuales, incluso si el otro queda fuera del periodo, búsqueda o filtros. Las parcialidades visibles remiten a la operación original.
+- **Comparar** muestra las dos operaciones, sus autores, fechas de registro, pagos, plazos MSI, conceptos, categorías, cantidades, precios y notas. Las diferencias se muestran primero en columnas A y B. Los datos compartidos aparecen una sola vez en **En común**. La puntuación por concepto o categoría se concede una vez si existe una coincidencia entre ambos desgloses.
+- **Abrir A** y **Abrir B** llevan a los movimientos originales. En la web se abren en otra pestaña. En la app móvil se cierra la revisión para navegar al detalle.
+- **Son diferentes** oculta el par solo durante la revisión. Puedes recuperar los pares ocultos con **Restaurar pares ocultos** o cerrando y volviendo a abrir la revisión. No se escribe en la base de datos.
+
+## Exportar movimientos en la web
+
+En **Movimientos**, selecciona el periodo y aplica la búsqueda y los filtros. Abre el menú de tres puntos y pulsa **Exportar**, revisa el resumen y elige **Excel (.xlsx)** o **CSV**. Para exportar todo, selecciona **Todo el historial** y limpia los filtros. La descarga está disponible cuando hay resultados y el historial se cargó correctamente.
+
+Se incluyen todos los grupos, aunque estén contraídos. Los filtros de categoría y búsqueda seleccionan operaciones con su desglose completo. Al filtrar por método de pago se exportan únicamente las partes pagadas con los métodos elegidos.
+
+- Suma **Impacto en balance** para reproducir el total de Movimientos. Los ingresos suman y los gastos restan. En Meses, la compra informativa a MSI tiene impacto cero y cada parcialidad cuenta en su vencimiento.
+- En Periodos, el rango selecciona cortes completos de la tarjeta. Se incluyen la primera parcialidad que representa la compra, las siguientes parcialidades y los recurrentes proyectados del ciclo.
+- Una operación dividida puede ocupar varias filas. **ID operación** une los pagos y los artículos. **ID pago** identifica el pago al que pertenece cada parcialidad.
+- Excel incluye la hoja **Movimientos** y, cuando hay artículos, **Desglose**, con cada concepto original una sola vez por operación. El CSV usa UTF-8 con BOM y comas. Su columna **Artículos de la operación** repite el ticket en cada fila asociada. Los subtotales de artículos describen la compra completa y se consultan por separado del balance.
+
+La aplicación genera el archivo en el navegador. ExcelJS se carga bajo demanda al descargar un libro. El archivo incluye notas y autores, por lo que conviene revisar su contenido antes de compartirlo.
 
 ## Cargos recurrentes y MSI
 
@@ -450,6 +493,10 @@ misma base. La administración de grupos y clasificaciones está en la web.
 
 ## Cambios compartidos con la app móvil
 
+Ejecuta `node scripts/check-shared.mjs` para comparar el motor financiero, sus pruebas, el cargador del historial, tipos, utilidades, filtros y tema base con `../cotrol-gastos`. Puedes indicar otra ruta al repositorio móvil como primer argumento. Si hay diferencias o faltan archivos, termina con código 1 sin sobrescribir nada.
+
+El historial se carga por páginas de hasta 1,000 movimientos, ordenados por fecha de creación e identificador. Si una página falla, hay filas duplicadas o cambia el total, se ofrece reintentar. Solo se conserva la lectura anterior si se confirma la misma cuenta y el mismo hogar. Se sigue cargando todo el historial en memoria para calcular los totales.
+
 La web reutiliza ficheros del proyecto Expo **como copias** (proyectos independientes, sin monorepo). Si tocas uno en el móvil, replícalo aquí:
 
 | Fichero | Notas |
@@ -457,12 +504,14 @@ La web reutiliza ficheros del proyecto Expo **como copias** (proyectos independi
 | `src/tamagui.config.ts` | Copia literal. Tokens base compartidos con Expo |
 | `src/types/index.ts` | Copia literal (tipos del modelo de datos) |
 | `src/utils/format.ts`, `src/utils/paymentMethod.ts`, `src/utils/user.ts` | Copia literal |
-| `src/utils/{bankingDates,creditCardRecommendation,installments,recurringCharges,paymentPeriods,upcomingCardPayments,cardStatementAmounts,movementLedger,paymentSchedule,transactionDraft,transactionAuthor,operationAmounts,transactionBreakdown}.ts` y sus pruebas | Motor compartido: fechas, calendario, MSI, totales y autor real |
+| `src/utils/{bankingDates,creditCardRecommendation,installments,recurringCharges,paymentPeriods,upcomingCardPayments,cardStatementAmounts,movementLedger,paymentSchedule,transactionDraft,transactionAuthor,operationAmounts,transactionBreakdown,loadHistory,duplicateDetection}.ts` y sus pruebas | Motor compartido: fechas, calendario, MSI, totales y autor real |
 | `src/constants/theme.ts` | Copia literal (deriva de `tamagui.config.ts`) |
-| `src/contexts/PeriodContext.tsx`, `src/contexts/FiltersContext.tsx` | Copia literal |
+| `src/contexts/FiltersContext.tsx` | Copia literal |
+| `src/components/DuplicateReview.tsx` | Comparación compartida con enlaces específicos de cada plataforma |
+| `src/contexts/PeriodContext.tsx` | La web abrevia la etiqueta para rangos de un día. |
 | `src/contexts/AuthContext.tsx`, `src/hooks/useData.tsx` | Comparten la lógica de sesión y datos. El registro Web Push y el escaneo de tickets en `useData.tsx` son propios de la web. |
 | `src/utils/supabase.ts` | **Reescrito**: navegador (localStorage) en lugar de AsyncStorage |
-| `src/components/ui/{BorderedStack,Card,ProgressBar}.tsx` | Copiados (sin imports de React Native) |
+| `src/components/ui/{BorderedStack,Card,ProgressBar}.tsx` | Con variantes por plataforma, fuera de la comparación automática |
 | `src/components/ui/Icon.tsx` | Nuevo en web: traduce nombres de Ionicons de la BD a `react-icons` |
 
 Si agregas un icono nuevo en los ajustes del móvil, añádelo también a `ICON_MAP` en `src/components/ui/Icon.tsx`.

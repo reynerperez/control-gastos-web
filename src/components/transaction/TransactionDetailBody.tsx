@@ -7,6 +7,7 @@ import { BorderedView } from '@/components/ui/BorderedStack'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
+import { BreakdownCount, MovementCategoryBadge } from '@/components/transaction/MovementSummary'
 import { HistoryInput } from '@/components/ui/HistoryInput'
 import { AppIcon } from '@/components/ui/Icon'
 import type { SelectOption } from '@/components/ui/SearchSelect'
@@ -14,7 +15,8 @@ import { inlineFocusLine } from '@/constants/ui'
 import { useAuth } from '@/contexts/AuthContext'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { useModals } from '@/contexts/ModalsContext'
-import { getTransactionBreakdown, hasVisibleBreakdown } from '@/utils/transactionBreakdown'
+import { getTransactionBreakdown } from '@/utils/transactionBreakdown'
+import { getMovementPresentation } from '@/utils/movementPresentation'
 import { useData } from '@/hooks/useData'
 import type { TransactionEditController } from '@/hooks/useTransactionEdit'
 import type {
@@ -62,8 +64,8 @@ export function TransactionDetailBody({
 
   const isPending = transaction.breakdown_status === 'pending'
   const primary = transaction.details?.[0]
-  const details = getTransactionBreakdown(transaction)
-  const hasBreakdown = hasVisibleBreakdown(transaction)
+  const { title, category, categoryLabel, breakdown } = getMovementPresentation(transaction)
+  const details = breakdown?.details ?? getTransactionBreakdown(transaction)
   const plan = getInstallmentPlan(
     transaction,
     transaction.payment_method,
@@ -131,6 +133,22 @@ export function TransactionDetailBody({
     <YStack gap="$lg">
       {/* Encabezado con monto, tipo y fecha */}
       <Card gap="$sm">
+        {breakdown ? (
+          <XStack alignItems="center" gap="$sm">
+            <CategoryIcon icon={category.icon} color={category.color} categories={breakdown.categories} />
+            <YStack flex={1} minWidth={0} gap="$xs">
+              <XStack alignItems="baseline" gap="$xs">
+                <Text fontSize={16} fontWeight="800" color="$text" numberOfLines={1} flexShrink={1}>
+                  {title}
+                </Text>
+                <BreakdownCount count={details.length} />
+              </XStack>
+              <YStack alignSelf="flex-start" maxWidth="100%">
+                <MovementCategoryBadge color={category.color} label={categoryLabel} />
+              </YStack>
+            </YStack>
+          </XStack>
+        ) : null}
         <YStack alignItems="center" gap="$sm" paddingVertical="$md">
           <InlineTypeField value={type} />
 
@@ -385,7 +403,7 @@ export function TransactionDetailBody({
         </BorderedView>
       ) : null}
       {/* Desglose */}
-      {hasBreakdown || isPending ? (
+      {breakdown || isPending ? (
         <BorderedView borderRadius="$lg" backgroundColor="$card" padding="$lg" gap="$md">
           <XStack alignItems="center" justifyContent="space-between">
             <XStack alignItems="center" gap="$xs">
@@ -425,12 +443,7 @@ export function TransactionDetailBody({
             )}
           </XStack>
 
-          {transaction.operation ? (
-            <Text fontSize={13} color="$textSecondary">
-              Total de la operación {formatCurrency(transaction.operation.amount)} · Este cargo {formatCurrency(transaction.amount)}
-            </Text>
-          ) : null}
-          {hasBreakdown
+          {breakdown
             ? details.map((detail) => (
                 <XStack key={detail.id} alignItems="center" gap="$md">
                   <CategoryIcon

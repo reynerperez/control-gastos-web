@@ -6,6 +6,7 @@ import { Text, XStack, YStack } from 'tamagui'
 import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
 import { CardPaymentsSection } from '@/components/commitments/CardPaymentsSection'
 import { CommitmentFiltersControl } from '@/components/commitments/CommitmentFiltersControl'
+import { BreakdownCount, MovementCategoryBadge } from '@/components/transaction/MovementSummary'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
@@ -38,7 +39,7 @@ import {
   getNextRecurringOccurrence,
   getRecurringMonthlyTotal,
 } from '@/utils/recurringCharges'
-import { getTransactionLabel } from '@/utils/text'
+import { getMovementPresentation } from '@/utils/movementPresentation'
 
 type Tab = 'msi' | 'recurring' | 'payments'
 
@@ -348,8 +349,11 @@ function MsiPlanCard({ plan, onSettle }: {
   plan: InstallmentPlan
   onSettle: (id: string) => void
 }) {
-  const detail = plan.transaction.details?.[0]
-  const { title, secondary, label } = getTransactionLabel(plan.transaction, 'Compra a MSI')
+  const { title, secondary, label, category, categoryLabel, breakdown } = getMovementPresentation(
+    plan.transaction,
+    { name: 'Sin categoría', icon: 'card', color: getPaymentMethodColor(plan.transaction.payment_method?.type ?? 'credit') },
+    'Compra a MSI',
+  )
   const progress = plan.count > 0 ? plan.paidCount / plan.count : 0
   const status = plan.settled
     ? 'Liquidado'
@@ -366,9 +370,10 @@ function MsiPlanCard({ plan, onSettle }: {
     <Card gap="$md" opacity={plan.settled ? 0.75 : 1}>
       <XStack alignItems="flex-start" gap="$md">
         <CategoryIcon
-          icon={detail?.category?.icon ?? 'card'}
-          color={detail?.category?.color ?? getPaymentMethodColor(plan.transaction.payment_method?.type ?? 'credit')}
+          icon={category.icon}
+          color={category.color}
           size={44}
+          categories={breakdown?.categories}
         />
         <YStack flex={1} minWidth={0} gap={3}>
           <XStack alignItems="baseline" gap="$xs" minWidth={0}>
@@ -386,12 +391,14 @@ function MsiPlanCard({ plan, onSettle }: {
                 · {secondary}
               </Text>
             ) : null}
+            {breakdown ? <BreakdownCount count={breakdown.details.length} /> : null}
           </XStack>
           <Text fontSize={12} color="$tabIconDefault" numberOfLines={1}>
-            {plan.method.name} · {formatNumber(plan.count)} parcialidades ·{' '}
-            {detail?.category?.name ?? 'Sin categoría'}
+            {plan.method.name} · {formatNumber(plan.count)} parcialidades
+            {breakdown ? '' : ` · ${categoryLabel}`}
           </Text>
           <XStack alignItems="center" gap="$xs">
+            {breakdown ? <MovementCategoryBadge color={category.color} label={categoryLabel} /> : null}
             <Text fontSize={10} fontWeight="800" color={statusColor === palette.warning ? palette.warningText : statusColor} textTransform="uppercase" letterSpacing={0.4}>
               {status}
             </Text>

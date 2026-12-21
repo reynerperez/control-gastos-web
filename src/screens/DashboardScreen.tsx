@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CardRecommendation } from '@/components/dashboard/CardRecommendation'
 import { NotificationPrompt } from '@/components/dashboard/NotificationPrompt'
+import { BreakdownCount, MovementCategoryBadge } from '@/components/transaction/MovementSummary'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { DonutChart, type DonutSlice } from '@/components/ui/DonutChart'
 import { AppIcon } from '@/components/ui/Icon'
@@ -35,7 +36,7 @@ import {
   groupOperationEntries,
   getEntryCategoryAmounts,
 } from '@/utils/movementLedger'
-import { getTransactionLabel } from '@/utils/text'
+import { getMovementPresentation } from '@/utils/movementPresentation'
 import {
   getUpcomingCardPayments,
   type UpcomingCardPayment,
@@ -267,11 +268,7 @@ export default function DashboardScreen() {
                 const isMsiPurchase = entry.kind === 'msi-purchase'
                 const installment =
                   entry.kind === 'msi-installment' ? entry.installment : null
-                const detail = transaction.details?.[0]
-                const categoryName = detail?.category?.name ?? (isIncome ? 'Ingreso' : 'Gasto')
-                const categoryColor =
-                  detail?.category?.color ?? (isIncome ? palette.income : palette.expense)
-                const { title, secondary } = getTransactionLabel(transaction, categoryName)
+                const { title, secondary, category, categoryLabel, breakdown } = getMovementPresentation(transaction)
 
                 return (
                   <TransactionLink
@@ -290,9 +287,10 @@ export default function DashboardScreen() {
                       hoverStyle={{ backgroundColor: '$surfaceHover' }}
                       pressStyle={{ opacity: 0.8 }}>
                     <CategoryIcon
-                      icon={detail?.category?.icon ?? (isIncome ? 'cash' : 'pricetag')}
-                      color={categoryColor}
+                      icon={category.icon}
+                      color={category.color}
                       size={34}
+                      categories={breakdown?.categories}
                     />
                     <YStack flex={1} minWidth={0} gap={2}>
                       <XStack alignItems="baseline" gap={4} minWidth={0}>
@@ -316,21 +314,10 @@ export default function DashboardScreen() {
                             · {secondary}
                           </Text>
                         ) : null}
+                        {breakdown ? <BreakdownCount count={breakdown.details.length} /> : null}
                       </XStack>
                       <XStack alignItems="center" gap={6} flexWrap="wrap" minWidth={0}>
-                        <XStack
-                          paddingHorizontal={6}
-                          paddingVertical={1}
-                          borderRadius="$full"
-                          backgroundColor={translucent(categoryColor, 10)}>
-                          <Text
-                            fontSize={10}
-                            fontWeight="600"
-                            color="$textSecondary"
-                            numberOfLines={1}>
-                            {categoryName}
-                          </Text>
-                        </XStack>
+                        <MovementCategoryBadge color={category.color} label={categoryLabel} />
                         <Text fontSize={11} color="$tabIconDefault">
                           {formatDateLabel(entry.date)}
                         </Text>

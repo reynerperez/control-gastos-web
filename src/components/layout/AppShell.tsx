@@ -9,6 +9,7 @@ import { AppVersion } from '@/components/ui/AppVersion'
 import { CSS_TRANSITION } from '@/constants/ui'
 import { useAuth } from '@/contexts/AuthContext'
 import { useModals } from '@/contexts/ModalsContext'
+import { useData } from '@/hooks/useData'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { getUserDisplayName } from '@/utils/user'
 
@@ -75,6 +76,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const location = useLocation()
   const [isMoreLeaving, setIsMoreLeaving] = useState(false)
   const { user } = useAuth()
+  const { historyError, refreshing, refresh } = useData()
   const { openTransactionForm } = useModals()
 
   // Refresco al volver a la pestaña: el espacio compartido no usa realtime.
@@ -234,6 +236,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </XStack>
 
+        {historyError && (
+          <XStack role="alert" alignItems="center" gap="$sm" padding="$md" backgroundColor="$card">
+            <Text flex={1} color="$text">No se pudo cargar el historial completo. Los totales pueden estar desactualizados.</Text>
+            <Button title="Reintentar" size="sm" variant="secondary" loading={refreshing} onPress={() => void refresh()} />
+          </XStack>
+        )}
         {children}
       </YStack>
       {isMore && <button className="more-back" type="button" aria-label="Volver" disabled={isMoreLeaving}

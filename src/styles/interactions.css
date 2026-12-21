@@ -148,3 +148,42 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Movimientos y revisión de duplicados */
+.pair-header, .review-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--tint);
+  gap: var(--t-space-xs);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  min-height: var(--t-space-11);
+}
+.duplicate-review .modal-body { background: var(--background); }
+.duplicate-review .segmented-control { align-self: stretch; background: var(--card) !important; }
+.duplicate-review .is_AppCard { font-variant-numeric: tabular-nums; }
+.duplicate-review .is_AppCard .is_Text { overflow-wrap: anywhere; }
+.duplicate-review .segmented-control > [role=button] { flex: 1; min-width: 0; padding-inline: var(--t-space-xs) !important; }
+.duplicate-review .segmented-control > [role=button] > span { text-align: center; }
+.pair-header { justify-content: space-between; width: 100%; }
+.pair-header > span:last-child { display: inline-flex; align-items: center; gap: var(--t-space-xs); }
+.pair-header:hover > span:last-child, .review-link:hover { text-decoration: underline; }
+.pair-header:focus-visible { outline: 2px solid var(--tint); outline-offset: -2px; }
+.review-link { border-radius: var(--curve-compact); background: var(--background); }
+.duplicate-original {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--t-space-xs);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tint);
+  text-decoration: none;
+}
+.duplicate-original:hover { text-decoration: underline; }

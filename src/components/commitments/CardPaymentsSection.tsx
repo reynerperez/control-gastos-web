@@ -145,7 +145,7 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
       const upcoming = entries.find(item => item.closingDate > today)
       const main = closed.reduce((latest, item) =>
         item.closingDate > latest.closingDate ? item : latest, closed[0] ?? entries[0])
-      const pending = closed.filter(item => item.remaining > 0)
+      const pending = closed.filter(item => item.remaining > 0 && !item.financed)
       const late = pending.filter(item => item.dueDate < today && item.minimumRemaining !== 0)
       const previous = late.find(item => item !== main) ?? pending.find(item => item !== main)
       const priority = late.length ? 0 : pending.length ? 1 : main === upcoming ? 2 : 3
@@ -199,7 +199,7 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
                 <PeriodStatus period={main} today={today} />
               </XStack>
               <PeriodRow today={today} period={main} onEdit={setEditor} summary />
-              {closed && main.remaining > 0 && (
+              {closed && !main.financed && main.remaining > 0 && (
                 <PeriodAction period={main} onEdit={setEditor} />
               )}
               {(previous || (closed && upcoming)) && (
@@ -247,7 +247,9 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
                 <PeriodRow today={today} period={selected.main} latest onEdit={setEditor} />
               </Card>
             )}
-            <PeriodHistory title="Saldos pendientes anteriores" periods={selected.others.filter(item => item.remaining > 0)}
+            <PeriodHistory title="Saldos pendientes anteriores" periods={selected.others.filter(item => item.remaining > 0 && !item.financed)}
+              today={today} onEdit={setEditor} />
+            <PeriodHistory title="Saldos financiados" periods={selected.others.filter(item => item.financed)}
               today={today} onEdit={setEditor} />
             <PeriodHistory title="Cortes sin saldo" periods={selected.others.filter(item => item.remaining === 0)}
               today={today} onEdit={setEditor} />
@@ -276,6 +278,7 @@ function PeriodHistory({ title, periods, today, onEdit }: {
           const late = !settled && item.dueDate < today && item.minimumRemaining !== 0
           const due = formatDateLabel(toISODate(item.dueDate))
           const status = settled ? (item.paid ? 'Total pagado' : 'Sin saldo')
+            : item.financed ? 'Saldo financiado'
             : late ? `Vencido · ${due}` : item.minimumRemaining === 0 ? 'Mínimo cubierto'
               : `${item.statement ? 'Por pagar' : 'Por revisar'} · ${due}`
           return (
@@ -296,7 +299,7 @@ function RelatedPeriodLink({ period, today }: { period: CardPaymentPeriod; today
   const { card, closingDate, dueDate, minimumRemaining, remaining } = period
   const open = closingDate > today
   const late = dueDate < today && minimumRemaining !== 0
-  const label = open ? 'Consumo en curso' : late ? 'Pago anterior vencido' : 'Saldo anterior'
+  const label = period.financed ? 'Saldo financiado' : open ? 'Consumo en curso' : late ? 'Pago anterior vencido' : 'Saldo anterior'
   const amount = formatCurrency(remaining)
   return (
     <Link className="payment-link related-period" to={cardPaymentLink(card.id, closingDate)}
@@ -352,7 +355,7 @@ function PeriodRow({ period, onEdit, summary = false, expanded, latest, today }:
   const due = formatDateLabel(toISODate(dueDate))
   const closing = formatDateLabel(toISODate(closingDate))
   const progress = total ? Math.min(100, 100 * paid / total) : 0
-  const label = open ? 'Consumo actual' : settled ? (paid ? 'Total pagado' : 'Sin saldo') : !statement ? 'Total estimado' : 'Saldo pendiente'
+  const label = period.financed ? 'Saldo financiado' : open ? 'Consumo actual' : settled ? (paid ? 'Total pagado' : 'Sin saldo') : !statement ? 'Total estimado' : 'Saldo pendiente'
   const timing = !statement ? 'Fecha límite estimada' : overdue ? 'Venció' : days < 0 ? 'Fecha límite'
     : days === 0 ? 'Vence hoy' : days === 1 ? 'Vence mañana' : 'Vence'
   return (

@@ -18,7 +18,8 @@ datos, tablas, RLS y **design system** con la app móvil Expo que vive en `../co
    (`supabase/migrations/`): la web es la fuente principal. No agregues migraciones nuevas
    en `../cotrol-gastos`.
 4. **Fechas de pago:** usa `src/utils/bankingDates.ts` con el calendario de
-   `HolidaysContext`. No existe `payment_methods.due_day`; la fecha se calcula con
+   `HolidaysContext`. Cuando `payment_methods.due_day` tiene valor, usa el primer día fijo
+   posterior al corte sin ajuste por inhábiles. En otro caso calcula la fecha con
    `grace_days` + `grace_days_type` (`natural`/`business`) y el calendario CNBV.
 5. **Código compartido:** los ficheros listados en el README («Cambios compartidos con la app
    móvil») se copian a mano. Si modificas uno aquí, replica el cambio allí cuando aplique,

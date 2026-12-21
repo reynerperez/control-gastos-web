@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Switch, Text, XStack, YStack } from 'tamagui'
 
 import { Button } from '@/components/ui/Button'
+import { AppIcon } from '@/components/ui/Icon'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import { DateField } from '@/components/ui/DateField'
 import { FormError, FormSection, MultilineInput, SectionLabel, TextInput } from '@/components/ui/Field'
 import { HistoryInput } from '@/components/ui/HistoryInput'
@@ -14,12 +16,15 @@ import { SearchSelect, type SelectOption } from '@/components/ui/SearchSelect'
 import { CURRENCY } from '@/constants/theme'
 import { CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import { useTouchInput } from '@/hooks/useTouchInput'
+import { useAuth } from '@/contexts/AuthContext'
+import { captureWarning, indexOperations } from '@/utils/duplicateDetection'
+import { getTransactionAuthorName } from '@/utils/transactionAuthor'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { useData, type ReceiptScan } from '@/hooks/useData'
 import type { AddTransactionInput, TransactionType } from '@/types'
 import { createUuid } from '@/utils/createUuid'
 import { getBestCreditCard, getStatementPeriod } from '@/utils/creditCardRecommendation'
-import { formatAmount, formatCurrency, formatNumber, toISODate } from '@/utils/format'
+import { formatAmount, formatCurrency, formatDateLabel, formatNumber, toISODate } from '@/utils/format'
 import { formatPaymentMethodName, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown'
 import { getCurrentCoords } from '@/utils/location'
@@ -48,7 +53,8 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
   const notify = useFeedback()
   const modal = useRef<ModalHandle>(null)
   const touch = useTouchInput()
-  const { household, transactions, categories, paymentMethods, addTransaction, updateOperation, deleteTransaction, interpretDictation } = useData()
+  const { user } = useAuth()
+  const { household, householdMembers, operations, transactions, categories, paymentMethods, addTransaction, updateOperation, deleteTransaction, interpretDictation } = useData()
   const { holidays } = useHolidays()
   const editing = transactions.find((item) => item.id === transactionId)
   const operation = editing?.operation
@@ -114,6 +120,17 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
   const canSave = !!date && Number.isFinite(total) && total > 0 && paymentReady &&
     resolvedPayments.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0) === total &&
     (merchant.trim().length > 0 || concept.trim().length > 0)
+
+  const findDuplicates = useMemo(() => indexOperations(operations), [operations])
+  const duplicate = !transactionId && canSave ? captureWarning(findDuplicates, {
+    type, date, amountCents: total, merchant, concept, categoryId, payments: resolvedPayments, excludeId: requestId,
+  }) : undefined
+  const previous = duplicate?.operation
+  const previousLabel = previous && [
+    previous.merchant || previous.details[0]?.description || 'Movimiento',
+    formatCurrency(previous.amount), formatDateLabel(previous.date),
+    ...previous.transactions.map(p => p.payment_method?.name ?? paymentMethods.find(m => m.id === p.payment_method_id)?.name),
+  ].filter(Boolean).join(' · ')
 
   const [suggestedFields, setSuggestedFields] = useState<SuggestedField[]>([])
   const markEdited = (field: SuggestedField) => {
@@ -277,6 +294,9 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
 
   const onSave = async () => {
     if (!canSave || saving) return
+    if (duplicate?.level === 'confirm' && !window.confirm(
+      `Ya existe un movimiento muy similar.\n\n${previousLabel}\n\n¿Guardar de todas formas?`
+    )) return
     setError(null)
     setSaving(true)
     try {
@@ -342,6 +362,24 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
       width={640}
       footer={
         <YStack gap="$sm">
+          {duplicate && previous && (
+            <YStack role="alert" gap="$xs" padding="$sm" backgroundColor="$background">
+              <XStack gap="$sm" alignItems="center" flexWrap="wrap" justifyContent="space-between">
+                <StatusBadge tone="warning" label={duplicate.level === 'confirm' ? 'Muy probable duplicado' : 'Posible duplicado'} />
+                {previous.transactions[0] && (
+                  <a className="transaction-link duplicate-original" target="_blank" rel="noopener noreferrer"
+                    href={`/movimientos/${previous.transactions[0].id}`} aria-label="Ver movimiento en otra pestaña">
+                    Ver movimiento <AppIcon name="open-outline" size={14} color="currentColor" />
+                  </a>
+                )}
+              </XStack>
+              <Text fontSize={13} color="$text" numberOfLines={2}>{previousLabel}</Text>
+              <Text fontSize={12} color="$textSecondary" numberOfLines={1}>
+                Registrado por {getTransactionAuthorName(previous.user_id, user, householdMembers)}
+              </Text>
+              <Text fontSize={12} color="$textSecondary">{duplicate.reasons.join(' · ')}</Text>
+            </YStack>
+          )}
           {error ? <FormError>{error}</FormError> : null}
           {deleteConfirm ? (
             <YStack gap="$sm">

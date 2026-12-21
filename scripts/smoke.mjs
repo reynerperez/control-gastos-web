@@ -274,6 +274,20 @@ try {
   check('Login: error del servidor mostrado', rejected)
 
   // ── 2. Sesión simulada + shell ─────────────────────────────────
+  // Rechazar las consultas privadas del token falso sin depender de la latencia de red.
+  // Los escenarios con datos instalan sus propias respuestas sobre este manejador.
+  await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      const fetch = window.fetch.bind(window)
+      window.fetch = (input, options) => {
+        const url = new URL(input instanceof Request ? input.url : input, location.href)
+        if (url.pathname.startsWith('/rest/v1/')) {
+          return Promise.resolve(Response.json({ message: '401: sesión simulada' }, { status: 401 }))
+        }
+        return fetch(input, options)
+      }
+    })()`,
+  })
   await evaluate(
     `localStorage.setItem(${JSON.stringify(`sb-${projectRef}-auth-token`)}, ${JSON.stringify(JSON.stringify(fakeSession))})`
   )
@@ -817,7 +831,29 @@ try {
           const now = new Date()
           const monthKey = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0')].join('-')
           const month = monthKey(now)
-          if (location.pathname === '/compromisos') return Response.json([
+          if (location.search === '?desgloses') {
+            const categories = ['smoke-equipment', 'smoke-category', 'smoke-subscription', 'smoke-archived']
+            return historyPage(categories.map((_, index) => {
+              const count = index + 1
+              const id = 'ticket-' + count
+              const tx = movement(id, 'Comercio ' + count, (count + 1) * 10, month + '-01', cash, 'completed')
+              // Despensa se repite y no aparece primero en los tickets con varias categorías.
+              const ids = count === 1 ? ['smoke-category'] : categories.slice(0, count)
+              tx.operation.details = [...ids, 'smoke-category'].map((category_id, item) => ({
+                id: id + '-item-' + item, operation_id: tx.operation_id,
+                category_id, description: 'Artículo ' + (item + 1), quantity: 1, unit_price: 10,
+              }))
+              return tx
+            }))
+          }
+          if (location.search === '?revision') return historyPage([
+            movement('pair-a', 'Mercado', 250, month + '-01', cash, 'completed', 'smoke-category'),
+            movement('pair-b', 'Mercado', 250, month + '-01', cash, 'completed', 'smoke-category'),
+            movement('older-a', 'Librería', 90, previousDate(), cash),
+            movement('older-b', 'Librería', 90, previousDate(), cash),
+          ])
+          function previousDate() { return monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1)) + '-01' }
+          if (location.pathname === '/compromisos') return historyPage([
             movement('current-second', 'Consumo actual', 240,
               monthKey(new Date(now.getFullYear(), now.getMonth() + Number(now.getDate() >= 15), 1)) + '-01',
               { ...card, id: 'smoke-second', name: 'Segunda tarjeta' }),
@@ -825,7 +861,7 @@ try {
             movement('estimated', 'Compra estimada', 320, month + '-01', estimated),
           ])
           const previousMonth = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1))
-          return Response.json([
+          return historyPage([
             movement('smoke-card-3', 'Otra fecha', 90, month + '-15', card, 'not_required', 'smoke-equipment'),
             movement('smoke-card-2', 'Otra compra', 50, month + '-01', card),
             movement('smoke-card-1', 'Compra con tarjeta', 30, month + '-01', card),
@@ -838,6 +874,19 @@ try {
             },
           ])
 
+          // Simular un servidor con un límite inferior al solicitado y un fallo intermedio.
+          function historyPage(rows) {
+            const offset = Number(url.searchParams.get('offset'))
+            if (offset === 2 && window.failSmokePage) {
+              window.failSmokePage = false
+              return Response.json({ message: 'Error simulado' }, { status: 400 })
+            }
+            const page = rows.slice(offset, offset + 2)
+            return Response.json(page, { headers: {
+              'Content-Range': offset + '-' + (offset + page.length - 1) + '/' + rows.length,
+            } })
+          }
+
           function movement(id, merchant, amount, date, method, breakdownStatus = 'not_required', categoryId) {
             const operationId = id + '-operation'
             const created_at = date + 'T12:00:00Z'
@@ -847,6 +896,7 @@ try {
               operation: {
                 id: operationId, user_id: ${JSON.stringify(userId)}, type: 'expense', amount, merchant,
                 date, created_at, breakdown_status: breakdownStatus, version: 1,
+                note: id === 'pair-b' ? 'Ticket de prueba' : null,
                 details: categoryId ? [{ id: id + '-detail', operation_id: operationId,
                   category_id: categoryId, description: '', quantity: 1, unit_price: amount }] : [],
               },
@@ -859,7 +909,11 @@ try {
   })
   await send('Page.navigate', { url: `${BASE}/ajustes/metodos-de-pago` })
   await waitFor('datos simulados de métodos de pago', '!!window.releaseSmokeHistory')
-  await evaluate('window.releaseSmokeHistory()')
+  await evaluate('window.failSmokePage = true; window.releaseSmokeHistory()')
+  const retryHistory = byAriaLabel('Reintentar')
+  await waitFor('error de la segunda página de movimientos', `!!(${retryHistory})`)
+  await clickElement(retryHistory)
+  check('Historial: reintentar recupera todas las páginas', await waitFor('historial completo', `!(${retryHistory})`))
   const editCard = byAriaLabel('Editar Tarjeta de prueba')
   await waitFor('tarjeta de prueba', `!!(${editCard})`)
   await clickElement(editCard)
@@ -1060,6 +1114,115 @@ try {
     return fits(2)
   })()`))
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 600, deviceScaleFactor: 2, mobile: true })
+
+  // Revisar el historial sin perder los filtros ni modificar los movimientos.
+  await send('Page.navigate', { url: `${BASE}/movimientos?revision` })
+  await waitFor('datos simulados de duplicados', '!!window.releaseSmokeHistory && location.search === "?revision"')
+  await evaluate('window.releaseSmokeHistory()')
+  const actionsButton = byAriaLabel('Acciones de movimientos')
+  const actionsSheet = `document.querySelector('.modal-panel[aria-label="Acciones de movimientos"]')`
+  const openMovementActions = async () => {
+    await waitFor('botón de acciones', `(${actionsButton})?.getAttribute('aria-haspopup') === 'dialog'`)
+    await clickElement(actionsButton)
+    await waitFor('hoja de acciones', `!!(${actionsSheet})`)
+    await evaluate(`Promise.all((${actionsSheet}).getAnimations().map(animation => animation.finished))`)
+  }
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })
+  await waitFor('menú de escritorio', `(${actionsButton})?.getAttribute('aria-haspopup') === 'menu'`)
+  await clickElement(actionsButton)
+  await waitFor('acciones desplegadas', `!!(${byAriaLabel('Revisar duplicados')})`)
+  for (const key of ['ArrowDown', 'Escape']) {
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key })
+    if (key === 'ArrowDown') check('Movimientos: navegar por el menú con teclado', await evaluate(
+      `document.activeElement === (${byAriaLabel('Revisar duplicados')})`))
+  }
+  await waitFor('cierre del menú', `!(${byAriaLabel('Revisar duplicados')})`)
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 600, deviceScaleFactor: 2, mobile: true })
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+  await openMovementActions()
+  check('Movimientos: ambas acciones en la hoja inferior', await evaluate(`
+    (${actionsSheet}).contains(${byAriaLabel('Exportar movimientos')}) &&
+    (${actionsSheet}).contains(${byAriaLabel('Revisar duplicados')}) &&
+    Math.abs((${actionsSheet}).getBoundingClientRect().bottom - innerHeight) < 2
+  `))
+  await clickElement(byAriaLabel('Revisar duplicados'))
+  const review = `document.querySelector('.modal-panel[aria-label="Posibles duplicados"]')`
+  await waitFor('pares de todo el historial', `(${review})?.innerText.includes('2 pares por revisar')`)
+  await evaluate(`Promise.all((${review}).getAnimations().map(animation => animation.finished))`)
+  await clickElement(byAriaLabel('Vista actual'))
+  check('Duplicados: limita la revisión al periodo sin repetir pares', await evaluate(`
+    (${review}).innerText.includes('1 par por revisar') && !(${review}).innerText.includes('Librería') &&
+    (${byAriaLabel('Vista actual')}).getAttribute('aria-pressed') === 'true'
+  `))
+  await clickElement(byAriaLabel('Comparar'))
+  check('Duplicados: muestra ambos originales y el desglose sin desbordar en móvil', await evaluate(`(() => {
+    const panel = ${review}
+    const links = Array.from(panel.querySelectorAll('a')).map(link => link.pathname)
+    return links.includes('/movimientos/pair-a') && links.includes('/movimientos/pair-b') &&
+      panel.innerText.includes('Diferencias') && panel.innerText.includes('Ticket de prueba') &&
+      panel.innerText.includes('En común') && panel.innerText.split('Despensa de prueba').length === 2 &&
+      panel.querySelector('.pair-header')?.getAttribute('aria-expanded') === 'true' &&
+      // Los dos conceptos están vacíos y no otorgan los cinco puntos de similitud.
+      panel.innerText.includes('95/100') &&
+      panel.querySelector('.modal-body').scrollWidth <= panel.clientWidth + 1
+  })()`))
+  await clickElement(byAriaLabel('Son diferentes'))
+  await waitFor('par oculto', `!!(${byAriaLabel('Restaurar pares ocultos (1)')})`)
+  await clickElement(byAriaLabel('Restaurar pares ocultos (1)'))
+  check('Duplicados: restaurar recupera el par', await evaluate(`!!(${byAriaLabel('Comparar')})`))
+  await escapeKey()
+  await waitFor('cierre de revisión', `!(${review})`)
+
+  await send('Page.navigate', { url: `${BASE}/movimientos?desgloses` })
+  await waitFor('historial de tickets', '!!window.releaseSmokeHistory')
+  await evaluate('window.releaseSmokeHistory()')
+  const ticket = (count) => byAriaLabel('Abrir movimiento Comercio ' + count)
+  await waitFor('tickets desglosados', `!!(${ticket(4)})`)
+  for (const count of [1, 2, 3, 4]) {
+    const expectedBadge = 'Despensa de prueba' + (count > 1 ? ' +' + (count - 1) : '')
+    check(`Movimientos: resumen del ticket con ${count} categorías`, await evaluate(`(() => {
+      const row = ${ticket(count)}
+      const icon = row.querySelector('[role="img"]')
+      const toggle = row.querySelector('[aria-expanded]')
+      const visibleIcons = row.firstElementChild.firstElementChild.querySelectorAll('svg')
+      return toggle.textContent === '+${count + 1}' &&
+        row.innerText.includes(${JSON.stringify(expectedBadge)}) &&
+        !row.innerText.includes('Artículo 1') &&
+        [...visibleIcons].every(svg => svg.getBoundingClientRect().width > 0) &&
+        visibleIcons.length === ${count === 4 ? 2 : count} &&
+        (${count} === 4 ? icon.textContent === '+2' : !icon?.textContent) &&
+        (!icon || (() => {
+          const [left, right] = icon.children
+          const segments = [...right.children].map(segment => segment.getBoundingClientRect())
+          const half = icon.getBoundingClientRect().height / 2
+          return Math.abs(left.getBoundingClientRect().width - half) < 1 &&
+            segments.length === (${count} === 2 ? 1 : 2) &&
+            segments.every(segment => Math.abs(segment.height - half * 2 / segments.length) < 1)
+        })())
+    })()`))
+  }
+  const ticketToggle = `(${ticket(4)}).querySelector('[aria-expanded]')`
+  const ticketChevron = `(${ticketToggle}).querySelector('svg')`
+  await evaluate(`(${ticketToggle}).scrollIntoView({ block: 'center' })`)
+  const collapsedChevron = await evaluate(`(${ticketChevron})?.innerHTML`)
+  await clickElement(ticketChevron)
+  check('Movimientos: la flecha abre el ticket en la misma fila', await evaluate(`(() => {
+    const toggle = ${ticketToggle}
+    const details = document.getElementById(toggle.getAttribute('aria-controls'))
+    return toggle.getAttribute('aria-expanded') === 'true' &&
+      details.getAttribute('aria-hidden') === 'false' && details.innerText.includes('Artículo 5') &&
+      !details.innerText.includes('Total de la operación') && !details.innerText.includes('Este cargo') &&
+      (${ticketChevron})?.innerHTML !== ${JSON.stringify(collapsedChevron)} &&
+      document.documentElement.scrollWidth <= innerWidth
+  })()`))
+  await evaluate(`(${ticketToggle}).focus()`)
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter' })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter' })
+  check('Movimientos: +n también funciona con teclado', await evaluate(`
+    (${ticketToggle}).getAttribute('aria-expanded') === 'false'
+  `))
 
   await send('Page.navigate', { url: `${BASE}/movimientos` })
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: delayHistoryScript })
@@ -1382,6 +1545,38 @@ try {
   check('Historial: elegir la sugerencia rellena Comercio y cierra la lista', await evaluate(
     `document.querySelector(${JSON.stringify(merchantHistoryInput)}).value === 'Compra de prueba' && !(${merchantOption})`
   ))
+  check('Duplicados: avisa, solicita confirmación y conserva el borrador al cancelar', await evaluate(`(async () => {
+    const panel = document.querySelector('.modal-panel')
+    const set = (label, value) => {
+      const input = panel.querySelector('input[aria-label="' + label + '"]')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    const next = () => new Promise(requestAnimationFrame)
+    const confirm = window.confirm
+    let prompt = ''
+    try {
+      window.confirm = message => { prompt = message; return false }
+      set('Fecha', panel.querySelector('input[type=date]').value.slice(0, 7) + '-01')
+      set('Monto', '125')
+      await next()
+      const warning = panel.querySelector('[role=alert]')?.innerText.includes('Posible duplicado')
+      set('Comercio', 'Otra compra')
+      set('Monto', '50')
+      await next()
+      const alert = panel.querySelector('[role=alert]')
+      const high = alert?.innerText.includes('Muy probable duplicado') &&
+        alert.querySelector('a')?.pathname === '/movimientos/smoke-card-2'
+      if (high) panel.querySelector('[aria-label="Agregar movimiento"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      await next()
+      const retained = panel.isConnected && panel.querySelector('input[aria-label="Monto"]').value === '50'
+      set('Monto', '999')
+      await next()
+      return warning && high && retained && prompt.includes('Guardar de todas formas') && !panel.querySelector('[role=alert]')
+    } finally {
+      window.confirm = confirm
+    }
+  })()`))
   const grip = await evaluate(`(() => {
     document.querySelector('input[aria-label="Monto"]').focus({ preventScroll: true })
     const r = document.querySelector('.sheet-header').getBoundingClientRect()
@@ -1662,6 +1857,35 @@ try {
   await send('Input.insertText', { text: 'Compra' })
   await waitFor('búsqueda de movimientos aplicada', `(${movementSearch}).value === 'Compra'`)
   await evaluate(`(${movementSearch}).blur()`)
+  // Leer los archivos generados por la interfaz sin guardarlos en el equipo.
+  await evaluate(`(() => {
+    window.smokeFiles = {}
+    window.captureExport = event => {
+      const link = event.target.closest('a[download]')
+      if (!link) return
+      event.preventDefault()
+      fetch(link.href).then(response => response.blob()).then(blob => {
+        window.smokeFiles[link.download.split('.').pop()] = blob
+      })
+    }
+    document.addEventListener('click', window.captureExport, true)
+  })()`)
+  for (const extension of ['xlsx', 'csv']) {
+    await openMovementActions()
+    await clickElement(byAriaLabel('Exportar movimientos'))
+    const dialog = `document.querySelector('[role="dialog"][aria-label="Exportar movimientos"]')`
+    await waitFor('exportación filtrada', `(${dialog})?.innerText.includes('«Compra»')`)
+    await evaluate(`Promise.all((${dialog}).getAnimations().map(animation => animation.finished))`)
+    if (extension === 'csv') await clickElement(byAriaLabel('CSV'))
+    await clickElement(byAriaLabel(extension === 'csv' ? 'Descargar CSV' : 'Descargar Excel'))
+    await waitFor('descarga de ' + extension, `window.smokeFiles.${extension}?.size > 0 && !(${dialog})`)
+  }
+  check('Exportación: CSV respeta la búsqueda y Excel genera un libro', await evaluate(`(async () => {
+    document.removeEventListener('click', window.captureExport, true)
+    const csv = await window.smokeFiles.csv.text()
+    const xlsx = new Uint8Array(await window.smokeFiles.xlsx.arrayBuffer())
+    return csv.includes('Compra de prueba') && !csv.includes('Otra fecha') && xlsx[0] === 80 && xlsx[1] === 75
+  })()`))
   await evaluate(`(() => {
     const list = document.querySelector('.screen-scroll')
     list.scrollTop = 60

@@ -3,8 +3,10 @@ import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'rea
 import { AppIcon } from '@/components/ui/Icon'
 import { useFilters } from '@/contexts/FiltersContext'
 import { usePeriod } from '@/contexts/PeriodContext'
-import { Text } from 'tamagui'
+import { Text, XStack, YStack } from 'tamagui'
+import { BreakdownCount, MovementCategoryBadge } from '@/components/transaction/MovementSummary'
 import { Card } from '@/components/ui/Card'
+import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { TransactionLink } from '@/components/ui/TransactionLink'
 import { getPaymentMethodColor } from '@/constants/webTheme'
 import { spacing } from '@/constants/theme'
@@ -12,11 +14,13 @@ import { useHolidays } from '@/contexts/HolidaysContext'
 import { useToday } from '@/hooks/useToday'
 import { useData } from '@/hooks/useData'
 import { useMovementLedger } from '@/hooks/useMovementLedger'
+import type { Transaction } from '@/types'
 import { addMonths, formatCurrency, formatDateLabel, formatMonthLabel, startOfMonth, toISODate } from '@/utils/format'
 import { addDays, clampDay, parseISODate } from '@/utils/bankingDates'
 import { CardPeriodModal } from '@/components/commitments/CardPaymentsSection'
 import { formatPaymentMethodName } from '@/utils/paymentMethod'
 import { getCardPaymentPeriods } from '@/utils/upcomingCardPayments'
+import { getMovementPresentation } from '@/utils/movementPresentation'
 
 const concepts = [
   { key: 'payment', label: 'Pagos de tarjetas' },
@@ -26,11 +30,37 @@ const concepts = [
 type Concept = typeof concepts[number]['key']
 type CalendarEvent = { amount: number; label: string; paid?: boolean; color?: string } & (
   | { concept: 'payment'; periodKey: string }
-  | { concept: 'expense' | 'income'; transactionId: string }
+  | { concept: 'expense' | 'income'; transaction: Transaction }
 )
 const eventStyle = ({ color }: CalendarEvent) => color ? { '--concept': color } as CSSProperties : undefined
 const preference = 'calendario.conceptosOcultos'
 const eventLabel = (event: CalendarEvent) => event.paid ? `${event.label} · Pagado` : event.label
+
+function CalendarMovement({ item }: { item: Extract<CalendarEvent, { transaction: Transaction }> }) {
+  const { title, category, categoryLabel, breakdown } = getMovementPresentation(item.transaction)
+  const label = breakdown ? title : item.label
+  const amount = formatCurrency(item.amount)
+  return (
+    <TransactionLink transactionId={item.transaction.id} ariaLabel={`Ver movimiento de ${label}, ${amount}`}>
+      <div className="calendar-detail-row">
+        {breakdown ? (
+          <>
+            <CategoryIcon icon={category.icon} color={category.color} size={34} categories={breakdown.categories} />
+            <YStack className="calendar-row-name" gap="$xs" alignItems="flex-start">
+              <XStack alignItems="baseline" gap="$xs" maxWidth="100%">
+                <Text color="$text" fontWeight="600" numberOfLines={1} flexShrink={1}>{label}</Text>
+                <BreakdownCount count={breakdown.details.length} />
+              </XStack>
+              <MovementCategoryBadge color={category.color} label={categoryLabel} />
+            </YStack>
+          </>
+        ) : <span className="calendar-row-name">{label}</span>}
+        <span>{amount}</span>
+        <AppIcon name="chevron-forward" size={16} color="currentColor" />
+      </div>
+    </TransactionLink>
+  )
+}
 
 // El jueves determina el año ISO de la semana, incluso entre diciembre y enero.
 function weekNumberForMonday(month: Date, monday: number) {
@@ -126,7 +156,7 @@ export default function CalendarScreen() {
     for (const entry of entries) {
       if (entry.counted) add(entry.date, {
         concept: entry.transaction.type,
-        transactionId: entry.transaction.id,
+        transaction: entry.transaction,
         amount: entry.displayAmount,
         label: entry.transaction.merchant || entry.transaction.note || (entry.transaction.type === 'income' ? 'Ingreso' : 'Gasto'),
       })
@@ -298,14 +328,7 @@ export default function CalendarScreen() {
                     <AppIcon name="chevron-forward" size={16} color="currentColor" />
                   </button>
                 ) : (
-                  <TransactionLink key={item.transactionId} transactionId={item.transactionId}
-                    ariaLabel={`Ver movimiento de ${item.label}, ${formatCurrency(item.amount)}`}>
-                    <div className="calendar-detail-row">
-                      <span className="calendar-row-name">{item.label}</span>
-                      <span>{formatCurrency(item.amount)}</span>
-                      <AppIcon name="chevron-forward" size={16} color="currentColor" />
-                    </div>
-                  </TransactionLink>
+                  <CalendarMovement key={item.transaction.id} item={item} />
                 ))}
               </section>
             ))}

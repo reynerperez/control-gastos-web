@@ -1919,9 +1919,8 @@ body.modal-scroll-locked {
 }
 .accordion-total { margin-inline-start: auto; }
 .accordion-total + .accordion-arrow { margin-inline-start: 0; }
-.accordion-arrow svg, .breakdown-toggle svg { transition: transform var(--ui-control) ease; }
-.accordion-toggle[aria-expanded=true] .accordion-arrow svg,
-.breakdown-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+.accordion-arrow svg { transition: transform var(--ui-control) ease; }
+.accordion-toggle[aria-expanded=true] .accordion-arrow svg { transform: rotate(180deg); }
 .accordion-toggle:is(:hover, :focus-visible, :active) .accordion-arrow {
   color: var(--primary);
 }
@@ -1956,7 +1955,7 @@ body.modal-scroll-locked {
   .accordion-total > span { font-size: 14px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .accordion-arrow svg, .breakdown-toggle svg { transition: none; }
+  .accordion-arrow svg { transition: none; }
 }
 
 /* El contorno sigue las esquinas de la tarjeta sin alterar la altura de las filas. */

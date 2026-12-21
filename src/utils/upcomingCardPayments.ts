@@ -82,6 +82,7 @@ export type CardPaymentPeriod = ReturnType<typeof getCardStatementTotals> & {
   card: PaymentMethod
   closingDate: Date
   dueDate: Date
+  financed: boolean
   total: number
   statement?: CardStatement
   period?: StatementPeriod
@@ -96,6 +97,7 @@ export function getCardPaymentPeriods({
   holidays = EMPTY_HOLIDAYS,
   today = new Date(),
 }: GetUpcomingCardPaymentsParams): CardPaymentPeriod[] {
+  const reference = startOfDay(today)
   return paymentMethods.flatMap((card) => {
     const groups = buildCardPeriodGroups({
       card, transactions, recurringCharges, paymentMethods,
@@ -124,9 +126,11 @@ export function getCardPaymentPeriods({
       const total = statement?.amount_due ?? Math.max(0, -(group?.total ?? 0))
       if (!closingDate || !dueDate || (!statement && total <= 0)) return []
 
+      const totals = getCardStatementTotals(statement ?? { amount_due: total, payments: [] })
       return [{
         card, closingDate, dueDate, total, statement, period: group?.period,
-        ...getCardStatementTotals(statement ?? { amount_due: total, payments: [] }),
+        ...totals,
+        financed: dueDate < reference && totals.remaining > 0 && totals.minimumRemaining === 0,
       }]
     })
   }).sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())
@@ -144,7 +148,7 @@ export function getUpcomingCardPayments(
   return periods.flatMap((payment) => {
     const { card, closingDate, dueDate, remaining, statement } = payment
     const isPastDue = dueDate < reference
-    if (remaining <= 0 || (isPastDue ? !includeOverdue : upcomingCards.has(card.id))) return []
+    if (payment.financed || remaining <= 0 || (isPastDue ? !includeOverdue : upcomingCards.has(card.id))) return []
 
     const firstPeriod = !isPastDue && !statement ? getNextPaymentPeriod(card, reference, holidays) : null
     const period = payment.period ?? (statement ? getStatementPeriod(
