@@ -62,8 +62,7 @@ export const inlineFocusLine = {
 } as const
 
 /** Transición CSS estándar (web) */
-export const CSS_TRANSITION =
-  'background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease, box-shadow 160ms ease, transform 160ms ease'
+export const CSS_TRANSITION = 'var(--ui-transition)'
 
 /** Jerarquía tipográfica */
 export const TYPO = {

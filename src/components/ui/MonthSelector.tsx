@@ -1,3 +1,4 @@
+import { buttonKeys } from '@/utils/buttonKeys'
 import { palette } from '@/constants/webTheme'
 import { Text, XStack, styled } from 'tamagui'
 
@@ -41,8 +42,8 @@ export function MonthSelector({ onOpenPicker }: { onOpenPicker: () => void }) {
   const { label, shiftMonth } = usePeriod()
 
   return (
-    <Container className="field-control">
-      <Arrow role="button" tabIndex={0} onPress={() => shiftMonth(-1)} aria-label="Periodo anterior">
+    <Container className="field-control month-selector">
+      <Arrow role="button" {...buttonKeys(() => shiftMonth(-1))} onPress={() => shiftMonth(-1)} aria-label="Periodo anterior">
         <AppIcon name="chevron-back" size={20} color={palette.text} />
       </Arrow>
 
@@ -53,14 +54,15 @@ export function MonthSelector({ onOpenPicker }: { onOpenPicker: () => void }) {
         gap="$xs"
         cursor="pointer"
         pressStyle={{ opacity: 0.7 }}
+        {...buttonKeys(onOpenPicker)}
         onPress={onOpenPicker}
         role="button"
         aria-label="Elegir periodo">
-        <Label>{label}</Label>
+        <Label key={label} className="ui-fade">{label}</Label>
         <AppIcon name="chevron-down" size={14} color={palette.muted} />
       </XStack>
 
-      <Arrow role="button" tabIndex={0} onPress={() => shiftMonth(1)} aria-label="Periodo siguiente">
+      <Arrow role="button" {...buttonKeys(() => shiftMonth(1))} onPress={() => shiftMonth(1)} aria-label="Periodo siguiente">
         <AppIcon name="chevron-forward" size={20} color={palette.text} />
       </Arrow>
     </Container>

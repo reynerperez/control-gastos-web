@@ -36,11 +36,11 @@ const moreItem = { to: '/mas', label: 'Más', icon: 'ellipsis-horizontal' }
 
 export function MoreScreen() {
   return <YStack gap="$sm">{mobileMoreItems.map(item => (
-    <Link key={item.to} to={item.to} aria-label={item.label} style={{ textDecoration: 'none' }}>
+    <Link className="transaction-link" key={item.to} to={item.to} aria-label={item.label} style={{ textDecoration: 'none' }}>
       <XStack padding="$lg" gap="$md" alignItems="center" backgroundColor="$card" borderRadius="$lg" borderColor="$border" borderWidth={1}>
         <AppIcon name={item.icon} size={20} color={palette.primary} />
         <Text color="$text" flex={1} fontWeight="600">{item.label}</Text>
-        <AppIcon name="chevron-forward" size={18} color={palette.muted} />
+        <span className="ui-advance"><AppIcon name="chevron-forward" size={18} color={palette.muted} /></span>
       </XStack>
     </Link>
   ))}</YStack>

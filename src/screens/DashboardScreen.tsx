@@ -1,3 +1,6 @@
+import { PaymentStatus } from '@/components/commitments/PaymentStatus'
+import { Metric } from '@/components/ui/Metric'
+import { buttonKeys } from '@/utils/buttonKeys'
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -148,7 +151,10 @@ export default function DashboardScreen() {
           <MonthSelector onOpenPicker={openPeriodPicker} />
         </YStack>
         <XStack
-          className="field-control"
+          className="field-control ui-refresh"
+          aria-busy={refreshing}
+          aria-disabled={refreshing}
+          {...buttonKeys(() => { if (!refreshing) void refresh() })}
           width={CONTROL_HEIGHT}
           height={CONTROL_HEIGHT}
           alignItems="center"
@@ -160,7 +166,7 @@ export default function DashboardScreen() {
           cursor={refreshing ? 'wait' : 'pointer'}
           hoverStyle={{ borderColor: palette.primary }}
           pressStyle={{ opacity: 0.7 }}
-          onPress={() => void refresh()}
+          onPress={() => { if (!refreshing) void refresh() }}
           role="button"
           aria-label="Actualizar datos">
           <AppIcon name="refresh" size={18} color={refreshing ? palette.primary : palette.muted} />
@@ -171,18 +177,9 @@ export default function DashboardScreen() {
 
       {/* Balance del periodo */}
       <div className="balance-summary">
-        <section>
-          <span>{period.mode === 'month' ? 'Balance del mes' : 'Balance del periodo'}</span>
-          <strong>{formatCurrency(balance)}</strong>
-        </section>
-        <section data-metric="income">
-          <span><i><AppIcon name="arrow-down" size={17} color="currentColor" /></i>Ingresos</span>
-          <strong>{formatCurrency(income)}</strong>
-        </section>
-        <section data-metric="expense">
-          <span><i><AppIcon name="arrow-up" size={17} color="currentColor" /></i>Gastos</span>
-          <strong>{formatCurrency(expense)}</strong>
-        </section>
+        <Metric label={period.mode === 'month' ? 'Balance del mes' : 'Balance del periodo'} amount={balance} />
+        <Metric label="Ingresos" amount={income} tone="income" icon="arrow-down" />
+        <Metric label="Gastos" amount={expense} tone="expense" icon="arrow-up" />
       </div>
 
       <CardRecommendation paymentMethods={paymentMethods} holidays={holidays} loading={loading} />
@@ -245,6 +242,7 @@ export default function DashboardScreen() {
               cursor="pointer"
               style={{ transition: CSS_TRANSITION }}
               pressStyle={{ opacity: 0.7 }}
+              {...buttonKeys(() => navigate('/movimientos'))}
               onPress={() => navigate('/movimientos')}
               role="button"
               aria-label="Ver todos los movimientos">
@@ -407,6 +405,9 @@ export default function DashboardScreen() {
               cursor="pointer"
               style={{ transition: CSS_TRANSITION }}
               pressStyle={{ opacity: 0.7 }}
+              role="button"
+              aria-label="Ver todos los presupuestos"
+              {...buttonKeys(() => navigate('/presupuestos'))}
               onPress={() => navigate('/presupuestos')}>
               Ver todos
             </Text>
@@ -456,17 +457,15 @@ function UpcomingPaymentsSection({ payments, unavailable, onManage }: {
   unavailable: boolean
   onManage: () => void
 }) {
-  const [next, ...rest] = payments
-
   return (
     <YStack gap="$md">
-      <XStack gap="$sm" alignItems="center" flexWrap="wrap" justifyContent="space-between">
-        <Text {...TYPO.section} color="$text">Próximos pagos de tarjetas</Text>
+      <XStack gap="$sm" alignItems="center" justifyContent="space-between">
+        <Text {...TYPO.section} flex={1} color="$text">Próximos pagos de tarjetas</Text>
         <Button title="Ver pagos" size="sm" variant="secondary" onPress={onManage} />
       </XStack>
       {unavailable ? (
         <Card><Text color="$textSecondary">No se pudieron cargar los saldos de los cortes.</Text></Card>
-      ) : !next ? (
+      ) : payments.length === 0 ? (
         <Card>
           <EmptyState
             icon="card-outline"
@@ -474,9 +473,8 @@ function UpcomingPaymentsSection({ payments, unavailable, onManage }: {
           />
         </Card>
       ) : (
-        <Card noPadding overflow="hidden">
-          <CardPaymentRow payment={next} featured />
-          {rest.map((payment) => (
+        <Card noPadding overflow="hidden" className="upcoming-payments">
+          {payments.map((payment) => (
             <CardPaymentRow key={`${payment.card.id}:${payment.period.key}`} payment={payment} />
           ))}
         </Card>
@@ -485,7 +483,7 @@ function UpcomingPaymentsSection({ payments, unavailable, onManage }: {
   )
 }
 
-function CardPaymentRow({ payment, featured = false }: { payment: UpcomingCardPayment; featured?: boolean }) {
+function CardPaymentRow({ payment }: { payment: UpcomingCardPayment }) {
   const { card, period, daysUntilDue, minimumRemaining, pendingClosing, estimatedDate } = payment
   const overdue = daysUntilDue < 0
   const late = overdue && minimumRemaining !== 0
@@ -494,54 +492,42 @@ function CardPaymentRow({ payment, featured = false }: { payment: UpcomingCardPa
   const range = paymentPeriodLabel(period.startDate, period.closingDate)
   const due = formatDateLabel(toISODate(period.dueDate))
   const amount = formatCurrency(payment.amount)
-  const timing = overdue ? `Venció el ${due}` : `Vence el ${due} · ${formatDueHint(daysUntilDue)}`
+  const minimum = payment.confirmed && minimumRemaining != null && minimumRemaining > 0
+    ? formatCurrency(minimumRemaining) : null
 
   return (
-    <Link className="payment-link" to={cardPaymentLink(card.id, period.closingDate)}
-      aria-label={`Ver periodo de ${name}, ${range}, ${amount}. ${timing}`}>
-      <XStack alignItems="center" gap="$sm" paddingHorizontal="$lg" paddingVertical={featured ? '$lg' : '$md'}
-        borderTopWidth={featured ? 0 : 1} borderColor="$border"
-        backgroundColor={featured ? translucent(late ? palette.expense : methodColor, 4) : 'transparent'}>
-        <YStack width={32} height={32} borderRadius="$full" alignItems="center" justifyContent="center"
-          backgroundColor={translucent(methodColor, 13)} flexShrink={0}>
+    <Link className="payment-link" to={cardPaymentLink(card.id, period.closingDate)}>
+      <div className="upcoming-row" data-late={late}>
+        <YStack className="upcoming-icon" width={32} height={32} borderRadius="$full"
+          alignItems="center" justifyContent="center" backgroundColor={translucent(methodColor, 13)}>
           <AppIcon name="card" size={16} color={methodColor} />
         </YStack>
-        <YStack flex={1} minWidth={0} gap="$xs">
-          <XStack gap="$sm" flexWrap="wrap" alignItems="baseline" justifyContent="space-between">
-            <Text fontSize={featured ? 17 : 14} fontWeight="700" color="$text" style={{ overflowWrap: 'anywhere' }}>{name}</Text>
-            <Text fontSize={featured ? 21 : 15} fontWeight="800" color={late ? '$expense' : '$text'}
-              style={{ fontVariantNumeric: 'tabular-nums' }}>{amount}</Text>
-          </XStack>
-          <Text fontSize={12} fontWeight="600" color={late ? '$expense' : '$text'}>
-            {timing}{estimatedDate ? ' · Fecha estimada' : ''}
-          </Text>
-          <XStack gap="$xs" flexWrap="wrap" alignItems="center" justifyContent="space-between">
-            <Text fontSize={12} color="$textSecondary">{range}</Text>
-            {payment.confirmed ? (
-              <XStack gap="$xs" alignItems="center" flexWrap="wrap">
-                <Text fontSize={12} fontWeight="600" color={palette.warningText}>Por pagar</Text>
-                {minimumRemaining != null && (
-                  <Text fontSize={12} color="$textSecondary">
-                    · {minimumRemaining === 0 ? 'Mínimo cubierto' : `Mínimo ${formatCurrency(minimumRemaining)}`}
-                  </Text>
-                )}
-              </XStack>
-            ) : (
-              <Text fontSize={12} color="$textSecondary">{pendingClosing ? 'En curso' : 'Por revisar'}</Text>
-            )}
-          </XStack>
-        </YStack>
+        <div className="upcoming-card">
+          <strong><span className="upcoming-action">Ver periodo de </span>{name}</strong>
+          <small>{range}</small>
+        </div>
+        <div className="upcoming-due">
+          <time dateTime={toISODate(period.dueDate)}>{overdue ? 'Venció' : 'Vence'} el {due}</time>
+          <small>{formatDueHint(daysUntilDue)}{estimatedDate ? ' · Fecha estimada' : ''}</small>
+        </div>
+        <PaymentStatus open={pendingClosing} confirmed={payment.confirmed}
+          overdue={overdue} minimumRemaining={minimumRemaining} />
+        <div className="upcoming-amount">
+          <strong>{amount}</strong>
+          {minimum && <small>Mínimo {minimum}</small>}
+        </div>
         <AppIcon name="chevron-forward" size={16} color={palette.muted} />
-      </XStack>
+      </div>
     </Link>
   )
 }
 
 /** Texto relativo corto para la fecha límite. */
 const formatDueHint = (days: number) => {
-  if (days === 0) return 'hoy'
-  if (days === 1) return 'mañana'
-  return `en ${days} días`
+  if (days < 0) return days === -1 ? 'Ayer' : `Hace ${-days} días`
+  if (days === 0) return 'Hoy'
+  if (days === 1) return 'Mañana'
+  return `En ${days} días`
 }
 
 function EmptyState({ icon, text }: { icon: string; text: string }) {

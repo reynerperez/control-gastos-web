@@ -35,6 +35,7 @@ export function ProgressBar({ progress, color, height = 8 }: Props) {
   return (
     <Track height={height}>
       <Fill
+        className="ui-progress-fill"
         width={`${clamped * 100}%`}
         backgroundColor={barColor}
       />

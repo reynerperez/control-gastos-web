@@ -11,7 +11,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.lab button:where(:not(.assisted-action)) {
+.lab button:where(:not(.assisted-action, .action-row, .accordion-toggle, .payment-link)) {
   cursor: pointer;
   color: inherit;
   font: inherit;
@@ -135,7 +135,7 @@
   gap: var(--t-space-lg);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
 }
-.lab-column { min-width: 0; }
+.lab-column { min-width: 0; container-type: inline-size; }
 .lab-column:only-child { max-width: 680px; width: 100%; justify-self: center; }
 .lab-preview {
   display: flex;

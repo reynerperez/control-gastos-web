@@ -1,4 +1,4 @@
-import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
+import { palette, getPaymentMethodColor } from '@/constants/webTheme'
 import { useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -6,11 +6,15 @@ import { cardPaymentLink, paymentPeriodLabel } from '@/utils/cardPaymentLinks'
 import { createPortal } from 'react-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
+import { PaymentStatus } from './PaymentStatus'
 import { HistoryEntry } from '@/components/commitments/HistoryEntry'
 import { PaymentPeriodSummary } from '@/components/commitments/PaymentPeriodSummary'
 import { SidePeek } from '@/components/ui/SidePeek'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { CategoryIcon } from '@/components/ui/CategoryIcon'
+import { useFeedback } from '@/hooks/useFeedback'
+import { ProgressBar } from '@/components/ui/ProgressBar'
 import { CollapsibleGroup } from '@/components/ui/CollapsibleGroup'
 import { DateField } from '@/components/ui/DateField'
 import { Form, FormError, SectionLabel, TextInput } from '@/components/ui/Field'
@@ -56,26 +60,49 @@ function paymentDatesLabel({ card, closingDate, startDate }: PaymentDates, compa
   if (!start) return `Corte · ${formatDateLabel(closing)}`
   const range = paymentPeriodLabel(start, closingDate)
   if (startDate) return range
-  return compact ? `≈ ${range}` : `${range} · Estimado`
+  return compact ? `≈ ${range}` : `${range} · Fechas estimadas`
 }
 
 function CardPaymentDates(props: PaymentDates) {
   return <Text fontSize={13} color="$textSecondary">{paymentDatesLabel(props)}</Text>
 }
 
-function PeriodStatus({ period, open = false }: { period: CardPaymentPeriod; open?: boolean }) {
-  const settled = period.remaining === 0
-  const confirmed = Boolean(period.statement)
-  const pending = confirmed && !settled && !open
-  const label = settled ? (period.paid ? 'Pagado' : 'Sin saldo') : open ? 'En curso'
-    : confirmed ? 'Por pagar' : 'Por revisar'
-  return (
-    <XStack className="payment-status" alignSelf="center" alignItems="center" gap="$xs" paddingHorizontal="$sm" paddingVertical="$xs"
-      borderRadius="$sm" backgroundColor={settled ? '$incomeLight' : pending ? translucent(palette.warning, 12) : '$primaryLight'}>
-      {pending && <YStack width={6} height={6} borderRadius="$full" backgroundColor={palette.warning} />}
-      {settled && <AppIcon name="checkmark-circle" size={15} color={palette.income} />}
-      <Text fontWeight="600" fontSize={12} color={settled ? '$income' : pending ? palette.warningText : '$tint'}>{label}</Text>
-    </XStack>
+function PeriodStatus({ period, today }: { period: CardPaymentPeriod; today: Date }) {
+  return <PaymentStatus open={period.closingDate > today} confirmed={Boolean(period.statement)}
+    overdue={period.dueDate < today} minimumRemaining={period.minimumRemaining}
+    settled={period.remaining === 0} paid={period.paid} />
+}
+
+function usePaymentEditor() {
+  const sheetHost = document.getElementById('sheet-root')
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const notify = useFeedback()
+  const overlays = editor && sheetHost && createPortal(
+    <CardPaymentEditor {...editor} onClose={() => setEditor(null)} onSuccess={notify} />,
+    sheetHost
+  )
+  return { setEditor, overlays }
+}
+
+/** Reutiliza el corte y sus acciones sin desmontar el calendario. */
+export function CardPeriodModal({ period, today, onClose }: {
+  period: CardPaymentPeriod
+  today: Date
+  onClose: () => void
+}) {
+  const { setEditor, overlays } = usePaymentEditor()
+  const host = document.getElementById('sheet-root')
+  if (!host) return null
+  return createPortal(
+    <>
+      <Modal open title="Detalle del periodo" subtitle={formatPaymentMethodName(period.card)}
+        width={460} onClose={onClose} className="calendar-period-modal" initialFocus=".calendar-period-content">
+        <div className="calendar-period-content" tabIndex={-1}>
+          <PeriodRow period={period} today={today} onEdit={setEditor} />
+        </div>
+      </Modal>
+      {overlays}
+    </>, host
   )
 }
 
@@ -83,13 +110,12 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
   const { paymentMethods, transactions, recurringCharges, cardStatements, cardStatementsError, refresh } = useData()
   const { holidays } = useHolidays()
   const today = useToday()
-  const [editor, setEditor] = useState<Editor | null>(null)
+  const { setEditor, overlays } = usePaymentEditor()
   const [periodsCardId, setPeriodsCardId] = useState<string | null>(null)
   const [search, setSearch] = useSearchParams()
   const targetId = search.get('tarjeta')
   const targetDate = search.get('corte')
-  const sheetHost = editor || periodsCardId || targetId ? document.getElementById('sheet-root') : null
-
+  const sheetHost = document.getElementById('sheet-root')
   const { groups, target } = useMemo(() => {
     const all = getCardPaymentPeriods({
       paymentMethods, transactions, recurringCharges, cardStatements, holidays, today,
@@ -133,6 +159,7 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
 
   const selected = groups.find(group => group.main.card.id === periodsCardId)
 
+  const hasCards = paymentMethods.some(method => isFinancedPaymentMethod(method.type))
   if (cardStatementsError) return (
     <Card gap="$sm">
       <FormError>No se pudieron cargar los pagos de tarjetas.</FormError>
@@ -144,11 +171,18 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
     <YStack gap="$lg">
       <XStack alignItems="center" justifyContent="space-between" gap="$sm" flexWrap="wrap">
         <Text {...TYPO.section} color="$text">Mis tarjetas</Text>
-        {paymentMethods.some(method => isFinancedPaymentMethod(method.type)) && (
+        {hasCards && (
           <Button title="Corte manual" size="sm" variant="secondary" onPress={() => setEditor({})} />
         )}
       </XStack>
-      {!groups.length && <Card><Text color="$textSecondary">No hay cortes para mostrar. Usa «Corte manual» para confirmar los datos de tu estado de cuenta.</Text></Card>}
+      {!groups.length && (
+        <Card gap="$sm">
+          <Text color="$textSecondary">{hasCards
+            ? 'Aún no hay cortes para mostrar. Usa «Corte manual» para ingresar tu estado de cuenta.'
+            : 'Agrega una tarjeta de crédito o departamental para consultar sus cortes y registrar pagos.'}</Text>
+          {!hasCards && <Link className="payment-link" to="/ajustes/metodos-de-pago">Ir a métodos de pago</Link>}
+        </Card>
+      )}
       <div className="card-payment-grid">
         {groups.map(({ main, upcoming, pending, previous, others }) => {
           const { card } = main
@@ -157,12 +191,12 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
           return (
             <Card key={card.id} gap="$md" className="card-payment-tile">
               <XStack gap="$sm" alignItems="center">
-                <YStack width={40} height={40} borderRadius="$full" backgroundColor={translucent(color, 13)}
-                  alignItems="center" justifyContent="center">
-                  <AppIcon name={getPaymentMethodIcon(card.type)} size={21} color={color} />
+                <CategoryIcon icon={getPaymentMethodIcon(card.type)} color={color} size={42} />
+                <YStack flex={1} minWidth={0} gap="$xs">
+                  <Text fontSize={17} fontWeight="700" color="$text" style={{ overflowWrap: 'anywhere' }}>{card.name}</Text>
+                  {card.last_four_digits && <Text fontSize={13} color="$textSecondary">•••• {card.last_four_digits}</Text>}
                 </YStack>
-                <Text flex={1} fontSize={17} fontWeight="800" color="$text">{formatPaymentMethodName(card)}</Text>
-                <PeriodStatus period={main} open={!closed} />
+                <PeriodStatus period={main} today={today} />
               </XStack>
               <PeriodRow today={today} period={main} onEdit={setEditor} summary />
               {closed && main.remaining > 0 && (
@@ -174,13 +208,11 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
                   {closed && upcoming && <RelatedPeriodLink period={upcoming} today={today} />}
                 </YStack>
               )}
-              <YStack flexGrow={1} justifyContent="flex-end">
-                {(closed || others.length > 0) && (
-                  <Button title={pending.length > 1 ? `Pendientes e historial · ${pending.length}` : others.length ? `Detalle e historial · ${others.length + Number(closed)}` : 'Ver detalle'}
-                    variant="ghost" ariaLabel={`Ver detalle de ${formatPaymentMethodName(card)}`}
-                    onPress={() => setPeriodsCardId(card.id)} />
-                )}
-              </YStack>
+              {(closed || others.length > 0) && (
+                <Button title={pending.length > 1 ? `Pendientes e historial · ${pending.length}` : others.length ? `Detalle e historial · ${others.length + Number(closed)}` : 'Ver detalle'}
+                  variant="ghost" ariaLabel={`Ver detalle de ${formatPaymentMethodName(card)}`}
+                  onPress={() => setPeriodsCardId(card.id)} />
+              )}
             </Card>
           )
         })}
@@ -223,10 +255,7 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
         </SidePeek>,
         sheetHost
       )}
-      {editor && sheetHost && createPortal(
-        <CardPaymentEditor {...editor} onClose={() => setEditor(null)} />,
-        sheetHost
-      )}
+      {overlays}
     </YStack>
   )
 }
@@ -324,14 +353,15 @@ function PeriodRow({ period, onEdit, summary = false, expanded, latest, today }:
   const closing = formatDateLabel(toISODate(closingDate))
   const progress = total ? Math.min(100, 100 * paid / total) : 0
   const label = open ? 'Consumo actual' : settled ? (paid ? 'Total pagado' : 'Sin saldo') : !statement ? 'Total estimado' : 'Saldo pendiente'
-  const timing = days === 0 ? 'Vence hoy' : days === 1 ? 'Vence mañana' : 'Vence'
+  const timing = !statement ? 'Fecha límite estimada' : overdue ? 'Venció' : days < 0 ? 'Fecha límite'
+    : days === 0 ? 'Vence hoy' : days === 1 ? 'Vence mañana' : 'Vence'
   return (
-    <YStack className={expanded ? undefined : 'payment-period'} gap="$md" borderTopWidth={summary ? 1 : 0} borderColor="$border" paddingTop={summary ? '$md' : 0}>
+    <YStack className={expanded ? undefined : 'payment-period'} gap="$md">
       {!expanded && <YStack gap="$xs">
         <XStack alignItems="center" justifyContent="space-between" gap="$xs">
           {latest ? <Text fontSize={16} color="$text" fontWeight="700">Último corte</Text>
             : <Text color="$textSecondary" fontSize={13}>{label}</Text>}
-          {!summary && <PeriodStatus period={period} open={open} />}
+          {!summary && <PeriodStatus period={period} today={today} />}
         </XStack>
         {latest && <Text color="$textSecondary" fontSize={13}>{label}</Text>}
         <Text className="card-payment-amount" color={settled ? '$income' : '$text'} fontWeight="800">
@@ -342,22 +372,22 @@ function PeriodRow({ period, onEdit, summary = false, expanded, latest, today }:
           <Text color="$textSecondary" fontSize={13}>Estimado para el próximo corte. Aún puede cambiar.</Text>
         ) : !settled && (
           <Text color={overdue ? '$expense' : days >= 0 && days <= 3 ? palette.warningText : '$textSecondary'} fontWeight="600" fontSize={13}>
-            {overdue ? 'Pago vencido' : days < 0 ? 'Fecha límite' : timing} {days <= 1 ? '· ' : 'el '}{due}{days > 1 ? ` · en ${days} días` : ''}
+            {timing} · {due}{days > 1 ? ` · en ${days} días` : ''}
           </Text>
         )}
       </YStack>}
-      {paid > 0 && !settled && (
+      {paid > 0 && total > 0 && (
         <YStack gap="$sm">
-          <YStack height={6} backgroundColor="$border" borderRadius="$full">
-            <YStack className="payment-progress" height="100%" width={`${progress}%`} backgroundColor="$income" borderRadius="$full" />
-          </YStack>
-          <XStack justifyContent="space-between" flexWrap="wrap" gap="$xs">
-            <Text fontSize={13} color="$textSecondary">Pagaste {formatCurrency(paid)} de {formatCurrency(total)}</Text>
-            <Text fontSize={13} color="$income" fontWeight="700">{Math.floor(progress)}%</Text>
-          </XStack>
+          <ProgressBar progress={progress / 100} color={settled ? palette.incomeAccent : palette.brand} />
+          {!settled && (
+            <XStack justifyContent="space-between" flexWrap="wrap" gap="$xs">
+              <Text fontSize={13} color="$textSecondary">Pagaste {formatCurrency(paid)} de {formatCurrency(total)}</Text>
+              <Text fontSize={13} color="$tint" fontWeight="700">{Math.floor(progress)}%</Text>
+            </XStack>
+          )}
         </YStack>
       )}
-      {statement?.minimum_payment != null && (!settled || !summary) && (
+      {statement?.minimum_payment != null && (!summary || (!settled && minimumRemaining !== 0)) && (
         <Text fontSize={13} color="$textSecondary">
           {minimumRemaining === 0 ? 'Mínimo cubierto' : 'Mínimo restante'} · {formatCurrency(minimumRemaining || statement.minimum_payment)}
         </Text>
@@ -393,7 +423,7 @@ function readAmount(value: string, min: number) {
   return amount >= min && amount <= 9999999999.99 ? amount : null
 }
 
-function CardPaymentEditor({ period, payment, editStatement, onClose }: Editor & { onClose: () => void }) {
+function CardPaymentEditor({ period, payment, editStatement, onClose, onSuccess }: Editor & { onClose: () => void; onSuccess: (message: string) => void }) {
   const { addCardPayment, updateCardPayment, deleteCardPayment, saveCardStatement, paymentMethods, cardStatements } = useData()
   const { holidays } = useHolidays()
   const today = toISODate(useToday())
@@ -414,13 +444,14 @@ function CardPaymentEditor({ period, payment, editStatement, onClose }: Editor &
   const busy = useRef(false)
   const requestId = useRef<string | undefined>(undefined)
 
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<void>, message: string) => {
     if (busy.current) return
     busy.current = true
     setSaving(true)
     setError('')
     try {
       await action()
+      onSuccess(message)
       onClose()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo guardar el cambio.')
@@ -434,6 +465,15 @@ function CardPaymentEditor({ period, payment, editStatement, onClose }: Editor &
     ? getCardStatementTotals(currentStatement)
     : { remaining: 0, minimumRemaining: null }
   const amountPaid = choice === 'balance' ? remaining : choice === 'minimum' ? minimumRemaining : readAmount(amount, 0.01)
+
+  // Al editar, sustituimos el abono original antes de calcular el saldo en centavos.
+  const preview = currentStatement ? getCardStatementTotals({
+    ...currentStatement,
+    payments: [
+      ...currentStatement.payments.filter(item => item.id !== payment?.id),
+      { id: payment?.id ?? '', paid_on: paidOn, amount: amountPaid ?? 0 },
+    ],
+  }) : null
 
   const changeManualCut = (id: string | null, date: string) => {
     setAmount('')
@@ -469,16 +509,17 @@ function CardPaymentEditor({ period, payment, editStatement, onClose }: Editor &
       return void run(() => saveCardStatement({
         payment_method_id: card.id, closing_date: closing, due_date: dueOn,
         amount_due: total, minimum_payment: minimum,
-      }, Boolean(currentStatement)))
+      }, Boolean(currentStatement)), currentStatement ? 'Corte actualizado' : 'Corte confirmado')
     }
     if (!amountPaid) return setError('Escribe un pago mayor a cero, con hasta dos decimales.')
     if (!parseISODate(paidOn) || paidOn > today) return setError('Escribe la fecha en que hiciste el pago.')
-    if (payment) return void run(() => updateCardPayment({ id: payment.id, amount: amountPaid, paid_on: paidOn }))
+    if (payment) return void run(() => updateCardPayment({ id: payment.id, amount: amountPaid, paid_on: paidOn }), 'Pago actualizado')
     if (!currentStatement) return setError('Confirma el corte antes de registrar un pago.')
     if (!remaining) return setError('Este corte no tiene saldo pendiente.')
     requestId.current ??= createUuid()
     const id = requestId.current
-    void run(() => addCardPayment(currentStatement, { id, amount: amountPaid, paid_on: paidOn }))
+    void run(() => addCardPayment(currentStatement, { id, amount: amountPaid, paid_on: paidOn }),
+      preview?.remaining === 0 ? 'Pago registrado · Corte liquidado' : `Pago registrado · ${formatCurrency(amountPaid)}`)
   }
 
   const closingDate = parseISODate(closing)
@@ -497,17 +538,37 @@ function CardPaymentEditor({ period, payment, editStatement, onClose }: Editor &
       title={title}
       subtitle={card && (period || paying) ? formatPaymentMethodName(card) : undefined}
       footer={
-        <XStack gap="$sm" flexWrap="wrap">
-          {payment && (
-            <Button title="Eliminar pago" variant="ghost" disabled={saving}
-              onPress={() => {
-                if (window.confirm('¿Eliminar este pago? Se volverá a calcular el saldo del corte.')) {
-                  void run(() => deleteCardPayment(payment.id))
-                }
-              }} />
+        <YStack gap="$md">
+          {paying && currentStatement && (
+            <div className="payment-preview" aria-live="polite" aria-atomic="true">
+              {preview && preview.paid > currentStatement.amount_due ? (
+                <Text color={palette.warningText} fontSize={13} fontWeight="600">
+                  El excedente de {formatCurrency(preview.paid - currentStatement.amount_due)} no se aplica al siguiente corte.
+                </Text>
+              ) : (
+                <XStack alignItems="center" justifyContent="space-between" gap="$xs" flexWrap="wrap">
+                  <Text color="$textSecondary" fontSize={13}>Saldo después del pago</Text>
+                  <Text color={preview?.remaining === 0 ? '$income' : '$text'} fontWeight="700" fontSize={17}>
+                    {preview && amountPaid ? formatCurrency(preview.remaining) : '—'}
+                  </Text>
+                </XStack>
+              )}
+              <ProgressBar progress={preview && currentStatement.amount_due ? Math.min(1, preview.paid / currentStatement.amount_due) : 0}
+                color={preview?.remaining === 0 ? palette.incomeAccent : palette.brand} height={6} />
+            </div>
           )}
-          <Button title={action} flex={1} loading={saving} onPress={() => save()} />
-        </XStack>
+          <XStack gap="$sm" flexWrap="wrap">
+            {payment && (
+              <Button title="Eliminar pago" variant="ghost" disabled={saving}
+                onPress={() => {
+                  if (window.confirm('¿Eliminar este pago? Se volverá a calcular el saldo del corte.')) {
+                    void run(() => deleteCardPayment(payment.id), 'Pago eliminado')
+                  }
+                }} />
+            )}
+            <Button title={action} flex={1} loading={saving} onPress={() => save()} />
+          </XStack>
+        </YStack>
       }>
       <Form onSubmit={() => save()}>
         {period && (
@@ -530,6 +591,9 @@ function CardPaymentEditor({ period, payment, editStatement, onClose }: Editor &
         )}
         {!paying && card && closingDate && (
           <YStack gap="$sm">
+            <Text color="$textSecondary" fontSize={13}>
+              Verifica el total y la fecha límite con tu estado de cuenta. Guardar el corte no registra un pago.
+            </Text>
             <SectionLabel>Total a pagar</SectionLabel>
             <TextInput aria-label="Total a pagar" inputMode="decimal"
               value={amountDue} onChangeText={setAmountDue} disabled={saving} />
@@ -543,8 +607,9 @@ function CardPaymentEditor({ period, payment, editStatement, onClose }: Editor &
         {paying && (
           <YStack gap="$md">
             {!payment && (
-              <YStack gap="$sm">
+              <YStack gap="$sm" role="radiogroup" aria-label="¿Cuánto pagaste?">
                 <Text fontSize={17} fontWeight="700" color="$text">¿Cuánto pagaste?</Text>
+                <Text fontSize={13} color="$textSecondary">Registra un pago que ya hiciste. No se enviará dinero al banco.</Text>
                 {options.map(option => (
                   <label key={option.id} className="card-payment-option">
                     <input type="radio" name="paymentAmount" checked={choice === option.id} disabled={saving}
@@ -558,20 +623,13 @@ function CardPaymentEditor({ period, payment, editStatement, onClose }: Editor &
             {choice === 'custom' && (
               <YStack gap="$sm">
                 <SectionLabel>Importe del pago</SectionLabel>
-                <TextInput aria-label="Importe del pago" inputMode="decimal" value={amount} onChangeText={setAmount} disabled={saving} />
+                <TextInput aria-label="Importe del pago" inputMode="decimal" placeholder="0.00" value={amount} onChangeText={value => { setAmount(value); setError('') }} disabled={saving} />
               </YStack>
             )}
             <YStack gap="$sm">
               <SectionLabel>Fecha del pago</SectionLabel>
               <DateField ariaLabel="Fecha del pago" value={paidOn} onChange={setPaidOn} max={today} disabled={saving} />
             </YStack>
-            {!payment && amountPaid != null && (
-              <Text fontSize={13} color="$textSecondary" aria-live="polite">
-                {amountPaid > remaining
-                  ? 'El pago supera el saldo. El excedente no se aplica al siguiente corte.'
-                  : `Saldo después del pago · ${formatCurrency(remaining - amountPaid)}`}
-              </Text>
-            )}
           </YStack>
         )}
         {!!error && <FormError>{error}</FormError>}

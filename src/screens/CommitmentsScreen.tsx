@@ -13,7 +13,8 @@ import { CollapsibleGroup } from '@/components/ui/CollapsibleGroup'
 import { AppIcon } from '@/components/ui/Icon'
 import { ProgressBar } from '@/components/ui/ProgressBar'
 import { TransactionLink } from '@/components/ui/TransactionLink'
-import { CSS_TRANSITION, TYPO } from '@/constants/ui'
+import { SegmentedControl } from '@/components/ui/SegmentedControl'
+import { TYPO } from '@/constants/ui'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { useModals } from '@/contexts/ModalsContext'
 import { useData } from '@/hooks/useData'
@@ -197,38 +198,12 @@ export default function CommitmentsScreen() {
         order={tab === 'payments' ? paymentOrder : order}
         onOrderChange={tab === 'payments' ? setPaymentOrder : setOrder}
         onChange={setCardIds}>
-        <XStack flexWrap="wrap" gap={2} padding={3} borderRadius="$md" borderWidth={1} borderColor="$border" backgroundColor="$background">
-          {(
-            [
-              { key: 'msi' as const, label: `MSI (${formatNumber(visible.activePlans.length)})` },
-              { key: 'recurring' as const, label: `Recurrentes (${formatNumber(visibleActiveRecurringCount)})` },
-              { key: 'payments' as const, label: 'Pagos de tarjetas' },
-            ]
-          ).map((option) => {
-            const active = tab === option.key
-            return (
-              <XStack
-                key={option.key}
-                height={34}
-                paddingHorizontal="$md"
-                borderRadius="$sm"
-                alignItems="center"
-                justifyContent="center"
-                cursor="pointer"
-                style={{ transition: CSS_TRANSITION }}
-                backgroundColor={active ? '$primaryLight' : 'transparent'}
-                pressStyle={{ opacity: 0.8 }}
-                onPress={() => setTab(option.key)}
-                role="button"
-                aria-pressed={active}
-                aria-label={option.label}>
-                <Text fontSize={12} fontWeight="700" color={active ? '$primary' : '$tabIconDefault'}>
-                  {option.label}
-                </Text>
-              </XStack>
-            )
-          })}
-        </XStack>
+        <SegmentedControl<Tab> label="Tipo de compromiso" size="md" value={tab} onChange={setTab}
+          options={[
+            { key: 'msi', label: `MSI (${formatNumber(visible.activePlans.length)})` },
+            { key: 'recurring', label: `Recurrentes (${formatNumber(visibleActiveRecurringCount)})` },
+            { key: 'payments', label: 'Pagos de tarjetas' },
+          ]} />
       </CommitmentFiltersControl>
 
       {loading ? (

@@ -3,6 +3,7 @@ import type { Page } from './catalog'
 
 const stages = ['Pendiente', 'En diseño', 'En revisión', 'Aprobado', 'Implementado']
 const observations: Partial<Record<Page, string>> = {
+  interacciones: 'El aviso aparece después de confirmar. Con movimiento reducido se conservan el foco, el color y el resultado.',
   inicio: 'Azul mineral para acciones y selección, salvia para ingresos y coral para gastos.',
   identidad: 'El color del método se conserva aunque cambie el estado de pago.',
   campos: 'El icono del selector conserva el color del método de pago.',

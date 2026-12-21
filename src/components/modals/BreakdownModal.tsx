@@ -1,3 +1,4 @@
+import { useFeedback } from '@/hooks/useFeedback'
 import { palette, translucent } from '@/constants/webTheme'
 import { HistoryInput } from '@/components/ui/HistoryInput'
 import { groupAmountInput, normalizeAmountInput, parseAmountInput } from '@/utils/amountInput'
@@ -55,6 +56,7 @@ export function BreakdownModal({
 }
 
 function BreakdownDialog({ transactionId, scannedItems, onClose }: { transactionId: string; scannedItems?: ScannedBreakdownItem[]; onClose: () => void }) {
+  const notify = useFeedback()
   const modal = useRef<ModalHandle>(null)
   const { transactions, categories, saveBreakdown } = useData()
   const editing = transactions.find((item) => item.id === transactionId || item.operation_id === transactionId)
@@ -208,6 +210,7 @@ function BreakdownDialog({ transactionId, scannedItems, onClose }: { transaction
         undefined,
         expectedVersion.current
       )
+      notify('Desglose guardado')
       modal.current?.()
     } catch (e) {
       setError((e as Error).message)

@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { AppIcon } from '@/components/ui/Icon'
 import { AppVersion } from '@/components/ui/AppVersion'
-import { CSS_TRANSITION } from '@/constants/ui'
+import { ActionRow } from '@/components/ui/ActionRow'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/hooks/useData'
 import { getUserDisplayName } from '@/utils/user'
@@ -70,25 +70,22 @@ export default function SettingsScreen() {
           Configuración
         </Text>
         <Card gap="$xs" noPadding>
-          <SettingsRow
+          <ActionRow
             icon="pricetag"
-            iconColor={palette.primary}
             title="Categorías"
             subtitle={`${formatNumber(expenseCount)} de gastos · ${formatNumber(incomeCount)} de ingresos`}
             ariaLabel="Categorías"
             onPress={() => navigate('/ajustes/categorias')}
           />
-          <SettingsRow
+          <ActionRow
             icon="card-outline"
-            iconColor={palette.primary}
             title="Métodos de pago"
             subtitle={`${formatNumber(paymentMethods.length)} registrados`}
             ariaLabel="Métodos de pago"
             onPress={() => navigate('/ajustes/metodos-de-pago')}
           />
-          <SettingsRow
+          <ActionRow
             icon="person-add"
-            iconColor={palette.primary}
             title="Espacio compartido"
             subtitle={
               household
@@ -111,9 +108,8 @@ export default function SettingsScreen() {
           Desarrollo
         </Text>
         <Card gap="$xs" noPadding>
-          <SettingsRow
+          <ActionRow
             icon="construct-outline"
-            iconColor={palette.primary}
             title="DevTools"
             subtitle="Playground de notificaciones web push"
             ariaLabel="DevTools"
@@ -124,57 +120,5 @@ export default function SettingsScreen() {
 
       <AppVersion detailed />
     </YStack>
-  )
-}
-
-function SettingsRow({
-  icon,
-  iconColor,
-  title,
-  subtitle,
-  ariaLabel,
-  onPress,
-}: {
-  icon: string
-  iconColor: string
-  title: string
-  subtitle: string
-  ariaLabel: string
-  onPress: () => void
-}) {
-  return (
-    <XStack
-      alignItems="center"
-      gap="$md"
-      marginHorizontal="$xs"
-      paddingHorizontal="$md"
-      paddingVertical="$md"
-      borderRadius="$md"
-      cursor="pointer"
-      style={{ transition: CSS_TRANSITION }}
-      hoverStyle={{ backgroundColor: '$surfaceHover' }}
-      pressStyle={{ opacity: 0.85 }}
-      onPress={onPress}
-      role="button"
-      aria-label={ariaLabel}>
-      <YStack
-        width={40}
-        height={40}
-        borderRadius="$full"
-        alignItems="center"
-        justifyContent="center"
-        backgroundColor={palette.primaryLight}>
-        <AppIcon name={icon} size={20} color={iconColor} />
-      </YStack>
-      <YStack flex={1} minWidth={0}>
-        <Text fontSize={15} fontWeight="600" color="$text">
-          {title}
-        </Text>
-        <Text fontSize={12} color="$tabIconDefault">
-          {subtitle}
-        </Text>
-      </YStack>
-      <AppIcon name="chevron-forward" size={18} color={palette.muted} />
-    </XStack>
   )
 }

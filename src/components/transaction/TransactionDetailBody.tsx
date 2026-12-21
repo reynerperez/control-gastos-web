@@ -345,7 +345,7 @@ export function TransactionDetailBody({
           gap="$xs"
           borderRadius="$md"
           padding="$xs"
-          style={{ transition: 'background-color 160ms ease' }}
+          style={{ transition: 'var(--ui-transition)' }}
           hoverStyle={edit.unlocked ? { backgroundColor: '$surfaceHover' } : undefined}
           focusWithinStyle={
             edit.unlocked

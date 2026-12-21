@@ -275,13 +275,38 @@ y para sus fondos usa `translucent`, que admite tanto variables CSS como colores
 - **Altura de controles:** `44px` (`CONTROL_HEIGHT`) para inputs, selects y botones.
 - **Tipografía:** Inter con la jerarquía `TYPO` (`screenTitle`, `section`, `cardTitle`,
   `body`, `caption`, `micro`, `label`, `amount`).
-- **Foco:** borde primario + halo (`focusRing`), sin el outline nativo del navegador.
+- **Foco:** los campos usan el borde neutro de `focusRing` y los controles sin caja usan `focusOutline`.
 - **Fechas:** `DateField` (escritura `DD/MM/AAAA` + calendario nativo) en todos los formularios.
 - **Movimiento:** transiciones CSS suaves (`CSS_TRANSITION`) y animaciones de entrada de
   modales/popovers, respetando `prefers-reduced-motion`.
 
 > `tamagui.config.ts`, `constants/theme.ts` y `components/ui/Card.tsx` son archivos
 > compartidos con la app móvil: si cambias la paleta o los radios, replica el cambio allí.
+
+### Interacciones y confirmaciones
+
+El [laboratorio de interacciones](http://localhost:5173/sandbox/#interacciones) permite
+simular un abono, comparar los temas y probar la navegación por teclado. Usa las mismas
+piezas que la aplicación. Los datos del ejemplo se quedan en el navegador.
+
+| Necesidad | Componente o patrón |
+| --- | --- |
+| Acción principal o secundaria | [Button](src/components/ui/Button.tsx) admite icono, carga y estado deshabilitado. |
+| Una acción para toda la fila | [ActionRow](src/components/ui/ActionRow.tsx) ofrece título, subtítulo e icono. Usa `expanded` para contenido desplegable. |
+| Enlace a un movimiento | [TransactionLink](src/components/ui/TransactionLink.tsx) mantiene el contexto de origen al abrir el detalle. |
+| Elegir una opción | [SegmentedControl](src/components/ui/SegmentedControl.tsx) usa tamaño `sm` para filtros y `md` para grupos que pueden ocupar varias líneas. |
+| Comparar importes | Agrupa [Metric](src/components/ui/Metric.tsx) en `.balance-summary` y añade `.metric-pair` para dos importes equivalentes. |
+| Identificar un estado | [StatusBadge](src/components/ui/StatusBadge.tsx) combina texto y color. Usa [PaymentStatus](src/components/commitments/PaymentStatus.tsx) para las reglas de cortes. |
+| Confirmar una operación | Llama a `useFeedback()` al preparar el formulario y ejecuta la función que devuelve después de guardar con éxito. Los errores permanecen en el formulario con `FormError`. |
+
+Los tiempos y curvas se definen en [interactions.css](src/styles/interactions.css).
+`CSS_TRANSITION` usa la misma transición desde Tamagui. Elige el efecto según la acción.
+
+- `ui-press` responde a la presión de un control. En controles Tamagui con `role="button"` usa `buttonKeys` para Enter y Espacio. En botones nativos el navegador ya proporciona esa activación.
+- `ui-fade` cambia una cifra sin mover su etiqueta. Usa una clave en el texto que se actualiza y conserva montados el formulario y la lista.
+- `ui-reveal` presenta un bloque de detalle y `ui-pulse` destaca una selección pequeña. Evita animar cada fila de un historial.
+- `ProgressBar` anima su relleno automáticamente. La proporción va de 0 a 1 y los valores mayores indican un exceso.
+- Mantén el significado de cada acción con movimiento reducido. La prueba de humo comprueba la selección con teclado, ambos temas, el aviso de éxito y la vista móvil.
 
 ### Botones de captura asistida
 

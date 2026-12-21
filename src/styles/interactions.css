@@ -1,0 +1,150 @@
+/* Ritmo común de la web. Los gestos de las hojas conservan su propia física. */
+:root {
+  --ui-press: 110ms;
+  --ui-control: 160ms;
+  --ui-reveal: 210ms;
+  --ui-confirm: 280ms;
+  --ui-progress: 360ms;
+  --ui-ease-out: cubic-bezier(.2, .75, .25, 1);
+  --ui-transition:
+    background-color var(--ui-control) ease, border-color var(--ui-control) ease,
+    color var(--ui-control) ease, opacity var(--ui-control) ease,
+    box-shadow var(--ui-control) ease, transform var(--ui-control) ease,
+    scale var(--ui-control) var(--ui-ease-out);
+}
+
+/* Filas de preferencias y catálogos. La acción ocupa toda la superficie visible. */
+.action-row {
+  display: flex;
+  align-items: center;
+  gap: var(--t-space-md);
+  margin-inline: var(--t-space-xs);
+  padding: var(--t-space-md);
+  min-height: var(--t-space-11);
+  border: 0;
+  border-radius: var(--curve-control);
+  corner-shape: squircle;
+  font: inherit;
+  color: var(--textSecondary);
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+.action-row[data-compact] { padding-block: var(--t-space-sm); }
+.action-row-copy { display: grid; gap: var(--t-space-xs); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.action-row-copy strong { font-size: 15px; font-weight: 600; color: var(--text); }
+.action-row-copy small { font-size: 12px; line-height: 1.4; }
+.action-row-copy small strong { font-size: inherit; }
+.action-row:enabled:hover { background: var(--surfaceHover); }
+.action-row:disabled { cursor: default; opacity: .48; }
+.action-row:focus-visible, .transaction-link:focus-visible { outline: 2px solid var(--tint); outline-offset: -2px; }
+.action-row:focus-visible > svg, .action-row:enabled:hover > svg { color: var(--tint); }
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  gap: var(--t-space-xs);
+  padding: var(--t-space-xs) var(--t-space-sm);
+  font-size: 12px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--tint);
+  background: var(--primaryLight);
+}
+.status-badge[data-tone=warning] { background: color-mix(in srgb, var(--warning) 12%, transparent); color: var(--warningText); }
+.status-badge[data-tone=success] { background: var(--incomeLight); color: var(--income); }
+.status-badge[data-tone=danger] { background: var(--expenseLight); color: var(--expense); }
+
+.ui-notice {
+  position: fixed;
+  inset: calc(env(safe-area-inset-top) + var(--t-space-lg)) var(--t-space-md) auto;
+  z-index: 10001;
+  pointer-events: none;
+}
+.ui-notice > div {
+  display: flex;
+  width: fit-content;
+  margin-inline: auto;
+  align-items: center;
+  gap: var(--t-space-sm);
+  padding: var(--t-space-md) var(--t-space-lg);
+  background: var(--incomeLight);
+  color: var(--income);
+  border-radius: var(--curve-control);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ui-notice svg { flex-shrink: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(.ui-press, .icon-button, .assisted-action, .action-row, .transaction-link, .payment-link,
+    .calendar-adjacent-day, .calendar-filters label, .calendar-detail-row,
+    .calendar-month-actions button, .calendar-detail-heading button, .calendar-empty button,
+    .card-payment-option, .field-control[role=button], .month-selector [role=button]) {
+    transition: var(--ui-transition);
+  }
+
+  /* El borde de selección y el color de los pagos deben coincidir desde el primer cuadro. */
+  .calendar-day {
+    transition: background-color var(--ui-control) ease, scale var(--ui-control) var(--ui-ease-out);
+  }
+
+  :is(.ui-press, .action-button, .icon-button, .assisted-action, .segmented-control > [role=button],
+    .primary-nav [role=link], .calendar-month-actions button, .calendar-empty button,
+    .calendar-detail-heading button, .calendar-filters label, .field-control[role=button],
+    .month-selector [role=button]):active:not(:disabled, [aria-disabled=true], [aria-busy=true]) {
+    scale: .965;
+    transition-duration: var(--ui-press);
+  }
+  :is(.action-row, .transaction-link, .payment-link, .card-payment-option, .calendar-day):active:not(:disabled, :has(:disabled)) {
+    scale: .985;
+  }
+
+  .action-row > svg, .calendar-detail-row > svg, .payment-link > div > svg:last-child,
+  .ui-advance, .ui-back > svg { transition: translate var(--ui-control) var(--ui-ease-out), color var(--ui-control) ease; }
+  @media (hover: hover) {
+    .action-row:enabled:not([aria-expanded]):hover > svg, .calendar-detail-row:hover > svg, .payment-link:hover > div > svg:last-child,
+    :is(a, button):hover .ui-advance { translate: var(--t-space-xs) 0; }
+    .ui-back:hover > svg { translate: calc(-1 * var(--t-space-xs)) 0; }
+  }
+
+  /* El contenido cambia sin mover la cuadrícula ni alterar la posición de lectura. */
+  .ui-fade, .calendar-grid, .screen-content-inner:not(:has(.calendar-layout)) {
+    animation: ui-fade var(--ui-reveal) ease-out;
+  }
+  .ui-reveal, .calendar-detail-groups, .calendar-empty, .accordion-body:not([hidden]),
+  .history-entry[open] .history-content, .form-error, .ui-notice > div {
+    animation: ui-reveal var(--ui-reveal) var(--ui-ease-out);
+  }
+  .ui-pulse, .calendar-day[aria-pressed=true] .calendar-day-number, .calendar-filters input:checked,
+  .primary-nav [aria-current=page] > svg, .segmented-control > [aria-pressed=true] > span,
+  .card-payment-option input:checked, .status-badge[data-tone=success] svg, .ui-notice svg {
+    animation: ui-pulse var(--ui-confirm) ease-out;
+  }
+  .ui-progress-fill {
+    transform-origin: left;
+    animation: ui-fill var(--ui-progress) var(--ui-ease-out);
+    transition: width var(--ui-progress) var(--ui-ease-out), background-color var(--ui-reveal) ease;
+  }
+  .ui-refresh[aria-busy=true] svg { animation: ui-turn 850ms linear infinite; }
+}
+
+@keyframes ui-fade { from { opacity: .55; } }
+@keyframes ui-reveal { from { opacity: .45; translate: 0 var(--t-space-xs); } }
+@keyframes ui-pulse {
+  0% { scale: .9; }
+  50% { scale: 1.1; }
+}
+@keyframes ui-fill { from { transform: scaleX(0); } }
+@keyframes ui-turn { to { rotate: 1turn; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

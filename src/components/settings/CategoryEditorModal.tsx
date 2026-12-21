@@ -1,3 +1,4 @@
+import { useFeedback } from '@/hooks/useFeedback'
 import { palette } from '@/constants/webTheme'
 import { useRef, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
@@ -27,6 +28,7 @@ type Props = {
  * Se monta con `key` desde la pantalla, así el estado inicial es correcto.
  */
 export function CategoryEditorModal({ editing, creating, initialGroupId, onClose }: Props) {
+  const notify = useFeedback()
   const modal = useRef<ModalHandle>(null)
   const { addCategory, updateCategory, deleteCategory, categoryGroups } = useData()
 
@@ -60,6 +62,7 @@ export function CategoryEditorModal({ editing, creating, initialGroupId, onClose
       }
       if (editing) await updateCategory(editing.id, input)
       else await addCategory({ ...input, type })
+      notify(editing ? 'Categoría actualizada' : 'Categoría creada')
       modal.current?.()
     } catch (e) {
       setError((e as Error).message)
@@ -78,6 +81,7 @@ export function CategoryEditorModal({ editing, creating, initialGroupId, onClose
     setSaving(true)
     try {
       await deleteCategory(editing.id)
+      notify('Categoría eliminada')
       modal.current?.()
     } catch (e) {
       setError((e as Error).message)

@@ -1,3 +1,4 @@
+import { buttonKeys } from '@/utils/buttonKeys'
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
@@ -381,6 +382,7 @@ export default function TransactionsScreen() {
               style={{ transition: CSS_TRANSITION }}
               pressStyle={{ opacity: 0.6 }}
               hoverStyle={{ opacity: 0.8 }}
+              {...buttonKeys(() => setSearch(''))}
               onPress={() => setSearch('')}
               aria-label="Limpiar búsqueda"
               role="button">
@@ -482,6 +484,7 @@ export default function TransactionsScreen() {
               cursor="pointer"
               style={{ transition: CSS_TRANSITION }}
               pressStyle={{ opacity: 0.7 }}
+              {...buttonKeys(setAll)}
               onPress={setAll}
               role="button"
               aria-label="Ver todo el historial">

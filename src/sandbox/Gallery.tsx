@@ -1,3 +1,7 @@
+import { ActionRow } from '@/components/ui/ActionRow'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import { Metric } from '@/components/ui/Metric'
+import { useFeedback } from '@/hooks/useFeedback'
 import { HistoryEntry } from '@/components/commitments/HistoryEntry'
 import { PaymentPeriodSummary } from '@/components/commitments/PaymentPeriodSummary'
 import { AssistedAction } from '@/components/ui/AssistedAction'
@@ -72,6 +76,9 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
   const [long, setLong] = useState(false)
   const [progress, setProgress] = useState(65)
   const [day, setDay] = useState<number | null>(null)
+  const notify = useFeedback()
+  const [installment, setInstallment] = useState<'partial' | 'all'>('partial')
+  const [credited, setCredited] = useState(1200)
   const [paid, setPaid] = useState(false)
   const themes: Scheme[] = mode === 'both' ? ['light', 'dark'] : [mode]
   const invalid = !/^\d+(\.\d{0,2})?$/.test(amount) || Number(amount) <= 0
@@ -80,6 +87,45 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
     const colors = palettes[scheme]
     const methods = methodsByTheme(scheme)
     switch (page) {
+      case 'interacciones': {
+        const total = 3600
+        const settled = credited === total
+        return <>
+          <div className="balance-summary metric-pair">
+            <Metric label="Pagado" amount={credited} tone="income" icon="checkmark-circle" />
+            <Metric label="Pendiente" amount={total - credited} tone="budget" icon="wallet" />
+          </div>
+          <Card className="lab-card" gap="$md">
+            <XStack alignItems="center" justifyContent="space-between" gap="$sm">
+              <Text {...TYPO.cardTitle} color="$text">Tarjeta · •••• 4521</Text>
+              <Text key={credited} className="ui-pulse" color={settled ? '$income' : '$tint'} fontWeight="700">
+                {Math.round(100 * credited / total)}%
+              </Text>
+            </XStack>
+            <XStack alignItems="center" gap="$xs">
+              <StatusBadge tone={settled ? 'success' : 'warning'} label={settled ? 'Pagado' : 'Por pagar'} />
+            </XStack>
+            <ProgressBar progress={credited / total} color={settled ? colors.incomeAccent : colors.brand} />
+            <SegmentedControl label="Importe del abono" value={installment} onChange={setInstallment}
+              options={[{ key: 'partial', label: 'Abonar $600' }, { key: 'all', label: 'Liquidar' }]} />
+            <Button title={settled ? 'Corte liquidado' : 'Simular pago'} disabled={settled}
+              onPress={() => {
+                const next = installment === 'all' ? total : Math.min(total, credited + 600)
+                setCredited(next)
+                notify(next === total ? 'Simulación · Corte liquidado' : 'Simulación · Abono registrado')
+              }} />
+          </Card>
+          <Card className="lab-card" noPadding>
+            <ActionRow icon="card" iconColor={colors.credit} title="Detalle del corte"
+              subtitle="Consulta el saldo y los abonos" expanded={expanded} onPress={() => setExpanded(!expanded)} />
+            {expanded && <YStack className="ui-reveal" padding="$md" gap="$xs">
+              <Text color="$text">Importe del corte · {formatCurrency(total)}</Text>
+              <Text color="$textSecondary">Abonos registrados · {formatCurrency(credited)}</Text>
+            </YStack>}
+          </Card>
+          <div className="lab-caption">Datos simulados. Restablecer devuelve el saldo inicial.</div>
+        </>
+      }
       case 'inicio':
         return <Overview scheme={scheme} paid={paid} onPay={() => setPaid(!paid)} day={day} onDay={setDay} />
       case 'botones':

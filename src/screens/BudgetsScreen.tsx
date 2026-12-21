@@ -1,4 +1,5 @@
-import { palette } from '@/constants/webTheme'
+import { Metric } from '@/components/ui/Metric'
+import { useFeedback } from '@/hooks/useFeedback'
 import { groupAmountInput, parseAmountInput } from '@/utils/amountInput'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { buildMovementEntries, getEntryCategoryAmounts } from '@/utils/movementLedger';
@@ -9,7 +10,6 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { FormError, SectionLabel, TextInput } from '@/components/ui/Field'
-import { AppIcon } from '@/components/ui/Icon'
 import { Modal, type ModalHandle } from '@/components/ui/Modal'
 import { MonthSelector } from '@/components/ui/MonthSelector'
 import { ProgressBar } from '@/components/ui/ProgressBar'
@@ -30,6 +30,7 @@ export default function BudgetsScreen() {
   const { period } = usePeriod()
   const { holidays } = useHolidays()
   const { openPeriodPicker } = useModals()
+  const notify = useFeedback()
   const modal = useRef<ModalHandle>(null)
   const [editing, setEditing] = useState<{ category: Category; amount: number | null } | null>(null)
   const [amountInput, setAmountInput] = useState('')
@@ -102,6 +103,7 @@ export default function BudgetsScreen() {
     setSaving(true)
     try {
       await setBudget(editing.category.id, parsed, month)
+      notify('Presupuesto guardado')
       modal.current?.()
     } catch (e) {
       setError((e as Error).message)
@@ -118,6 +120,7 @@ export default function BudgetsScreen() {
     if (!budget) return
     if (!window.confirm(`¿Quitar el presupuesto de ${editing.category.name}?`)) return
     await deleteBudget(budget.id)
+    notify('Presupuesto eliminado')
     modal.current?.()
   }
 
@@ -130,30 +133,10 @@ export default function BudgetsScreen() {
       </XStack>
 
       {/* Totales */}
-      <Card>
-        <XStack alignItems="center">
-          <YStack flex={1} alignItems="center" gap="$xs">
-            <Text fontSize={13} color="$tabIconDefault">
-              Presupuestado
-            </Text>
-            <Text fontSize={20} fontWeight="800" color="$text">
-              {formatCurrency(totals.budgeted)}
-            </Text>
-          </YStack>
-          <YStack width={1} height={40} backgroundColor="$border" />
-          <YStack flex={1} alignItems="center" gap="$xs">
-            <Text fontSize={13} color="$tabIconDefault">
-              Gastado
-            </Text>
-            <Text
-              fontSize={20}
-              fontWeight="800"
-              color={totals.spent > totals.budgeted && totals.budgeted > 0 ? '$expense' : '$text'}>
-              {formatCurrency(totals.spent)}
-            </Text>
-          </YStack>
-        </XStack>
-      </Card>
+      <div className="balance-summary metric-pair">
+        <Metric label="Presupuestado" amount={totals.budgeted} tone="budget" icon="wallet" />
+        <Metric label="Gastado" amount={totals.spent} tone="expense" icon="arrow-up" />
+      </div>
 
       {categoryGroups.length > 0 || categoryClassifications.length > 0 ? (
         <SearchSelect ariaLabel="Ver resumen por" placeholder="Resumen por grupo o clasificación" value={summaryMode}
@@ -206,25 +189,9 @@ export default function BudgetsScreen() {
                 </Text>
               ) : null}
 
-              <XStack
-                height={34}
-                alignItems="center"
-                gap="$xs"
-                paddingHorizontal="$md"
-                borderRadius="$md"
-                borderWidth={1}
-                borderColor="$border"
-                cursor="pointer"
-                hoverStyle={{ borderColor: palette.primary }}
-                pressStyle={{ opacity: 0.7 }}
-                onPress={() => openEditor(category, budget?.amount)}
-                role="button"
-                aria-label={`Asignar presupuesto a ${category.name}`}>
-                <AppIcon name={hasBudget ? 'pencil-outline' : 'add-circle-outline'} size={15} color={palette.primary} />
-                <Text fontSize={13} fontWeight="700" color="$primary">
-                  {hasBudget ? 'Editar' : 'Asignar'}
-                </Text>
-              </XStack>
+              <Button title={hasBudget ? 'Editar' : 'Asignar'} size="sm" variant="secondary"
+                icon={hasBudget ? 'pencil-outline' : 'add-circle-outline'}
+                ariaLabel={`Asignar presupuesto a ${category.name}`} onPress={() => openEditor(category, budget?.amount)} />
             </XStack>
 
             {hasBudget ? <ProgressBar progress={progress} color={category.color} /> : null}

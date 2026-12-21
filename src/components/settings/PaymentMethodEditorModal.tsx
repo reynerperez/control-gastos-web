@@ -1,3 +1,4 @@
+import { useFeedback } from '@/hooks/useFeedback'
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { useRef, useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
@@ -30,6 +31,7 @@ export function PaymentMethodEditorModal({
   editing: PaymentMethod | null
   onClose: () => void
 }) {
+  const notify = useFeedback()
   const modal = useRef<ModalHandle>(null)
   const { addPaymentMethod, updatePaymentMethod, deletePaymentMethod } = useData()
   const { holidays } = useHolidays()
@@ -151,6 +153,7 @@ export function PaymentMethodEditorModal({
       } else {
         await addPaymentMethod(payload)
       }
+      notify(editing ? 'Método de pago actualizado' : 'Método de pago agregado')
       modal.current?.()
     } catch (e) {
       setError((e as Error).message)
@@ -165,6 +168,7 @@ export function PaymentMethodEditorModal({
     setSaving(true)
     try {
       await deletePaymentMethod(editing.id)
+      notify('Método de pago eliminado')
       modal.current?.()
     } catch (e) {
       setError((e as Error).message)

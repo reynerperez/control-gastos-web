@@ -1425,7 +1425,7 @@ function ToggleRow({
           height="$5"
           borderRadius="$full"
           backgroundColor="$white"
-          style={{ transition: 'transform 160ms ease' }}
+          style={{ transition: 'transform var(--ui-control) ease' }}
         />
       </Switch>
     </XStack>

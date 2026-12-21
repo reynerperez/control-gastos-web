@@ -6,6 +6,8 @@ import { getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMeth
 export const pages = [
   { id: 'inicio', group: 'Laboratorio', icon: 'sparkles', title: 'Vista general',
     intro: 'Elige un día para consultar su balance o pulsa Semana para volver al total. Los pagos son simulados.' },
+  { id: 'interacciones', group: 'Laboratorio', icon: 'options-outline', title: 'Interacciones',
+    intro: 'Simula un abono en ambas apariencias. Prueba también Tab, Enter y la preferencia de movimiento reducido del sistema.' },
   { id: 'colores', group: 'Fundamentos', icon: 'pie-chart-outline', title: 'Colores',
     intro: 'Toca una muestra para copiar su valor. El azul mineral identifica acciones y selecciones. El violeta se reserva para crédito.' },
   { id: 'tipografia', group: 'Fundamentos', icon: 'text-outline', title: 'Tipografía',

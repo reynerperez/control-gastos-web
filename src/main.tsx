@@ -1,5 +1,6 @@
 // Tipografía Inter (misma familia que usa el tema de Tamagui, igual que el móvil)
 import '@fontsource-variable/inter'
+import { FeedbackProvider } from '@/components/ui/Feedback'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { TamaguiProvider, Theme } from 'tamagui'
@@ -18,7 +19,7 @@ export function Root() {
       <style>{themeStyles}</style>
       <TamaguiProvider config={tamaguiConfig} defaultTheme={appearance.scheme}>
         <Theme name={appearance.scheme}>
-          <App />
+          <FeedbackProvider><App /></FeedbackProvider>
           <div id="sheet-root" />
         </Theme>
       </TamaguiProvider>

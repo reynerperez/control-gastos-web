@@ -1,3 +1,4 @@
+import { useFeedback } from '@/hooks/useFeedback'
 import { useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -28,11 +29,13 @@ export function CategoryClassificationEditor({ classification, onClose }: {
     hint: category.archived ? 'Archivada' : undefined,
   }))
 
-  const submit = async (action: () => Promise<void>) => {
+  const notify = useFeedback()
+  const submit = async (message: string, action: () => Promise<void>) => {
     setSaving(true)
     setError(null)
     try {
       await action()
+      notify(message)
       onClose()
     } catch (e) {
       setError((e as Error).message)
@@ -46,11 +49,11 @@ export function CategoryClassificationEditor({ classification, onClose }: {
       footer={<XStack gap="$sm">
         {classification ? <Button title="Eliminar" variant="ghost" disabled={saving} onPress={() => {
           if (window.confirm('¿Eliminar esta clasificación y sus asignaciones?')) {
-            void submit(() => deleteCategoryClassification(classification.id))
+            void submit('Clasificación eliminada', () => deleteCategoryClassification(classification.id))
           }
         }} /> : null}
         <Button title="Guardar" flex={1} loading={saving} disabled={!name.trim() || groups.some((group) => !group.name.trim())}
-          onPress={() => void submit(() => saveCategoryClassification({
+          onPress={() => void submit('Clasificación guardada', () => saveCategoryClassification({
             id: classification?.id ?? createUuid(), name: name.trim(), groups,
           }))} />
       </XStack>}>

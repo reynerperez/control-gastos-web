@@ -1,3 +1,4 @@
+import { useFeedback } from '@/hooks/useFeedback'
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { groupAmountInput, parseAmountInput } from '@/utils/amountInput'
 import { useRef, useMemo, useState } from 'react'
@@ -45,6 +46,7 @@ function RecurringChargeDialog({
   chargeId?: string
   onClose: () => void
 }) {
+  const notify = useFeedback()
   const modal = useRef<ModalHandle>(null)
   const {
     recurringCharges,
@@ -166,6 +168,7 @@ function RecurringChargeDialog({
       } else {
         await addRecurringCharge(payload)
       }
+      notify(editing ? 'Compromiso actualizado' : 'Compromiso creado')
       modal.current?.()
     } catch (e) {
       setError((e as Error).message)
@@ -186,6 +189,7 @@ function RecurringChargeDialog({
     setSaving(true)
     try {
       await deleteRecurringCharge(editing.id)
+      notify('Compromiso eliminado')
       modal.current?.()
     } catch (e) {
       setError((e as Error).message)

@@ -1,20 +1,18 @@
-import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
+import { getPaymentMethodColor } from '@/constants/webTheme'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { formatPaymentMethodName, getPaymentMethodLabel } from '@/utils/paymentMethod'
+import { formatPaymentMethodName, getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
 import { PaymentMethodEditorModal } from '@/components/settings/PaymentMethodEditorModal'
 import { BackLink } from '@/components/ui/BackLink'
 import { Card } from '@/components/ui/Card'
-import { AppIcon } from '@/components/ui/Icon'
-import { CSS_TRANSITION } from '@/constants/ui'
+import { Button } from '@/components/ui/Button'
+import { ActionRow } from '@/components/ui/ActionRow'
 import { useData } from '@/hooks/useData'
 import { PaymentMethod } from '@/types'
 import { formatCreditPaymentSchedule } from '@/utils/paymentSchedule'
-
-const typeColor = getPaymentMethodColor
 
 const typeLabel = (method: PaymentMethod) => {
   if (method.type === 'cash') return 'Efectivo'
@@ -45,19 +43,8 @@ export default function PaymentMethodsScreen() {
           <Text fontSize={16} fontWeight="800" color="$text">
             Métodos de pago
           </Text>
-          <XStack
-            alignItems="center"
-            gap="$xs"
-            cursor="pointer"
-            role="button"
-            aria-label="Agregar método de pago"
-            pressStyle={{ opacity: 0.7 }}
-            onPress={() => setEditing(null)}>
-            <AppIcon name="add" size={16} color={palette.primary} />
-            <Text fontSize={14} fontWeight="700" color="$primary">
-              Agregar
-            </Text>
-          </XStack>
+          <Button title="Agregar" ariaLabel="Agregar método de pago" icon="add"
+            size="sm" variant="secondary" onPress={() => setEditing(null)} />
         </XStack>
 
         <Card gap={0} noPadding>
@@ -67,46 +54,10 @@ export default function PaymentMethodsScreen() {
             </Text>
           ) : (
             paymentMethods.map((method) => (
-              <XStack
-                key={method.id}
-                alignItems="center"
-                gap="$md"
-                marginHorizontal="$xs"
-                paddingHorizontal="$md"
-                paddingVertical="$md"
-                borderRadius="$md"
-                cursor="pointer"
-                style={{ transition: CSS_TRANSITION }}
-                hoverStyle={{ backgroundColor: '$surfaceHover' }}
-                pressStyle={{ opacity: 0.85 }}
-                role="button"
-                aria-label={`Editar ${formatPaymentMethodName(method)}`}
-                onPress={() => setEditing(method)}>
-                <YStack
-                  width={40}
-                  height={40}
-                  borderRadius="$full"
-                  alignItems="center"
-                  justifyContent="center"
-                  backgroundColor={translucent(getPaymentMethodColor(method.type), 13)}>
-                  <AppIcon
-                    name={
-                      method.type === 'cash' ? 'cash-outline' : method.type === 'debit' ? 'card-outline' : 'card'
-                    }
-                    size={20}
-                    color={typeColor(method.type)}
-                  />
-                </YStack>
-                <YStack flex={1} minWidth={0}>
-                  <Text fontSize={15} fontWeight="600" color="$text">
-                    {formatPaymentMethodName(method)}
-                  </Text>
-                  <Text fontSize={12} color="$tabIconDefault">
-                    {typeLabel(method)}
-                  </Text>
-                </YStack>
-                <AppIcon name="chevron-forward" size={18} color={palette.muted} />
-              </XStack>
+              <ActionRow key={method.id} title={formatPaymentMethodName(method)}
+                subtitle={typeLabel(method)} icon={getPaymentMethodIcon(method.type)}
+                iconColor={getPaymentMethodColor(method.type)}
+                ariaLabel={`Editar ${formatPaymentMethodName(method)}`} onPress={() => setEditing(method)} />
             ))
           )}
         </Card>

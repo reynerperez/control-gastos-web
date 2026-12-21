@@ -249,7 +249,7 @@ function PaymentSwitch({ label, checked, disabled, reason, onChange }: {
         borderColor={checked ? '$primary' : '$borderStrong'} opacity={disabled ? 0.5 : 1}
         borderWidth={1} padding={2} flexShrink={0} focusVisibleStyle={focusOutline}>
         <Switch.Thumb unstyled width="$5" height="$5" borderRadius="$full" backgroundColor="$white"
-          style={{ transition: 'transform 160ms ease' }} />
+          style={{ transition: 'transform var(--ui-control) ease' }} />
       </Switch>
     </XStack>
   )

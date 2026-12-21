@@ -1,4 +1,5 @@
 import '@fontsource-variable/inter'
+import { FeedbackProvider } from '@/components/ui/Feedback'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { TamaguiProvider, Theme } from 'tamagui'
@@ -29,6 +30,7 @@ export function Sandbox() {
   const groups = [...new Set(pages.map(item => item.group))]
   return (
     <Theme name={mode === 'dark' ? 'dark' : 'light'}>
+    <FeedbackProvider>
     <div className="lab">
       <aside>
         <div className="lab-brand">
@@ -78,6 +80,7 @@ export function Sandbox() {
         </div>
       </main>
     </div>
+    </FeedbackProvider>
     </Theme>
   )
 }

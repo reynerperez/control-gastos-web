@@ -1,3 +1,4 @@
+import { buttonKeys } from '@/utils/buttonKeys'
 import { categoryInk, palette, translucent } from '@/constants/webTheme'
 import { styled, Text, View, XStack } from 'tamagui'
 
@@ -53,6 +54,8 @@ export function IconButton({
 }) {
   return (
     <XStack
+      className="icon-button"
+      {...buttonKeys(onPress)}
       width={38}
       height={38}
       alignItems="center"

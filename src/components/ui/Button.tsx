@@ -1,4 +1,6 @@
+import { buttonKeys } from '@/utils/buttonKeys'
 import { palette } from '@/constants/webTheme'
+import { AppIcon } from './Icon'
 import { Spinner, Text, XStack } from 'tamagui'
 
 import { CONTROL_HEIGHT, CSS_TRANSITION, focusOutline } from '@/constants/ui'
@@ -7,6 +9,7 @@ type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 
 type Props = {
   title: string
+  icon?: string
   ariaLabel?: string
   onPress: () => void
   variant?: Variant
@@ -22,6 +25,7 @@ type Props = {
  */
 export function Button({
   title,
+  icon,
   ariaLabel = title,
   onPress,
   variant = 'primary',
@@ -78,16 +82,9 @@ export function Button({
       onPress={() => {
         if (!isDisabled) onPress()
       }}
-      onKeyDown={(event) => {
-        if (isDisabled) return
-        const key = (event as unknown as { key?: string }).key
-        if (key === 'Enter' || key === ' ') {
-          event.preventDefault()
-          onPress()
-        }
-      }}
-      tabIndex={isDisabled ? -1 : 0}
+      {...buttonKeys(onPress, isDisabled)}
       role="button"
+      aria-busy={loading}
       aria-disabled={isDisabled}
       aria-label={ariaLabel}>
       {loading ? (
@@ -96,9 +93,12 @@ export function Button({
           color={textColor}
         />
       ) : (
-        <Text fontSize={size === 'md' ? 14 : 13} fontWeight="700" color={textColor}>
-          {title}
-        </Text>
+        <>
+          {icon && <AppIcon name={icon} size={16} color={variant === 'primary' ? palette.onPrimaryButton : variant === 'danger' ? palette.onAction : palette.text} />}
+          <Text fontSize={size === 'md' ? 14 : 13} fontWeight="700" color={textColor}>
+            {title}
+          </Text>
+        </>
       )}
     </XStack>
   )

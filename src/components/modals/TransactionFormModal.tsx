@@ -1,3 +1,4 @@
+import { useFeedback } from '@/hooks/useFeedback'
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { groupAmountInput } from '@/utils/amountInput'
 import { applyReceiptDiscounts } from '@/utils/receiptDiscounts'
@@ -44,6 +45,7 @@ export function TransactionFormModal({ open, ...props }: Props) {
 }
 
 function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit<Props, 'open'>) {
+  const notify = useFeedback()
   const modal = useRef<ModalHandle>(null)
   const touch = useTouchInput()
   const { household, transactions, categories, paymentMethods, addTransaction, updateOperation, deleteTransaction, interpretDictation } = useData()
@@ -300,12 +302,15 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         latitude: operation?.latitude ?? coords?.latitude ?? null,
         longitude: operation?.longitude ?? coords?.longitude ?? null,
       }
-      if (operation) await updateOperation(operation.id, payload, charges, expectedVersion.current)
-      else {
+      if (operation) {
+        await updateOperation(operation.id, payload, charges, expectedVersion.current)
+        notify('Movimiento actualizado')
+      } else {
         const priced = scanBreakdown.filter(item => item.amount > 0)
         const persistItems = requiresBreakdown && priced.reduce((sum, item) => sum + Math.round(item.amount * 100), 0) <= total
           ? priced : undefined
         await addTransaction(payload, charges, requestId, persistItems)
+        notify(type === 'income' ? 'Ingreso registrado' : 'Gasto registrado')
         if (requiresBreakdown && scannedItems !== null) {
           modal.current?.(() => onOpenBreakdown(requestId, scanBreakdown.length ? scanBreakdown : undefined))
           return
@@ -324,6 +329,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
     setSaving(true)
     try {
       await deleteTransaction(editing.id, expectedVersion.current)
+      notify('Movimiento eliminado')
       modal.current?.()
     } catch (cause) {
       setError((cause as Error).message)
@@ -472,7 +478,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
                 borderColor={requiresBreakdown ? '$primary' : '$borderStrong'}
                 borderWidth={1} padding={2} focusVisibleStyle={focusOutline}>
                 <Switch.Thumb unstyled width="$5" height="$5" borderRadius="$full" backgroundColor="$white"
-                  style={{ transition: 'transform 160ms ease' }} />
+                  style={{ transition: 'transform var(--ui-control) ease' }} />
               </Switch>
             </XStack>
           ) : null}

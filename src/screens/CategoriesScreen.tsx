@@ -11,8 +11,7 @@ import { BackLink } from '@/components/ui/BackLink'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
-import { AppIcon } from '@/components/ui/Icon'
-import { CSS_TRANSITION } from '@/constants/ui'
+import { ActionRow } from '@/components/ui/ActionRow'
 import { useData } from '@/hooks/useData'
 import { Category, CategoryClassification, CategoryGroup, TransactionType } from '@/types'
 
@@ -156,34 +155,10 @@ function AddCategoryRow({ label, divided, onPress }: { label: string; divided: b
 
 function CategoryRow({ category, grouped, onPress }: { category: Category; grouped?: boolean; onPress: () => void }) {
   return (
-    <XStack
-      alignItems="center"
-      gap="$md"
-      paddingHorizontal="$md"
-      paddingVertical="$sm"
-      cursor="pointer"
-      style={{ transition: CSS_TRANSITION }}
-      hoverStyle={{ backgroundColor: '$surfaceHover' }}
-      pressStyle={{ opacity: 0.85 }}
-      onPress={onPress}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(event) => {
-        const key = (event as unknown as { key?: string }).key
-        if (key !== 'Enter' && key !== ' ') return
-        event.preventDefault()
-        onPress()
-      }}
-      aria-label={`Editar categoría ${category.name}`}>
-      {grouped ? null : <CategoryIcon icon={category.icon} color={category.color} size={36} />}
-      <YStack flex={1} minWidth={0}>
-        <Text fontSize={15} fontWeight="600" color="$text">{grouped ? category.short_name ?? category.name : category.name}</Text>
-        {category.requires_breakdown ? (
-          <Text fontSize={11} fontWeight="700" color={palette.warningText}>Desglose por defecto</Text>
-        ) : null}
-      </YStack>
-      <AppIcon name="chevron-forward" size={18} color={palette.muted} />
-    </XStack>
+    <ActionRow compact title={grouped ? category.short_name ?? category.name : category.name}
+      icon={grouped ? undefined : category.icon} iconColor={category.color}
+      subtitle={category.requires_breakdown && <strong style={{ color: palette.warningText }}>Desglose por defecto</strong>}
+      ariaLabel={`Editar categoría ${category.name}`} onPress={onPress} />
   )
 }
 
@@ -202,11 +177,5 @@ function SettingsList({ title, addLabel, onAdd, children }: {
 }
 
 function SettingsRow({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <XStack gap="$md" alignItems="center" padding="$md" cursor="pointer" role="button"
-      aria-label={`Editar ${label}`} onPress={onPress} hoverStyle={{ backgroundColor: '$surfaceHover' }}>
-      <Text flex={1} color="$text">{label}</Text>
-      <AppIcon name="chevron-forward" size={18} color={palette.muted} />
-    </XStack>
-  )
+  return <ActionRow title={label} ariaLabel={`Editar ${label}`} onPress={onPress} />
 }

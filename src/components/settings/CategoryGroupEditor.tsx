@@ -1,3 +1,4 @@
+import { useFeedback } from '@/hooks/useFeedback'
 import { useState } from 'react'
 import { XStack, YStack } from 'tamagui'
 
@@ -19,11 +20,13 @@ export function CategoryGroupEditor({ group, onClose }: { group: CategoryGroup |
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const submit = async (action: () => Promise<void>) => {
+  const notify = useFeedback()
+  const submit = async (message: string, action: () => Promise<void>) => {
     setSaving(true)
     setError(null)
     try {
       await action()
+      notify(message)
       onClose()
     } catch (e) {
       setError((e as Error).message)
@@ -37,11 +40,11 @@ export function CategoryGroupEditor({ group, onClose }: { group: CategoryGroup |
       footer={<XStack gap="$sm">
         {group ? <Button title="Eliminar" variant="ghost" disabled={saving} onPress={() => {
           if (window.confirm('Las categorías de este grupo conservarán su etiqueta y apariencia. ¿Eliminar el grupo?')) {
-            void submit(() => deleteCategoryGroup(group.id))
+            void submit('Grupo eliminado', () => deleteCategoryGroup(group.id))
           }
         }} /> : null}
         <Button title="Guardar" flex={1} disabled={!name.trim()} loading={saving}
-          onPress={() => void submit(() => saveCategoryGroup(group?.id ?? null, { name: name.trim(), icon, color }))} />
+          onPress={() => void submit('Grupo guardado', () => saveCategoryGroup(group?.id ?? null, { name: name.trim(), icon, color }))} />
       </XStack>}>
       <YStack alignItems="center">
         <CategoryIcon icon={icon} color={color} size={48} />
