@@ -52,7 +52,7 @@ export function getEditableTransactionFields(
     category: !hasCompletedBreakdown,
     description: !hasCompletedBreakdown,
     paymentMethod: !isMSI,
-    date: !isMSI,
+    date: true,
   }
 }
 

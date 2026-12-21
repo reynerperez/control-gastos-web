@@ -230,7 +230,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             title="+ Nuevo movimiento"
             onPress={() => openTransactionForm()}
           />
-          <span aria-hidden="true"><AppIcon name="add" size={26} color={palette.onAction} /></span>
+          <span aria-hidden="true"><AppIcon name="add" size={26} color={palette.onPrimaryButton} /></span>
           </div>
         </XStack>
 

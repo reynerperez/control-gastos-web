@@ -202,7 +202,7 @@ export function OperationPaymentsEditor({ rows, onChange, total, options, method
         ) : resolved.some((payment) => Number.isFinite(payment.amount) && payment.amount <= 0) ? (
           <Text fontSize={12} color={palette.warningText}>Cada pago debe ser mayor a cero.</Text>
         ) : null}
-        {readOnly ? <Text fontSize={12} color="$textSecondary">Pagos y fecha bloqueados por el plan MSI.</Text> : null}
+        {readOnly ? <Text fontSize={12} color="$textSecondary">El importe, la tarjeta y el plazo del plan MSI se conservan.</Text> : null}
       </YStack>
       ) : row.financed ? (
         <XStack id={`installments-${row.key}`} role="group"

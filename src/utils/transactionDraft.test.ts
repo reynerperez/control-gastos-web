@@ -79,7 +79,7 @@ describe('getEditableTransactionFields', () => {
     })
   })
 
-  it('protege monto, tipo, fecha y tarjeta en una compra a MSI', () => {
+  it('permite corregir la fecha y protege monto y tarjeta en una compra a MSI', () => {
     const fields = getEditableTransactionFields(
       makeTransaction({
         purchase_type: 'installments',
@@ -93,7 +93,7 @@ describe('getEditableTransactionFields', () => {
       category: true,
       description: true,
       paymentMethod: false,
-      date: false,
+      date: true,
     })
   })
 })
@@ -271,7 +271,7 @@ describe('payload de actualización', () => {
     expect('description' in update).toBe(false)
   })
 
-  it('omite monto, fecha y tarjeta en una compra a MSI', () => {
+  it('incluye fecha y omite monto y tarjeta en una compra a MSI', () => {
     const transaction = makeTransaction({
       purchase_type: 'installments',
       installments_count: 6,
@@ -283,12 +283,12 @@ describe('payload de actualización', () => {
 
     expect(update).toEqual({
       merchant: 'Liverpool',
+      date: transaction.date,
       note: 'Regalo',
       category_id: 'cat1',
       description: 'Compra de ropa',
     })
     expect('amount' in update).toBe(false)
-    expect('date' in update).toBe(false)
     expect('payment_method_id' in update).toBe(false)
   })
 })

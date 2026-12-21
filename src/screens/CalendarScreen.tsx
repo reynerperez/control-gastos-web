@@ -1,5 +1,5 @@
 import { Fragment, type CSSProperties, useMemo, useState } from 'react'
-import { useNavigate, useOutletContext } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { AppIcon } from '@/components/ui/Icon'
 import { useFilters } from '@/contexts/FiltersContext'
 import { usePeriod } from '@/contexts/PeriodContext'
@@ -8,9 +8,13 @@ import { Card } from '@/components/ui/Card'
 import { getPaymentMethodColor } from '@/constants/webTheme'
 import { spacing } from '@/constants/theme'
 import { useHolidays } from '@/contexts/HolidaysContext'
+import { useToday } from '@/hooks/useToday'
 import { useData } from '@/hooks/useData'
 import { useMovementLedger } from '@/hooks/useMovementLedger'
 import { addMonths, formatCurrency, formatDateLabel, formatMonthLabel, startOfMonth, toISODate } from '@/utils/format'
+import { parseISODate } from '@/utils/bankingDates'
+import { cardPaymentLink } from '@/utils/cardPaymentLinks'
+import { formatPaymentMethodName } from '@/utils/paymentMethod'
 import { getCardPaymentPeriods } from '@/utils/upcomingCardPayments'
 
 const concepts = [
@@ -19,7 +23,7 @@ const concepts = [
   { key: 'expense', label: 'Gastos' },
 ] as const
 type Concept = typeof concepts[number]['key']
-type CalendarEvent = { concept: Concept; amount: number; label: string; paid?: boolean; color?: string }
+type CalendarEvent = { concept: Concept; amount: number; label: string; href?: string; paid?: boolean; color?: string }
 const eventStyle = ({ color }: CalendarEvent) => color ? { '--concept': color } as CSSProperties : undefined
 const preference = 'calendario.conceptosOcultos'
 const eventLabel = (event: CalendarEvent) => event.paid ? `${event.label} · Pagado` : event.label
@@ -42,15 +46,18 @@ function readHidden(): Concept[] {
 
 export default function CalendarScreen() {
   const navigate = useNavigate()
+  const today = useToday()
   const { resetMovements } = useOutletContext<{ resetMovements: () => void }>()
   const { setRange } = usePeriod()
   const { clearFilters } = useFilters()
   const { transactions, paymentMethods, recurringCharges, cardStatements, loading } = useData()
   const { holidays } = useHolidays()
   const entries = useMovementLedger(transactions, paymentMethods, holidays)
-  const [selected, setSelected] = useState(() => new Date())
+  const [search, setSearch] = useSearchParams()
+  const selected = parseISODate(search.get('dia') ?? '') ?? today
+  const setSelected = (date: Date) => setSearch({ dia: toISODate(date) }, { replace: true })
   const [hidden, setHidden] = useState(readHidden)
-  const todayISO = toISODate(new Date())
+  const todayISO = toISODate(today)
   const selectedISO = toISODate(selected)
   const month = startOfMonth(selected)
   const offset = (month.getDay() + 6) % 7
@@ -70,20 +77,21 @@ export default function CalendarScreen() {
         label: entry.transaction.merchant || entry.transaction.note || (entry.transaction.type === 'income' ? 'Ingreso' : 'Gasto'),
       })
     }
-    const periods = getCardPaymentPeriods({ paymentMethods, transactions, recurringCharges, cardStatements, holidays })
-    for (const { card, dueDate, total, paid, remaining, statement, period } of periods) {
+    const periods = getCardPaymentPeriods({ paymentMethods, transactions, recurringCharges, cardStatements, holidays, today })
+    for (const { card, closingDate, dueDate, total, paid, remaining, statement, period } of periods) {
       const settled = paid > 0 && remaining === 0
       if (!settled && remaining <= 0) continue
       add(toISODate(dueDate), {
         concept: 'payment',
         color: getPaymentMethodColor(card.type),
         amount: settled ? total || paid : remaining,
-        label: card.name + (!statement && period?.estimated ? ' · Fecha estimada' : ''),
+        href: cardPaymentLink(card.id, closingDate),
+        label: formatPaymentMethodName(card) + (!statement && period?.estimated ? ' · Fecha estimada' : ''),
         paid: settled,
       })
     }
     return result
-  }, [entries, transactions, paymentMethods, recurringCharges, cardStatements, holidays])
+  }, [entries, transactions, paymentMethods, recurringCharges, cardStatements, holidays, today])
 
   const monthKey = selectedISO.slice(0, 7)
   const monthlyExpenses = useMemo(() => {
@@ -124,7 +132,7 @@ export default function CalendarScreen() {
             <button type="button" aria-label="Mes anterior" onClick={() => setSelected(addMonths(month, -1))}>
               <AppIcon name="chevron-back" size={16} color="currentColor" />
             </button>
-            <button type="button" aria-label="Hoy" onClick={() => setSelected(new Date())}>Hoy</button>
+            <button type="button" aria-label="Hoy" onClick={() => setSelected(today)}>Hoy</button>
             <button type="button" aria-label="Mes siguiente" onClick={() => setSelected(addMonths(month, 1))}>
               <AppIcon name="chevron-forward" size={16} color="currentColor" />
             </button>
@@ -225,10 +233,19 @@ export default function CalendarScreen() {
             {selectedGroups.map(({ key, label, items }) => (
               <section key={key} data-concept={key}>
                 <div className="calendar-group-heading">
-                  <strong>{label}</strong>
-                  <strong>{formatCurrency(items.reduce((sum, item) => sum + item.amount, 0))}</strong>
+                  <strong>{key === 'payment' ? 'Tarjetas · Por pagar' : label}</strong>
+                  <strong>{formatCurrency(items.reduce((sum, item) => sum + (item.paid ? 0 : item.amount), 0))}</strong>
                 </div>
-                {items.map((item, index) => (
+                {items.map((item, index) => item.href ? (
+                  <Link key={item.href} to={item.href} className="calendar-detail-row payment-link"
+                    style={eventStyle(item)} data-paid={item.paid || undefined}
+                    aria-label={`Ver periodo de ${eventLabel(item)}, ${formatCurrency(item.amount)}`}>
+                    <span>{item.label}</span>
+                    {item.paid && <small>Pagado</small>}
+                    <span>{formatCurrency(item.amount)}</span>
+                    <AppIcon name="chevron-forward" size={16} color="currentColor" />
+                  </Link>
+                ) : (
                   <div key={index} className="calendar-detail-row" style={eventStyle(item)}>
                     <span>{eventLabel(item)}</span>
                     <span>{formatCurrency(item.amount)}</span>

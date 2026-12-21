@@ -1,9 +1,10 @@
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
+import { cardPaymentLink, paymentPeriodLabel } from '@/utils/cardPaymentLinks'
+import { formatPaymentMethodName, isFinancedPaymentMethod } from '@/utils/paymentMethod'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CardRecommendation } from '@/components/dashboard/CardRecommendation'
@@ -17,6 +18,7 @@ import { TransactionLink } from '@/components/ui/TransactionLink'
 import { CONTROL_HEIGHT, TYPO, CSS_TRANSITION } from '@/constants/ui'
 import { useHolidays } from '@/contexts/HolidaysContext'
 import { isWithinPeriod, usePeriod } from '@/contexts/PeriodContext'
+import { useToday } from '@/hooks/useToday'
 import { useData } from '@/hooks/useData'
 import { useMovementLedger } from '@/hooks/useMovementLedger'
 import { useModals } from '@/contexts/ModalsContext'
@@ -43,6 +45,7 @@ import {
  */
 export default function DashboardScreen() {
   const navigate = useNavigate()
+  const today = useToday()
   const { transactions, budgets, paymentMethods, recurringCharges, cardStatements, cardStatementsError, loading, refreshing, refresh } =
     useData()
   const { period, bounds } = usePeriod()
@@ -67,9 +70,10 @@ export default function DashboardScreen() {
         recurringCharges,
         cardStatements,
         holidays,
+        today,
         includeOverdue: true,
       }),
-    [paymentMethods, transactions, recurringCharges, cardStatements, holidays]
+    [paymentMethods, transactions, recurringCharges, cardStatements, holidays, today]
   )
 
   // Filas efectivas: la compra a MSI es informativa en su mes y cada
@@ -471,7 +475,7 @@ function UpcomingPaymentsSection({ payments, unavailable, onManage }: {
         </Card>
       ) : (
         <Card noPadding overflow="hidden">
-          <CardPaymentFeatured payment={next} />
+          <CardPaymentRow payment={next} featured />
           {rest.map((payment) => (
             <CardPaymentRow key={`${payment.card.id}:${payment.period.key}`} payment={payment} />
           ))}
@@ -481,147 +485,57 @@ function UpcomingPaymentsSection({ payments, unavailable, onManage }: {
   )
 }
 
-function CardPaymentFeatured({ payment }: { payment: UpcomingCardPayment }) {
-  const overdue = payment.daysUntilDue < 0
-  const minimumOverdue = overdue && payment.minimumRemaining !== 0
-  const methodColor = getPaymentMethodColor(payment.card.type)
-  const accent = minimumOverdue ? palette.expense : methodColor
+function CardPaymentRow({ payment, featured = false }: { payment: UpcomingCardPayment; featured?: boolean }) {
+  const { card, period, daysUntilDue, minimumRemaining, pendingClosing, estimatedDate } = payment
+  const overdue = daysUntilDue < 0
+  const late = overdue && minimumRemaining !== 0
+  const methodColor = getPaymentMethodColor(card.type)
+  const name = formatPaymentMethodName(card)
+  const range = paymentPeriodLabel(period.startDate, period.closingDate)
+  const due = formatDateLabel(toISODate(period.dueDate))
+  const amount = formatCurrency(payment.amount)
+  const timing = overdue ? `Venció el ${due}` : `Vence el ${due} · ${formatDueHint(daysUntilDue)}`
 
   return (
-    <XStack gap="$md" alignItems="flex-start" padding="$lg" backgroundColor={translucent(accent, 4)}>
-      <YStack width={32} height={32} borderRadius="$full" alignItems="center" justifyContent="center"
-        backgroundColor={translucent(methodColor, 13)} flexShrink={0}>
-        <AppIcon name="card" size={16} color={methodColor} />
-      </YStack>
-      <YStack flex={1} minWidth={0} gap="$sm">
-        <XStack alignItems="flex-start" justifyContent="space-between" gap="$md" flexWrap="wrap">
-          <YStack flex={1} minWidth={0} gap={2}>
-            <Text
-              fontSize={10}
-              fontWeight="800"
-              textTransform="uppercase"
-              letterSpacing={0.7}
-              color={minimumOverdue ? '$expense' : '$primary'}>
-              {minimumOverdue ? 'Pago vencido' : overdue ? 'Saldo pendiente' : 'Próximo pago'}
-            </Text>
-            <Text
-              fontSize={17}
-              fontWeight="800"
-              letterSpacing={-0.2}
-              color="$text"
-              style={{ overflowWrap: 'anywhere' }}>
-              {payment.card.name}
-            </Text>
-          </YStack>
-          <YStack alignItems="flex-end" gap={2} flexShrink={0}>
-            <Text
-              fontSize={22}
-              $gtXs={{ fontSize: 24 }}
-              fontWeight="800"
-              letterSpacing={-0.4}
-              color="$expense"
-              style={{ fontVariantNumeric: 'tabular-nums' }}>
-              {formatCurrency(payment.amount)}
-            </Text>
-            {payment.minimumRemaining != null && (
-              <Text fontSize={11} color="$textSecondary">
-                {payment.minimumRemaining === 0 ? 'Mínimo cubierto' : `Falta para el mínimo: ${formatCurrency(payment.minimumRemaining)}`}
-              </Text>
+    <Link className="payment-link" to={cardPaymentLink(card.id, period.closingDate)}
+      aria-label={`Ver periodo de ${name}, ${range}, ${amount}. ${timing}`}>
+      <XStack alignItems="center" gap="$sm" paddingHorizontal="$lg" paddingVertical={featured ? '$lg' : '$md'}
+        borderTopWidth={featured ? 0 : 1} borderColor="$border"
+        backgroundColor={featured ? translucent(late ? palette.expense : methodColor, 4) : 'transparent'}>
+        <YStack width={32} height={32} borderRadius="$full" alignItems="center" justifyContent="center"
+          backgroundColor={translucent(methodColor, 13)} flexShrink={0}>
+          <AppIcon name="card" size={16} color={methodColor} />
+        </YStack>
+        <YStack flex={1} minWidth={0} gap="$xs">
+          <XStack gap="$sm" flexWrap="wrap" alignItems="baseline" justifyContent="space-between">
+            <Text fontSize={featured ? 17 : 14} fontWeight="700" color="$text" style={{ overflowWrap: 'anywhere' }}>{name}</Text>
+            <Text fontSize={featured ? 21 : 15} fontWeight="800" color={late ? '$expense' : '$text'}
+              style={{ fontVariantNumeric: 'tabular-nums' }}>{amount}</Text>
+          </XStack>
+          <Text fontSize={12} fontWeight="600" color={late ? '$expense' : '$text'}>
+            {timing}{estimatedDate ? ' · Fecha estimada' : ''}
+          </Text>
+          <XStack gap="$xs" flexWrap="wrap" alignItems="center" justifyContent="space-between">
+            <Text fontSize={12} color="$textSecondary">{range}</Text>
+            {payment.confirmed ? (
+              <XStack gap="$xs" alignItems="center" flexWrap="wrap">
+                <Text fontSize={12} fontWeight="600" color={palette.warningText}>Por pagar</Text>
+                {minimumRemaining != null && (
+                  <Text fontSize={12} color="$textSecondary">
+                    · {minimumRemaining === 0 ? 'Mínimo cubierto' : `Mínimo ${formatCurrency(minimumRemaining)}`}
+                  </Text>
+                )}
+              </XStack>
+            ) : (
+              <Text fontSize={12} color="$textSecondary">{pendingClosing ? 'En curso' : 'Por revisar'}</Text>
             )}
-            {isEstimatedPayment(payment) ? (
-              <Text
-                fontSize={9}
-                fontWeight="800"
-                textTransform="uppercase"
-                letterSpacing={0.4}
-                color={palette.warningText}>
-                Estimado
-              </Text>
-            ) : null}
-          </YStack>
-        </XStack>
-
-        <XStack alignItems="baseline" columnGap="$sm" rowGap="$xs" flexWrap="wrap">
-          <Text fontSize={12} fontWeight="700" color="$text">
-            {overdue ? 'Venció' : 'Vence'} {formatDateLabel(toISODate(payment.period.dueDate))}
-          </Text>
-          {!overdue && (
-            <Text fontSize={11} color="$tabIconDefault">· {formatDueHint(payment.daysUntilDue)}</Text>
-          )}
-          <Text fontSize={11} color="$tabIconDefault">
-            · Corte {formatDateLabel(toISODate(payment.period.closingDate))}
-          </Text>
-        </XStack>
-      </YStack>
-    </XStack>
+          </XStack>
+        </YStack>
+        <AppIcon name="chevron-forward" size={16} color={palette.muted} />
+      </XStack>
+    </Link>
   )
 }
-
-function CardPaymentRow({ payment }: { payment: UpcomingCardPayment }) {
-  const methodColor = getPaymentMethodColor(payment.card.type)
-  const overdue = payment.daysUntilDue < 0
-
-  return (
-    <XStack
-      alignItems="center"
-      gap="$md"
-      paddingHorizontal="$lg"
-      paddingVertical="$md"
-      borderTopWidth={1}
-      borderTopColor="$border">
-      <YStack
-        width={32}
-        height={32}
-        borderRadius="$full"
-        alignItems="center"
-        justifyContent="center"
-        backgroundColor={translucent(methodColor, 13)}
-        flexShrink={0}>
-        <AppIcon name="card" size={16} color={methodColor} />
-      </YStack>
-
-      <YStack flex={1} minWidth={0} gap={2}>
-        <Text fontSize={14} fontWeight="600" color="$text" numberOfLines={1}>
-          {payment.card.name}
-        </Text>
-        <Text fontSize={11} color={overdue ? '$expense' : '$tabIconDefault'} numberOfLines={1}>
-          {overdue ? 'Venció' : 'Vence'} {formatDateLabel(toISODate(payment.period.dueDate))}
-          {overdue ? ` · Corte ${formatDateLabel(toISODate(payment.period.closingDate))}`
-            : ` · ${formatDueHint(payment.daysUntilDue)}`}
-        </Text>
-      </YStack>
-
-      <YStack alignItems="flex-end" gap={1} flexShrink={0}>
-        <Text
-          fontSize={14}
-          fontWeight="800"
-          color="$expense"
-          style={{ fontVariantNumeric: 'tabular-nums' }}>
-          {formatCurrency(payment.amount)}
-        </Text>
-        {payment.minimumRemaining != null && (
-          <Text fontSize={11} color="$textSecondary">
-            {payment.minimumRemaining === 0 ? 'Mínimo cubierto' : `Falta para el mínimo: ${formatCurrency(payment.minimumRemaining)}`}
-          </Text>
-        )}
-        {isEstimatedPayment(payment) ? (
-          <Text
-            fontSize={9}
-            fontWeight="800"
-            textTransform="uppercase"
-            letterSpacing={0.4}
-            color={palette.warningText}>
-            Estimado
-          </Text>
-        ) : null}
-      </YStack>
-    </XStack>
-  )
-}
-
-/** true si el monto o la fecha del pago todavía son estimados. */
-const isEstimatedPayment = (payment: UpcomingCardPayment) =>
-  payment.pendingClosing || payment.estimatedDate
 
 /** Texto relativo corto para la fecha límite. */
 const formatDueHint = (days: number) => {

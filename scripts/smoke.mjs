@@ -753,6 +753,7 @@ try {
       const historyReady = new Promise((resolve) => { window.releaseSmokeHistory = resolve })
       const estimated = { ...card, id: 'smoke-estimated', closing_day: 1, name: 'Tarjeta estimada' }
       let minimumPayment = null
+      let savedCut = null
       window.fetch = async (input, options) => {
         const url = new URL(input instanceof Request ? input.url : input, location.href)
         if (url.pathname.endsWith('/rest/v1/categories')) {
@@ -764,7 +765,7 @@ try {
             { id: 'smoke-salary', name: 'Salario', type: 'income', icon: 'cash', color: '#16A34A' },
             { id: 'smoke-subscription', name: 'Ocio · Suscripciones', short_name: 'Suscripciones', group_id: 'smoke-leisure',
               type: 'expense', icon: 'game-controller', color: '#F97316', requires_breakdown: false },
-            { id: 'smoke-archived', name: 'Compras anteriores', type: 'expense', archived: true },
+            { id: 'smoke-archived', name: 'Compras anteriores', type: 'expense', icon: 'cart-outline', color: '#8A8A8A', archived: true },
           ])
         }
         if (url.pathname.endsWith('/rest/v1/category_groups')) {
@@ -786,6 +787,10 @@ try {
           const previous = new Date(now.getFullYear(), now.getMonth() - 1, 15)
           const currentMonth = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0')].join('-')
           const closingDate = [previous.getFullYear(), String(previous.getMonth() + 1).padStart(2, '0'), '15'].join('-')
+          if (options?.method === 'POST') {
+            savedCut = { ...JSON.parse(options.body), payments: [] }
+            return Response.json({ closing_date: savedCut.closing_date })
+          }
           if (options?.method === 'PATCH') {
             minimumPayment = JSON.parse(options.body).minimum_payment
             return Response.json({ closing_date: closingDate })
@@ -793,13 +798,13 @@ try {
           const olderCuts = location.pathname === '/compromisos' ? Array.from({ length: 5 }, (_, index) => {
             const date = new Date(previous.getFullYear(), previous.getMonth() - index - 1, 15)
             const month = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0')].join('-')
-            return { payment_method_id: 'smoke-second', closing_date: month + '-15', due_date: month + '-25', amount_due: 100, minimum_payment: 35, payments: [{ id: 'partial-' + index, amount: 15, paid_on: month + '-17' }] }
+            return { payment_method_id: 'smoke-second', closing_date: month + '-15', due_date: month + '-25', amount_due: 100 + index, minimum_payment: 35, payments: [{ id: 'partial-' + index, amount: index === 2 ? 102 : 15, paid_on: month + '-17' }] }
           }) : []
           return Response.json([{
             payment_method_id: card.id, closing_date: closingDate, due_date: currentMonth + '-05', amount_due: 100,
             minimum_payment: minimumPayment,
             payments: [{ id: 'smoke-abono', amount: 100, paid_on: currentMonth + '-04' }],
-          }, ...olderCuts])
+          }, ...olderCuts, ...(savedCut ? [savedCut] : [])])
         }
         if (url.pathname.endsWith('/rest/v1/transactions')) {
           await historyReady
@@ -808,6 +813,10 @@ try {
           const monthKey = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0')].join('-')
           const month = monthKey(now)
           if (location.pathname === '/compromisos') return Response.json([
+            movement('current-second', 'Consumo actual', 240,
+              monthKey(new Date(now.getFullYear(), now.getMonth() + Number(now.getDate() >= 15), 1)) + '-01',
+              { ...card, id: 'smoke-second', name: 'Segunda tarjeta' }),
+            movement('old-estimate', 'Compra antigua', 780, (now.getFullYear() - 3) + '-01-01', estimated),
             movement('estimated', 'Compra estimada', 320, month + '-01', estimated),
           ])
           const previousMonth = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1))
@@ -875,21 +884,43 @@ try {
   await evaluate('window.releaseSmokeHistory()')
   const detail = byAriaLabel('Ver detalle de Segunda tarjeta')
   await waitFor('corte confirmado', `!!(${detail})`)
-  check('Pagos: agrupa cinco cortes sin desbordar el móvil', await evaluate(`
+  check('Pagos: agrupa cuatro saldos pendientes sin desbordar el móvil', await evaluate(`
     document.body.innerText.split('Segunda tarjeta').length === 2 &&
-    (${detail}).textContent.includes('· 5') && document.documentElement.scrollWidth <= innerWidth
+    (${detail}).textContent.includes('· 4') && document.documentElement.scrollWidth <= innerWidth
   `))
+  check('Pagos: el último cierre es el principal y el vencido anterior tiene su propio enlace', await evaluate(`(() => {
+    const tile = (${detail}).closest('.card-payment-tile')
+    const previous = tile.querySelector('a[aria-label^="Pago anterior vencido"]')
+    return tile.querySelector('.card-payment-amount').textContent === '$85.00' &&
+      previous?.innerText.includes('$89.00') && parseFloat(getComputedStyle(previous).borderTopLeftRadius) > 0 && previous.href.includes('tarjeta=smoke-second')
+  })()`))
+  const confirmCut = byAriaLabel('Confirmar corte de Tarjeta estimada')
   const firstPayment = byAriaLabel('Registrar pago de Tarjeta estimada')
-  await waitFor('estimación del primer corte', `!!(${firstPayment})`)
+  await waitFor('estimación del primer corte', `!!(${confirmCut})`)
+  await evaluate(`(${confirmCut}).scrollIntoView({ block: 'center' })`)
+  check('Pagos: el estimado solo ofrece confirmar y muestra el rango sin prefijo', await evaluate(`(() => {
+    const tile = (${confirmCut}).closest('.card-payment-tile')
+    return tile.innerText.includes('Por revisar') && !tile.innerText.includes('Periodo') &&
+      !(${firstPayment}) && (${detail}).closest('.card-payment-tile').innerText.includes('Por pagar')
+  })()`))
+  check('Pagos: omite cortes estimados de años anteriores y conserva el historial confirmado', await evaluate(`
+    (${byAriaLabel('Ver detalle de Tarjeta estimada')}).textContent === 'Ver detalle' &&
+    !(${confirmCut}).closest('.card-payment-tile').innerText.includes('$780.00') &&
+    (${detail}).textContent.includes('· 4')
+  `))
+  await clickElement(confirmCut)
+  const saveCut = byAriaLabel('Guardar corte')
+  await waitFor('confirmar sin pagar', `!!(${saveCut})`)
+  await evaluate(`Promise.all(document.querySelector('[role="dialog"]').getAnimations().map(animation => animation.finished))`)
+  await clickElement(saveCut)
+  await waitFor('habilitar el primer pago tras guardar', `!!(${firstPayment}) && !(${saveCut})`)
+  check('Pagos: guardar sin mínimo muestra Por pagar y habilita el registro', await evaluate(`
+    !(${confirmCut}) && (${firstPayment}).closest('.card-payment-tile').innerText.includes('Por pagar')
+  `))
   await evaluate(`(${firstPayment}).scrollIntoView({ block: 'center' })`)
   await clickElement(firstPayment)
-  const matches = byAriaLabel('Sí, coincide')
-  await waitFor('revisar estado de cuenta', `!!(${matches})`)
-  check('Pagos: permite confirmar el estimado sin pagar', await evaluate(`!!(${byAriaLabel('Confirmar corte sin registrar pago')})`))
-  await evaluate(`Promise.all(document.querySelector('[role="dialog"]').getAnimations().map(animation => animation.finished))`)
-  await clickElement(matches)
   await waitFor('pago del primer corte', `!!(${byAriaLabel('Guardar pago')})`)
-  check('Pagos: sin mínimo conocido ofrece saldo y otro importe', await evaluate(`
+  check('Pagos: sin mínimo ofrece saldo y otro importe', await evaluate(`
     document.querySelectorAll('input[name="paymentAmount"]').length === 2 &&
     document.querySelector('[role="dialog"]').textContent.includes('$320.00')
   `))
@@ -909,7 +940,27 @@ try {
   await waitFor('cerrar registro', `!${radios}.length`)
   await evaluate(`(${detail}).scrollIntoView({ block: 'center' })`)
   await clickElement(detail)
-  await waitFor('modal de periodos', `!!(${periodsDialog})`)
+  await waitFor('panel de periodos', `!!(${periodsDialog})`)
+  check('Pagos: historial lateral sin línea sobre el primer periodo', await evaluate(`(() => {
+    const panel = ${periodsDialog}
+    const first = panel.querySelector('.payment-period')
+    return !!panel.closest('.side-peek-layer') && getComputedStyle(first).borderTopWidth === '0px' &&
+      panel.offsetWidth <= innerWidth
+  })()`))
+  check('Pagos: consumo actual, último cierre, pendientes recientes primero y cortes pagados al final', await evaluate(`(() => {
+    const rows = [...(${periodsDialog}).querySelectorAll('.payment-period')]
+    return rows[0].innerText.includes('Consumo actual') && rows.at(-1).innerText.includes('Total pagado') &&
+      rows.map(row => row.querySelector('.card-payment-amount').textContent).join('|') ===
+        '$240.00|$85.00|$86.00|$88.00|$89.00|$102.00'
+  })()`))
+  const olderPeriod = `(${periodsDialog}).querySelector('.history-entry > summary')`
+  await evaluate(`Promise.all((${periodsDialog}).getAnimations().map(animation => animation.finished))`)
+  await clickElement(olderPeriod)
+  check('Pagos: despliega un saldo anterior sin perder el último corte', await evaluate(`
+    (${periodsDialog}).innerText.includes('Último corte') &&
+    !!(${periodsDialog}).querySelector('.history-entry[open] [aria-label="Editar corte"]') &&
+    (${periodsDialog}).querySelectorAll('.history-entry[open]').length === 1
+  `))
   check('Pagos: muestra los cinco cortes en el historial', await evaluate(`
     (${periodsDialog}).querySelectorAll('[aria-label="Editar corte"]').length === 5
   `))
@@ -1073,6 +1124,10 @@ try {
       viewport.dispatchEvent(new Event('resize'))
       await nextFrame()
     }
+    // Las listas cortas ajustan su alto a los resultados. Restituye la misma lista para comparar.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextFrame()
     return fits && panel.offsetHeight === originalHeight
   })()`))
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 12, y: 35, button: 'left', clickCount: 1 })
@@ -1353,14 +1408,13 @@ try {
           rows.every(row => !row.innerText.includes(date.textContent) && row.getBoundingClientRect().height <= 64)
       })
     })()`))
+    const groupId = await evaluate(`(${header}).getAttribute('aria-controls')`)
     await clickElement(header)
     check(`Móvil: al colapsar ${scope} también se ocultan sus días`, await evaluate(`
       !document.querySelector('[role="heading"] time[datetime]') &&
       !document.querySelector('.screen-scroll a[href^="/movimientos/smoke-"]')
     `))
-    const expand = scope === 'Mes'
-      ? `document.querySelector('[aria-label^="Expandir "][aria-controls]')`
-      : `document.querySelector('[aria-label^="Expandir periodo con corte "]')`
+    const expand = `document.querySelector('[aria-label^="Expandir "][aria-controls="${groupId}"]')`
     check(`Móvil: ${scope} conserva su total al colapsarse`, await evaluate(`
       (${expand})?.innerText.includes(${JSON.stringify(expectedTotal)})
     `))
@@ -1446,11 +1500,12 @@ try {
   await escapeKey()
   await waitFor('filtros cerrados', `!document.querySelector('.modal-panel[aria-label="Filtros"]')`)
   await checkMovementDays(periodHeader, 'Periodo de tarjeta', [2, 2], '-$270.00')
-  check('MSI en Periodos: comparte la tarjeta del día de corte e indica el vencimiento', await evaluate(`
+  check('MSI en Periodos: usa el día de corte y muestra el vencimiento en el encabezado del periodo', await evaluate(`
     ${installmentDay} === ${JSON.stringify(dueDate.slice(0, 8) + '15')} &&
     (${installmentRow}).closest('[role="group"][aria-labelledby]').querySelector('a[href="/movimientos/smoke-card-3"]') &&
     (${installmentRow}).innerText.includes('MSI 2/2') &&
-    (${installmentRow}).innerText.includes('Vence ${Number(dueDate.slice(-2))} ')
+    (${periodHeader}).innerText.includes('Pago ${Number(dueDate.slice(-2))} ') &&
+    !(${installmentRow}).innerText.includes('Vence')
   `))
   check('MSI en Periodos: oculta el icono en móvil y conserva el fondo de ancho completo', await hasInstallmentStyle())
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
@@ -1615,6 +1670,19 @@ try {
       !document.body.classList.contains('modal-scroll-locked') && document.body.style.overflow !== 'hidden'`
   ))
 
+  await clickElement(byAriaLabel('Resumen'))
+  const dashboardPayment = `document.querySelector('a.payment-link[href*="tarjeta=smoke-credit"]')`
+  await waitFor('enlace del pago en Resumen', `!!(${dashboardPayment})`)
+  await evaluate(`(${dashboardPayment}).scrollIntoView({ block: 'center' })`)
+  const targetPayment = await evaluate(`(${dashboardPayment}).href`)
+  await clickElement(dashboardPayment)
+  const periodDetail = `document.querySelector('[role="dialog"][aria-label="Detalle del periodo"]')`
+  check('Resumen: abre el periodo pendiente de la tarjeta', await waitFor('periodo pendiente',
+    `location.href === ${JSON.stringify(targetPayment)} && (${periodDetail})?.innerText.includes('Tarjeta de prueba') &&
+      !(${periodDetail}).innerText.includes('Total pagado')`))
+  await evaluate('history.back()')
+  await waitFor('volver al resumen', `!!(${dashboardPayment}) && !(${periodDetail})`)
+
   await clickElement(byAriaLabel('Calendario'))
   const firstCalendarDay = "document.querySelector('.calendar-day')"
   await waitFor('mes del calendario', `!!(${firstCalendarDay})`)
@@ -1721,6 +1789,22 @@ try {
       [...paid.children].every(item => getComputedStyle(item).textDecorationLine === 'line-through') &&
       !!pending && getComputedStyle(pending.firstElementChild).textDecorationLine === 'none'
   })()`))
+  await clickElement(`document.querySelector('.calendar-card-payment[data-paid="true"]').closest('.calendar-day')`)
+  const paidLink = `document.querySelector('.calendar-detail-row[data-paid="true"]')`
+  await waitFor('pago en el detalle del día', `!!(${paidLink})`)
+  check('Calendario: el pago tachado no suma al saldo pendiente', await evaluate(`(() => {
+    const link = ${paidLink}
+    return [...link.querySelectorAll('span')].every(item => getComputedStyle(item).textDecorationLine === 'line-through') &&
+      link.closest('section').querySelector('.calendar-group-heading').innerText.includes('$0.00')
+  })()`))
+  check('Calendario: la fila interactiva del pago tiene esquinas redondeadas', await evaluate(`
+    parseFloat(getComputedStyle(${paidLink}).borderTopLeftRadius) > 0
+  `))
+  await clickElement(paidLink)
+  check('Calendario: el enlace abre el periodo pagado con sus abonos', await waitFor('periodo pagado',
+    `(${periodDetail})?.innerText.includes('Total pagado') && (${periodDetail}).innerText.includes('$100.00')`))
+  await evaluate('history.back()')
+  check('Calendario: al regresar conserva el día del pago', await waitFor('volver al día seleccionado', `!!(${paidLink})`))
   const dayWithPayment = `document.querySelector('.calendar-card-payment').closest('.calendar-day')`
   await clickElement(dayWithPayment)
   check('Calendario: el pago se distingue del fondo del día seleccionado', await evaluate(`(() => {

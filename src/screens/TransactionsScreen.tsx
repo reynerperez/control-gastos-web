@@ -322,7 +322,6 @@ export default function TransactionsScreen() {
       userName={getTransactionAuthorName(transaction.user_id, user, householdMembers)}
       displayAmount={installment?.amount}
       installment={installment}
-      showInstallmentDueDate
     />
   ), [user, householdMembers])
 
@@ -754,7 +753,6 @@ const TransactionRow = memo(function TransactionRow({
   muted = false,
   installment,
   msiPurchase,
-  showInstallmentDueDate = false,
 }: {
   transaction: Transaction
   showDivider: boolean
@@ -764,7 +762,6 @@ const TransactionRow = memo(function TransactionRow({
   muted?: boolean
   installment?: Installment
   msiPurchase?: InstallmentPlan
-  showInstallmentDueDate?: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
   const breakdownId = useId()
@@ -1001,11 +998,6 @@ const TransactionRow = memo(function TransactionRow({
                 {methodLabel}
               </Text>
             </XStack>
-          ) : null}
-          {installment && showInstallmentDueDate ? (
-            <Text fontSize={10} color="$tabIconDefault">
-              {installment.estimated ? 'Vence aprox.' : 'Vence'} {formatShortDate(installment.dueDate)}
-            </Text>
           ) : null}
         </YStack>
 

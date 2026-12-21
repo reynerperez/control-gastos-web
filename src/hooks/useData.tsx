@@ -93,7 +93,7 @@ type DataContextValue = {
   paymentMethods: PaymentMethod[];
   cardStatements: CardStatement[];
   cardStatementsError: boolean;
-  addCardPayment: (statement: Omit<CardStatement, 'payments'>, payment: CardPayment) => Promise<void>;
+  addCardPayment: (statement: Pick<CardStatement, 'payment_method_id' | 'closing_date'>, payment: CardPayment) => Promise<void>;
   updateCardPayment: (payment: CardPayment) => Promise<void>;
   deleteCardPayment: (id: string) => Promise<void>;
   saveCardStatement: (statement: Omit<CardStatement, 'payments'>, exists: boolean) => Promise<void>;
@@ -525,12 +525,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       paymentMethods,
       cardStatements,
       cardStatementsError,
-      addCardPayment: async (statement, payment) => {
+      addCardPayment: async ({ payment_method_id, closing_date }, payment) => {
+        const statement = cardStatements.find((item) =>
+          item.payment_method_id === payment_method_id && item.closing_date === closing_date);
+        if (!statement) throw new Error('Confirma el corte antes de registrar un pago.');
         const { error } = await supabase.rpc('record_card_payment', {
           p_id: payment.id, p_method: statement.payment_method_id,
           p_closing: statement.closing_date, p_due: statement.due_date,
           p_amount_due: statement.amount_due, p_amount: payment.amount, p_paid_on: payment.paid_on,
-          ...(statement.minimum_payment != null && { p_minimum_payment: statement.minimum_payment }),
+          p_minimum_payment: statement.minimum_payment ?? null,
         });
         if (error) throw new Error('No se pudo registrar el abono. Revisa los datos e intenta de nuevo.');
         await loadAll();

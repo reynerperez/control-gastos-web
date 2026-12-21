@@ -26,6 +26,7 @@ export interface UpcomingCardPayment {
   period: StatementPeriod
   /** Saldo del estado de cuenta (siempre positivo). */
   amount: number
+  confirmed: boolean
   minimumRemaining: number | null
   /** Días naturales desde hoy hasta la fecha límite. */
   daysUntilDue: number
@@ -44,6 +45,16 @@ interface GetUpcomingCardPaymentsParams {
   today?: Date
 }
 
+/** Último cierre del calendario de la tarjeta, incluido hoy aunque no tenga movimientos. */
+function mostRecentClosing(reference: Date, closingDay: number): Date {
+  const year = reference.getFullYear()
+  const month = reference.getMonth()
+  const day = clampDay(year, month, closingDay)
+  return reference.getDate() >= day
+    ? new Date(year, month, day)
+    : new Date(year, month - 1, clampDay(year, month - 1, closingDay))
+}
+
 /**
  * Corte al que corresponde el próximo pago de la tarjeta.
  * - Si el corte más reciente aún no vence, ese es el próximo pago.
@@ -57,20 +68,7 @@ export function getNextPaymentPeriod(
   if (!isFinancedPaymentMethod(card.type) || card.closing_day == null) return null
 
   const reference = startOfDay(today)
-  const year = reference.getFullYear()
-  const month = reference.getMonth()
-
-  // Corte más reciente (hoy inclusive si hoy es día de corte).
-  const closingThisMonth = new Date(
-    year,
-    month,
-    clampDay(year, month, card.closing_day)
-  )
-  const recentClosing =
-    reference.getDate() >= closingThisMonth.getDate()
-      ? closingThisMonth
-      : new Date(year, month - 1, clampDay(year, month - 1, card.closing_day))
-
+  const recentClosing = mostRecentClosing(reference, card.closing_day)
   const recentDue = nextDueDate(recentClosing, card, holidays)
   const closing =
     recentDue.dueDate >= reference
@@ -104,9 +102,15 @@ export function getCardPaymentPeriods({
       mode: 'all', bounds: {}, holidays, today,
       projectionMonths: RECURRING_PROJECTION_MONTHS,
     })
-    const groupsByDate = new Map(groups.map((group) => [group.key, group]))
+    // Solo estimamos los dos últimos ciclos cerrados y los que siguen en curso o proyectados.
+    // El historial guardado se incorpora aparte, sin límite de antigüedad.
+    const recent = card.closing_day == null ? null : mostRecentClosing(today, card.closing_day)
+    const earliest = recent && new Date(recent.getFullYear(), recent.getMonth() - 1, 1)
     const statements = cardStatements.filter((statement) => statement.payment_method_id === card.id)
     const statementsByDate = new Map(statements.map((statement) => [statement.closing_date, statement]))
+    const groupsByDate = new Map(groups
+      .filter(group => statementsByDate.has(group.key) || (earliest && group.period.closingDate >= earliest))
+      .map(group => [group.key, group]))
     const confirmedMonths = new Set(statements.map(({ closing_date }) => closing_date.slice(0, 7)))
     const dates = new Set([...groupsByDate.keys(), ...statementsByDate.keys()])
 
@@ -128,32 +132,6 @@ export function getCardPaymentPeriods({
   }).sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())
 }
 
-/** Conserva los vencidos bajo seguimiento y el vencido más reciente de cada tarjeta sin seguimiento. */
-export function getOverdueCardPaymentPeriods(periods: CardPaymentPeriod[], today: Date): CardPaymentPeriod[] {
-  const reference = startOfDay(today)
-  const firstTracked = new Map<string, Date>()
-  const latestOverdue = new Map<string, CardPaymentPeriod>()
-
-  for (const period of periods) {
-    const { card, closingDate, dueDate, statement } = period
-    const first = firstTracked.get(card.id)
-    if (statement && (!first || closingDate < first)) firstTracked.set(card.id, closingDate)
-
-    const latest = latestOverdue.get(card.id)
-    if (dueDate < reference && (!latest || closingDate > latest.closingDate)) {
-      latestOverdue.set(card.id, period)
-    }
-  }
-
-  return periods.filter((period) => {
-    if (period.remaining <= 0 || period.dueDate >= reference) return false
-    if (period.statement) return true
-    // Los cortes anteriores al seguimiento quedan en el historial sin confirmar.
-    const first = firstTracked.get(period.card.id)
-    return first ? period.closingDate >= first : latestOverdue.get(period.card.id) === period
-  })
-}
-
 /** Siguiente corte con saldo por tarjeta y, si se solicitan, los vencidos. */
 export function getUpcomingCardPayments(
   params: GetUpcomingCardPaymentsParams & { includeOverdue?: boolean }
@@ -161,13 +139,12 @@ export function getUpcomingCardPayments(
   const { today = new Date(), holidays = EMPTY_HOLIDAYS, includeOverdue = false } = params
   const reference = startOfDay(today)
   const periods = getCardPaymentPeriods({ ...params, today })
-  const overdue = new Set(includeOverdue ? getOverdueCardPaymentPeriods(periods, reference) : [])
   const upcomingCards = new Set<string>()
 
   return periods.flatMap((payment) => {
     const { card, closingDate, dueDate, remaining, statement } = payment
     const isPastDue = dueDate < reference
-    if (remaining <= 0 || (isPastDue ? !overdue.has(payment) : upcomingCards.has(card.id))) return []
+    if (remaining <= 0 || (isPastDue ? !includeOverdue : upcomingCards.has(card.id))) return []
 
     const firstPeriod = !isPastDue && !statement ? getNextPaymentPeriod(card, reference, holidays) : null
     const period = payment.period ?? (statement ? getStatementPeriod(
@@ -188,6 +165,7 @@ export function getUpcomingCardPayments(
         dueDate,
       },
       amount: remaining,
+      confirmed: Boolean(statement),
       minimumRemaining: payment.minimumRemaining,
       daysUntilDue: daysBetween(reference, dueDate),
       pendingClosing: closingDate > reference,

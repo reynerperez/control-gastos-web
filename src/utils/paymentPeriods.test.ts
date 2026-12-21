@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { PaymentMethod, RecurringCharge, Transaction } from '@/types'
 import { toISODate } from '@/utils/format'
+import { getInstallmentPlan } from '@/utils/installments'
 import { buildCardPeriodGroups } from '@/utils/paymentPeriods'
 
 const holidays = new Set([
@@ -214,5 +215,32 @@ describe('buildCardPeriodGroups', () => {
     expect(recurringDates.length).toBeGreaterThan(0)
     expect(recurringDates.every((date) => date <= '2027-10-31')).toBe(true)
     expect(recurringDates.some((date) => date.startsWith('2031'))).toBe(false)
+  })
+})
+
+describe('calendario MSI corregido', () => {
+  it('ubica todas las parcialidades en sus cortes corregidos y aplica el pago al corte registrado', () => {
+    const transaction = makeTransaction('msi-corregida', '2027-02-01', 100, {
+      purchase_type: 'installments',
+      installments_count: 3,
+      installments_start_date: '2027-02-15',
+    })
+    const plan = getInstallmentPlan(transaction, card, new Date(2027, 1, 20), holidays, [{
+      payment_method_id: card.id,
+      closing_date: '2027-03-15',
+      due_date: '2027-04-05',
+      amount_due: 33.33,
+      payments: [{ id: 'abono', amount: 33.33, paid_on: '2027-04-01' }],
+    }])
+
+    expect(plan?.installments.map(({ number, periodKey, amount, paid }) => (
+      { number, periodKey, amount, paid }
+    ))).toEqual([
+      { number: 1, periodKey: '2027-02-15', amount: 33.34, paid: false },
+      { number: 2, periodKey: '2027-03-15', amount: 33.33, paid: true },
+      { number: 3, periodKey: '2027-04-15', amount: 33.33, paid: false },
+    ])
+    expect(plan?.nextInstallment?.number).toBe(1)
+    expect(plan?.remainingAmount).toBe(66.67)
   })
 })

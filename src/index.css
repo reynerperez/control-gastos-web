@@ -1339,6 +1339,10 @@ body.modal-scroll-locked {
     background: color-mix(in srgb, var(--concept) 12%, var(--card));
     color: color-mix(in srgb, var(--concept) 64%, var(--text));
   }
+  .calendar-day[aria-pressed=true] .calendar-card-payment {
+    color: var(--primary);
+    background: var(--primaryLight);
+  }
   .calendar-card-payment[data-paid=true] > * {
     text-decoration: line-through;
   }
@@ -1448,13 +1452,13 @@ body.modal-scroll-locked {
 }
 .selector-menu { --curve: var(--curve-card); }
 .history-suggestions > [role=option], .assisted-action, .action-button.compact, .field-control.compact, .segmented-control > :is([role=button], [role=radio]),
-.primary-nav [role=link], .calendar-day, .calendar-adjacent-day, .card-payment-option {
+.primary-nav [role=link], .calendar-day, .calendar-adjacent-day, .card-payment-option, .related-period, .payment-status, .calendar-detail-row.payment-link {
   --curve: var(--curve-compact);
 }
 .history-suggestions, .history-suggestions > [role=option],
 .app-sidebar, .selector-menu, .is_AppCard, .auth-layout > div, .balance-summary section,
 .assisted-action, .action-button, .field-control, .is_AppField, .segmented-control, .segmented-control > :is([role=button], [role=radio]),
-.primary-nav [role=link], .calendar-day, .calendar-adjacent-day, .card-payment-option, [role=alert] {
+.primary-nav [role=link], .calendar-day, .calendar-adjacent-day, .card-payment-option, .related-period, .payment-status, .calendar-detail-row.payment-link, [role=alert] {
   border-radius: var(--curve) !important;
   corner-shape: squircle;
 }
@@ -1590,7 +1594,7 @@ body.modal-scroll-locked {
     .selector-option { --curve: var(--curve-compact); }
     .action-button:not(.movement-launcher *), .is_AppField:not(.field-control *), .field-control,
     .history-suggestions, .form-error, .calendar-day, .calendar-adjacent-day, .card-payment-option,
-    .search-select-input, .selector-option,
+    .search-select-input, .selector-option, .related-period, .payment-status, .calendar-detail-row.payment-link,
     .balance-summary section, .is_AppCard, .auth-layout > div,
     .history-suggestions > [role=option],
     .selector-menu, .segmented-control, .segmented-control > [role=radio], .assisted-action, .modal-layer .modal-panel,
@@ -1850,3 +1854,74 @@ body.modal-scroll-locked {
     }
   }
 }
+
+.payment-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.related-period {
+  color: var(--textSecondary);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.related-period > * { min-height: var(--t-space-11); }
+.payment-period { flex-shrink: 0; }
+.payment-link:hover { background-color: var(--surfaceHover); }
+.payment-link:focus-visible { outline: 2px solid var(--tint); outline-offset: -2px; }
+.calendar-detail-row.payment-link {
+  display: flex;
+  padding-inline: var(--t-space-sm);
+  min-height: var(--t-space-11);
+  gap: var(--t-space-sm);
+}
+.calendar-detail-row.payment-link span:first-child { flex: 1; overflow-wrap: anywhere; }
+.calendar-detail-row.payment-link span:last-of-type { color: var(--text); font-weight: 600; }
+.calendar-detail-row[data-paid=true] span { text-decoration: line-through; }
+.calendar-detail-row[data-paid=true] small { color: var(--income); font-weight: 600; }
+
+/* El último corte queda abierto. Cada periodo anterior conserva su resumen al desplegarse. */
+.payment-history { container-type: inline-size; }
+.payment-history > .payment-period .card-payment-amount { font-size: 18px; }
+.history-entry + .history-entry { border-top: 1px solid var(--border); }
+.history-entry > summary {
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--t-space-xs) var(--t-space-sm);
+  padding: var(--t-space-md);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.history-entry > summary::-webkit-details-marker { display: none; }
+.history-entry > summary:focus-visible { outline: 2px solid var(--tint); outline-offset: -3px; }
+.history-entry > summary:is(:hover, :focus-visible), .history-entry[open] > summary { background: var(--surfaceHover); }
+.history-dates { font-size: 13px; font-weight: 600; }
+.history-state { grid-column: 1; font-size: 12px; color: var(--warningText); }
+.history-entry[data-tone=late] .history-state { color: var(--expense); }
+.history-entry[data-tone=paid] .history-state { color: var(--income); }
+.history-entry .card-payment-amount { grid-area: 1 / 2 / 3; font-size: 15px; font-weight: 700; max-width: 36cqi; }
+.history-entry summary svg { grid-area: 1 / 3 / 3; color: var(--textSecondary); transition: transform 180ms ease; }
+.history-entry[open] summary svg { transform: rotate(180deg); color: var(--tint); }
+.history-content { padding: var(--t-space-md); }
+@media (prefers-reduced-motion: no-preference) {
+  .history-entry[open] .history-content, .payment-history .accordion-body:not([hidden]) {
+    animation: history-reveal 180ms ease-out;
+  }
+  .payment-history .payment-progress {
+    transform-origin: left;
+    animation: payment-fill 420ms ease-out;
+    transition: width 240ms ease;
+  }
+}
+@keyframes history-reveal {
+  from { opacity: 0; transform: translateY(calc(-1 * var(--t-space-xs))); }
+}
+@keyframes payment-fill { from { transform: scaleX(0); } }

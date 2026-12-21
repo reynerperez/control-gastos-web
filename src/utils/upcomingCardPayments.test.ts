@@ -55,6 +55,7 @@ describe('getUpcomingCardPayments', () => {
     expect(payments).toHaveLength(1)
     expect(payments[0].period.key).toBe('2026-10-15')
     expect(payments[0].amount).toBe(300)
+    expect(payments[0].confirmed).toBe(false)
     expect(payments[0].daysUntilDue).toBe(16) // 4 nov 2026
     expect(payments[0].pendingClosing).toBe(false)
   })
@@ -163,7 +164,7 @@ describe('abonos por corte de tarjeta', () => {
       cardStatements: [statement],
       today: new Date(2026, 9, 20),
     })
-    expect(upcoming[0]).toMatchObject({ amount: 299.75, minimumRemaining: null, period: { key: '2026-10-15' } })
+    expect(upcoming[0]).toMatchObject({ amount: 299.75, confirmed: true, minimumRemaining: null, period: { key: '2026-10-15' } })
     expect(upcoming[0].period.dueDate).toEqual(new Date(2026, 10, 3))
   })
 
@@ -209,6 +210,68 @@ describe('abonos por corte de tarjeta', () => {
     expect(upcoming[0]).toMatchObject({ amount: 450, period: { key: '2026-11-15' } })
   })
 
+  it('omite años sin seguimiento aunque no haya compras recientes y conserva los cortes guardados', () => {
+    const params = {
+      paymentMethods: [method], recurringCharges: [], includeOverdue: true,
+      transactions: [makeTransaction('antigua', '2023-07-01', 500, method.id)],
+      today: new Date(2026, 11, 20),
+    }
+    expect(getCardPaymentPeriods(params)).toEqual([])
+    expect(getUpcomingCardPayments(params)).toEqual([])
+
+    const paid = {
+      ...statement, closing_date: '2022-08-15', due_date: '2022-09-05', minimum_payment: 50,
+      payments: [{ id: 'old', amount: 900, paid_on: '2022-08-30' }],
+    }
+    const partial = { ...statement, minimum_payment: 700 }
+    const tracked = { ...params, transactions: [...params.transactions, first], cardStatements: [partial, paid] }
+    expect(getCardPaymentPeriods(tracked).map(p => [p.statement, p.remaining])).toEqual([
+      [paid, 0], [partial, 299.75],
+    ])
+    expect(getCardPaymentPeriods(tracked)[1].period?.key).toBe(partial.closing_date)
+    expect(getUpcomingCardPayments(tracked).map(p => p.period.key)).toEqual(['2026-10-15'])
+  })
+
+  it('conserva diciembre vencido al confirmar enero y descarta noviembre sin confirmar', () => {
+    const params = {
+      paymentMethods: [method], recurringCharges: [], includeOverdue: true,
+      transactions: [
+        makeTransaction('noviembre', '2026-11-10', 300, method.id),
+        makeTransaction('diciembre', '2026-12-10', 400, method.id),
+        makeTransaction('enero', '2027-01-10', 500, method.id),
+        makeTransaction('en curso', '2027-01-17', 600, method.id),
+      ],
+      today: new Date(2027, 0, 20),
+    }
+    const january = {
+      ...statement, closing_date: '2027-01-15', due_date: '2027-02-04',
+      minimum_payment: 50, amount_due: 500, payments: [],
+    }
+    for (const cardStatements of [[], [january]]) {
+      const cuts = getCardPaymentPeriods({ ...params, cardStatements })
+      expect(cuts.map(p => p.total)).toEqual([400, 500, 600])
+      const payments = getUpcomingCardPayments({ ...params, cardStatements })
+      expect(payments.map(p => p.period.key)).toEqual(['2026-12-15', '2027-01-15'])
+      expect(payments[0].daysUntilDue).toBeLessThan(0)
+    }
+  })
+
+  it('avanza el seguimiento el día del corte incluso en febrero con día configurado 31', () => {
+    const params = {
+      paymentMethods: [card(method.id, 31)], recurringCharges: [], includeOverdue: true,
+      transactions: [
+        makeTransaction('diciembre', '2026-12-01', 100, method.id),
+        makeTransaction('enero', '2027-01-01', 200, method.id),
+        makeTransaction('febrero', '2027-02-01', 300, method.id),
+      ],
+    }
+    const before = getUpcomingCardPayments({ ...params, today: new Date(2027, 1, 27) })
+    expect(before.map(p => p.amount)).toEqual([100, 200, 300])
+    expect(before.slice(0, 2).every(p => p.daysUntilDue < 0)).toBe(true)
+    const after = getCardPaymentPeriods({ ...params, today: new Date(2027, 1, 28) })
+    expect(after.map(p => p.total)).toEqual([200, 300])
+  })
+
   it('muestra el vencido más reciente sin seguimiento junto al próximo corte de la misma tarjeta', () => {
     const payments = getUpcomingCardPayments({
       paymentMethods: [method],
@@ -222,6 +285,30 @@ describe('abonos por corte de tarjeta', () => {
       ['2026-11-15', 450],
     ])
     expect(payments[0].daysUntilDue).toBeLessThan(0)
+  })
+
+  it('confirmar noviembre conserva octubre vencido sin reactivar septiembre', () => {
+    const november = {
+      ...statement, closing_date: '2026-11-15', due_date: '2026-12-07',
+      amount_due: 450, minimum_payment: 50, payments: [],
+    }
+    const params = {
+      paymentMethods: [method], recurringCharges: [], includeOverdue: true,
+      transactions: [makeTransaction('septiembre', '2026-09-10', 200, method.id), first, next],
+      cardStatements: [november],
+    }
+    for (const today of [new Date(2026, 10, 20), new Date(2026, 11, 10)]) {
+      const payments = getUpcomingCardPayments({ ...params, today })
+      expect(payments.map(p => [p.period.key, p.amount, p.minimumRemaining])).toEqual([
+        ['2026-10-15', 1000, null], ['2026-11-15', 450, 50],
+      ])
+      expect(payments[0].daysUntilDue).toBeLessThan(0)
+    }
+    const paid = { ...statement, payments: [{ id: 'p', amount: 900, paid_on: '2026-11-20' }] }
+    const after = getUpcomingCardPayments({
+      ...params, cardStatements: [november, paid], today: new Date(2026, 10, 21),
+    })
+    expect(after.map(p => p.period.key)).toEqual(['2026-11-15'])
   })
 
   it('muestra el saldo parcial vencido y quita el corte cuando se cubre', () => {

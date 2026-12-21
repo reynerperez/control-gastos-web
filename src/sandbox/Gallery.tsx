@@ -1,3 +1,5 @@
+import { HistoryEntry } from '@/components/commitments/HistoryEntry'
+import { PaymentPeriodSummary } from '@/components/commitments/PaymentPeriodSummary'
 import { AssistedAction } from '@/components/ui/AssistedAction'
 import { useState } from 'react'
 import { Text, Theme, XStack, YStack } from 'tamagui'
@@ -26,6 +28,10 @@ const states = [
   { key: 'ready', label: 'Activo' }, { key: 'busy', label: 'Cargando' }, { key: 'disabled', label: 'Inactivo' },
 ] as const
 const surfaces = { form: 'Formulario adaptable', confirm: 'Diálogo centrado', panel: 'Panel lateral' }
+const periods = [
+  { label: 'Pago anterior vencido', amount: 1350, hint: 'Venció el 6 nov 2026', late: true, dates: '2 oct – 1 nov 2026' },
+  { label: 'Consumo en curso', amount: 283, dates: '2 dic 2026 – 1 ene 2027' },
+]
 type Surface = keyof typeof surfaces
 type Overlay = { scheme: Scheme; kind: Surface }
 
@@ -53,6 +59,7 @@ function ExampleOverlay({ overlay, close }: { overlay: Overlay; close: () => voi
 }
 
 export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }) {
+  const [period, setPeriod] = useState<{ scheme: Scheme; index: number } | null>(null)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [size, setSize] = useState<'sm' | 'md'>('md')
   const [state, setState] = useState<typeof states[number]['key']>('ready')
@@ -130,6 +137,31 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
             <Text {...TYPO.amountLarge} color="$text" style={{ overflowWrap: 'anywhere' }}>{formatCurrency(long ? 123456789.15 : 2840)}</Text>
             <Text color="$textSecondary">{long ? 'Cuenta compartida para los gastos y servicios del hogar' : 'Cuenta personal'}</Text>
           </Card>
+          <Card className="lab-card" gap="$xs">
+            <SectionLabel>Pagos de tarjeta</SectionLabel>
+            {periods.map((item, index) => (
+              <button type="button" key={item.label} className="payment-link related-period"
+                onClick={() => setPeriod({ scheme, index })}>
+                <PaymentPeriodSummary {...item} />
+              </button>
+            ))}
+          </Card>
+          <Text fontSize={13} color="$textSecondary">
+            Cada fila abre su periodo en un panel lateral. El foco y el fondo al pasar el cursor siguen la curva compacta.
+          </Text>
+          <SectionLabel>Historial de cortes</SectionLabel>
+          <Card className="lab-card payment-history" noPadding overflow="hidden">
+            <HistoryEntry dates="2 oct – 1 nov 2026" amount={long ? 123456789.15 : 1350}
+              status="Vencido · 6 nov 2026" tone="late">
+              <Text color="$textSecondary">Mínimo restante · {formatCurrency(150)}</Text>
+            </HistoryEntry>
+            <HistoryEntry dates="2 sep – 1 oct 2026" amount={825} status="Total pagado" tone="paid">
+              <Text color="$textSecondary">Pago del 5 oct 2026 · {formatCurrency(825)}</Text>
+            </HistoryEntry>
+          </Card>
+          <Text fontSize={13} color="$textSecondary">
+            Despliega un corte para consultar sus abonos. Las fechas, el estado y el importe permanecen visibles.
+          </Text>
           <CollapsibleGroup title="Movimientos" countLabel="2" expanded={expanded} onToggle={() => setExpanded(!expanded)}>
             <YStack padding="$md" gap="$md">
               {[['Supermercado', '−$850.00'], ['Cafetería', '−$95.00']].map(([name, total]) =>
@@ -177,6 +209,14 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
         </div>
       ))}
     </div>
+    {period && <Theme name={period.scheme}>
+      <SidePeek title="Detalle del periodo" subtitle="Tarjeta de ejemplo" onClose={() => setPeriod(null)}>
+        <Text color="$textSecondary">{periods[period.index].label}</Text>
+        <Text {...TYPO.amountLarge} color="$text">{formatCurrency(periods[period.index].amount)}</Text>
+        <Text color="$textSecondary">{periods[period.index].dates}</Text>
+        {periods[period.index].hint && <Text color="$expense">{periods[period.index].hint}</Text>}
+      </SidePeek>
+    </Theme>}
     {overlay && <ExampleOverlay overlay={overlay} close={() => setOverlay(null)} />}
   </>
 }

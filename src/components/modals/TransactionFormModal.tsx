@@ -280,10 +280,11 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
     try {
       const charges = resolvedPayments.map((payment) => {
         const stored = operation?.transactions.find((item) => item.id === payment.id)
-        const period = payment.purchase_type === 'installments'
+        const storedPlan = stored?.purchase_type === 'installments'
+        const period = !storedPlan && payment.purchase_type === 'installments'
           ? getStatementPeriod(date, paymentMethods.find((method) => method.id === payment.method_id)!, holidays)
           : null
-        if (payment.purchase_type === 'installments' && !period && !stored?.installments_start_date) {
+        if (payment.purchase_type === 'installments' && !storedPlan && !period) {
           throw new Error('Configura el corte de la tarjeta para calcular sus parcialidades.')
         }
         return { ...payment, installments_start_date: stored?.installments_start_date ?? period?.key ?? null }
@@ -498,10 +499,13 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
         ) : null}
         <YStack gap="$sm">
           <SectionLabel>Fecha</SectionLabel>
-          {existingPlan ? <Text color="$text">{date.split('-').reverse().join('/')}</Text> : receiptControl('date', <DateField value={date} onChange={(value) => {
+          {receiptControl('date', <DateField value={date} onChange={(value) => {
             markEdited('date')
             setDate(value)
           }} ariaLabel="Fecha" />)}
+          {existingPlan ? (
+            <Text fontSize={12} color="$textSecondary">Al cambiar la fecha se recalculan todas las parcialidades. Los abonos se conservan en el estado de cuenta donde se registraron.</Text>
+          ) : null}
         </YStack>
         <YStack gap="$sm">
           <SectionLabel>Nota (opcional)</SectionLabel>

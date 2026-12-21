@@ -1,9 +1,14 @@
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { cardPaymentLink, paymentPeriodLabel } from '@/utils/cardPaymentLinks'
 import { createPortal } from 'react-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
+import { HistoryEntry } from '@/components/commitments/HistoryEntry'
+import { PaymentPeriodSummary } from '@/components/commitments/PaymentPeriodSummary'
+import { SidePeek } from '@/components/ui/SidePeek'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CollapsibleGroup } from '@/components/ui/CollapsibleGroup'
@@ -14,17 +19,18 @@ import { SearchSelect } from '@/components/ui/SearchSelect'
 import { AppIcon } from '@/components/ui/Icon'
 import { TYPO } from '@/constants/ui'
 import { useHolidays } from '@/contexts/HolidaysContext'
+import { useToday } from '@/hooks/useToday'
 import { useData } from '@/hooks/useData'
-import type { CardPayment } from '@/types'
+import type { CardPayment, PaymentMethod } from '@/types'
 import { normalizeAmountInput } from '@/utils/amountInput'
 import { getCardStatementTotals } from '@/utils/cardStatementAmounts'
-import { daysBetween, parseISODate, startOfDay } from '@/utils/bankingDates'
+import { clampDay, daysBetween, parseISODate } from '@/utils/bankingDates'
 import type { CommitmentOrder } from '@/utils/commitmentFilters'
 import { createUuid } from '@/utils/createUuid'
-import { nextDueDate } from '@/utils/creditCardRecommendation'
+import { getStatementPeriod, nextDueDate } from '@/utils/creditCardRecommendation'
 import { formatCurrency, formatDateLabel, toISODate } from '@/utils/format'
 import { formatPaymentMethodName, getPaymentMethodIcon, isFinancedPaymentMethod } from '@/utils/paymentMethod'
-import { getCardPaymentPeriods, getOverdueCardPaymentPeriods, type CardPaymentPeriod } from '@/utils/upcomingCardPayments'
+import { getCardPaymentPeriods, type CardPaymentPeriod } from '@/utils/upcomingCardPayments'
 
 type Editor = {
   period?: CardPaymentPeriod
@@ -32,63 +38,99 @@ type Editor = {
   editStatement?: boolean
 }
 
+type PaymentDates = {
+  card: PaymentMethod
+  closingDate: Date
+  startDate?: Date
+}
+
+function paymentDatesLabel({ card, closingDate, startDate }: PaymentDates, compact = false) {
+  const closingDay = closingDate.getDate()
+  // Conserva el día configurado cuando el corte cae al final de un mes corto.
+  const matchesSchedule = card.closing_day != null
+    && clampDay(closingDate.getFullYear(), closingDate.getMonth(), card.closing_day) === closingDay
+  const closing = toISODate(closingDate)
+  const start = startDate ?? getStatementPeriod(
+    closing, matchesSchedule ? card : { ...card, closing_day: closingDay }
+  )?.startDate
+  if (!start) return `Corte · ${formatDateLabel(closing)}`
+  const range = paymentPeriodLabel(start, closingDate)
+  if (startDate) return range
+  return compact ? `≈ ${range}` : `${range} · Estimado`
+}
+
+function CardPaymentDates(props: PaymentDates) {
+  return <Text fontSize={13} color="$textSecondary">{paymentDatesLabel(props)}</Text>
+}
+
+function PeriodStatus({ period, open = false }: { period: CardPaymentPeriod; open?: boolean }) {
+  const settled = period.remaining === 0
+  const confirmed = Boolean(period.statement)
+  const pending = confirmed && !settled && !open
+  const label = settled ? (period.paid ? 'Pagado' : 'Sin saldo') : open ? 'En curso'
+    : confirmed ? 'Por pagar' : 'Por revisar'
+  return (
+    <XStack className="payment-status" alignSelf="center" alignItems="center" gap="$xs" paddingHorizontal="$sm" paddingVertical="$xs"
+      borderRadius="$sm" backgroundColor={settled ? '$incomeLight' : pending ? translucent(palette.warning, 12) : '$primaryLight'}>
+      {pending && <YStack width={6} height={6} borderRadius="$full" backgroundColor={palette.warning} />}
+      {settled && <AppIcon name="checkmark-circle" size={15} color={palette.income} />}
+      <Text fontWeight="600" fontSize={12} color={settled ? '$income' : pending ? palette.warningText : '$tint'}>{label}</Text>
+    </XStack>
+  )
+}
+
 export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; order: CommitmentOrder }) {
   const { paymentMethods, transactions, recurringCharges, cardStatements, cardStatementsError, refresh } = useData()
   const { holidays } = useHolidays()
+  const today = useToday()
   const [editor, setEditor] = useState<Editor | null>(null)
   const [periodsCardId, setPeriodsCardId] = useState<string | null>(null)
-  const sheetHost = editor || periodsCardId ? document.getElementById('sheet-root') : null
+  const [search, setSearch] = useSearchParams()
+  const targetId = search.get('tarjeta')
+  const targetDate = search.get('corte')
+  const sheetHost = editor || periodsCardId || targetId ? document.getElementById('sheet-root') : null
 
-  const groups = useMemo(() => {
-    const today = startOfDay(new Date())
+  const { groups, target } = useMemo(() => {
     const all = getCardPaymentPeriods({
       paymentMethods, transactions, recurringCharges, cardStatements, holidays, today,
     })
-    const overdue = new Set(getOverdueCardPaymentPeriods(all, today))
+    const target = all.find(item => item.card.id === targetId && toISODate(item.closingDate) === targetDate)
     const projectedCards = new Set<string>()
-    const visible = all.filter((item) => {
-      const { card, closingDate, dueDate, statement } = item
+    const visible = all.filter(({ card, closingDate, statement }) => {
       if (cardIds.length && !cardIds.includes(card.id)) return false
-      if (statement || (closingDate <= today && dueDate >= today)) return true
-      if (closingDate > today) {
-        if (projectedCards.has(card.id)) return false
-        projectedCards.add(card.id)
-        return true
-      }
-      return overdue.has(item)
+      if (statement || closingDate <= today) return true
+      if (projectedCards.has(card.id)) return false
+      projectedCards.add(card.id)
+      return true
     })
-    const visibleSet = new Set(visible)
-    const history = all.filter((item) =>
-      !visibleSet.has(item) && item.closingDate <= today && (!cardIds.length || cardIds.includes(item.card.id)))
     const byOrder = (a: CardPaymentPeriod, b: CardPaymentPeriod) => {
       const field = order.startsWith('end-') ? 'dueDate' : 'closingDate'
       return (a[field].getTime() - b[field].getTime()) * (order.endsWith('-asc') ? 1 : -1)
     }
     const cards = new Map<string, CardPaymentPeriod[]>()
-    for (const item of [...visible, ...history]) {
+    for (const item of visible) {
       const entries = cards.get(item.card.id) ?? []
       entries.push(item)
       cards.set(item.card.id, entries)
     }
-    return Array.from(cards.values(), (entries) => {
-      const current = entries.filter(item => visibleSet.has(item))
-      const pending = current.filter(item => item.closingDate <= today && item.remaining > 0)
-      const paid = current.filter(item => item.remaining === 0)
-      // Un vencido estimado no debe desplazar el corte vigente de la ficha.
-      const active = pending.filter(item => item.statement || item.dueDate >= today)
-      const main = active[0] ?? pending[0] ?? paid.at(-1) ?? current[0] ?? entries.at(-1)!
-      const upcoming = current.find(item => item.closingDate > today)
-      const section = pending.length ? (main.statement ? 'Por pagar' : 'Por revisar') : paid.length ? 'Pagada' : upcoming ? 'En curso' : 'Por revisar'
-      const others = entries.filter(item => item !== main && item !== upcoming).sort((a, b) => {
-        const priority = Number(pending.includes(b)) - Number(pending.includes(a))
-        return priority || byOrder(a, b)
-      })
-      return { main, upcoming, section, pending, others, visibleSet }
-    }).sort((a, b) => byOrder(a.main, b.main))
-  }, [paymentMethods, transactions, recurringCharges, cardStatements, cardIds, holidays, order])
+    const groups = Array.from(cards.values(), (entries) => {
+      // La urgencia ordena las tarjetas. El cierre más reciente determina la ficha.
+      const closed = entries.filter(item => item.closingDate <= today)
+      const upcoming = entries.find(item => item.closingDate > today)
+      const main = closed.reduce((latest, item) =>
+        item.closingDate > latest.closingDate ? item : latest, closed[0] ?? entries[0])
+      const pending = closed.filter(item => item.remaining > 0)
+      const late = pending.filter(item => item.dueDate < today && item.minimumRemaining !== 0)
+      const previous = late.find(item => item !== main) ?? pending.find(item => item !== main)
+      const priority = late.length ? 0 : pending.length ? 1 : main === upcoming ? 2 : 3
+      // El historial mantiene su cronología aunque se reordene la lista de tarjetas.
+      const others = closed.filter(item => item !== main)
+        .sort((a, b) => b.closingDate.getTime() - a.closingDate.getTime())
+      return { main, upcoming, priority, pending, previous, others }
+    }).sort((a, b) => a.priority - b.priority || byOrder(a.main, b.main))
+    return { groups, target }
+  }, [paymentMethods, transactions, recurringCharges, cardStatements, cardIds, holidays, order, targetId, targetDate, today])
 
-  const cards = ['Por pagar', 'Por revisar', 'En curso', 'Pagada'].flatMap(section =>
-    groups.filter(group => group.section === section))
   const selected = groups.find(group => group.main.card.id === periodsCardId)
 
   if (cardStatementsError) return (
@@ -103,12 +145,12 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
       <XStack alignItems="center" justifyContent="space-between" gap="$sm" flexWrap="wrap">
         <Text {...TYPO.section} color="$text">Mis tarjetas</Text>
         {paymentMethods.some(method => isFinancedPaymentMethod(method.type)) && (
-          <Button title="Pago manual" size="sm" variant="secondary" onPress={() => setEditor({})} />
+          <Button title="Corte manual" size="sm" variant="secondary" onPress={() => setEditor({})} />
         )}
       </XStack>
-      {!groups.length && <Card><Text color="$textSecondary">No hay cortes para mostrar. Puedes registrar un pago con los datos de tu estado de cuenta.</Text></Card>}
+      {!groups.length && <Card><Text color="$textSecondary">No hay cortes para mostrar. Usa «Corte manual» para confirmar los datos de tu estado de cuenta.</Text></Card>}
       <div className="card-payment-grid">
-        {cards.map(({ main, upcoming, pending, others, visibleSet, section }) => {
+        {groups.map(({ main, upcoming, pending, previous, others }) => {
           const { card } = main
           const closed = main !== upcoming
           const color = getPaymentMethodColor(card.type)
@@ -120,30 +162,21 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
                   <AppIcon name={getPaymentMethodIcon(card.type)} size={21} color={color} />
                 </YStack>
                 <Text flex={1} fontSize={17} fontWeight="800" color="$text">{formatPaymentMethodName(card)}</Text>
-                <Text fontSize={12} fontWeight="600" paddingHorizontal="$sm" paddingVertical="$xs" borderRadius="$sm"
-                  backgroundColor={section === 'Pagada' ? '$incomeLight' : '$primaryLight'}
-                  color={section === 'Pagada' ? '$income' : '$tint'}>
-                  {pending.length > 1 ? `${pending.length} por pagar` : section}
-                </Text>
+                <PeriodStatus period={main} open={!closed} />
               </XStack>
-              <PeriodRow period={main} historical={!visibleSet.has(main)} onEdit={setEditor} summary />
-              {upcoming && upcoming !== main && (
-                <XStack gap="$sm" flexWrap="wrap" justifyContent="space-between" backgroundColor="$background" padding="$md" borderRadius="$md">
-                  <YStack gap="$xs">
-                    <Text fontSize={13} fontWeight="600" color="$text">Consumo actual</Text>
-                    <Text fontSize={12} color="$textSecondary">Próximo corte {formatDateLabel(toISODate(upcoming.closingDate))}</Text>
-                  </YStack>
-                  <Text color="$text" fontWeight="700">{formatCurrency(upcoming.total)}</Text>
-                </XStack>
+              <PeriodRow today={today} period={main} onEdit={setEditor} summary />
+              {closed && main.remaining > 0 && (
+                <PeriodAction period={main} onEdit={setEditor} />
               )}
-              <YStack flex={1} />
-              <YStack gap="$xs">
-                {closed && main.remaining > 0 && (
-                  <Button title="Registrar pago" ariaLabel={`Registrar pago de ${formatPaymentMethodName(card)}`}
-                    onPress={() => setEditor({ period: main })} />
-                )}
+              {(previous || (closed && upcoming)) && (
+                <YStack borderTopWidth={1} borderColor="$border" paddingTop="$xs">
+                  {previous && <RelatedPeriodLink period={previous} today={today} />}
+                  {closed && upcoming && <RelatedPeriodLink period={upcoming} today={today} />}
+                </YStack>
+              )}
+              <YStack flexGrow={1} justifyContent="flex-end">
                 {(closed || others.length > 0) && (
-                  <Button title={others.length ? `Detalle e historial · ${others.length + Number(closed)}` : 'Ver detalle'}
+                  <Button title={pending.length > 1 ? `Pendientes e historial · ${pending.length}` : others.length ? `Detalle e historial · ${others.length + Number(closed)}` : 'Ver detalle'}
                     variant="ghost" ariaLabel={`Ver detalle de ${formatPaymentMethodName(card)}`}
                     onPress={() => setPeriodsCardId(card.id)} />
                 )}
@@ -152,18 +185,42 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
           )
         })}
       </div>
+      {targetId && targetDate && sheetHost && createPortal(
+        <SidePeek title="Detalle del periodo" subtitle={target && formatPaymentMethodName(target.card)}
+          onClose={() => setSearch({ vista: 'pagos' }, { replace: true })}>
+          {target ? <PeriodRow today={today} period={target} onEdit={setEditor} />
+            : <Text color="$textSecondary">Este periodo ya no está disponible.</Text>}
+        </SidePeek>,
+        sheetHost
+      )}
       {selected && sheetHost && createPortal(
-        <Modal open title="Detalle e historial" subtitle={formatPaymentMethodName(selected.main.card)}
+        <SidePeek title="Detalle e historial" subtitle={formatPaymentMethodName(selected.main.card)}
           onClose={() => setPeriodsCardId(null)}>
-          {selected.main !== selected.upcoming && (
-            <PeriodRow period={selected.main} historical={!selected.visibleSet.has(selected.main)} onEdit={setEditor} />
-          )}
-          {selected.others.length > 0 && <SectionLabel>Otros cortes</SectionLabel>}
-          {selected.others.map(item => (
-            <PeriodRow key={toISODate(item.closingDate)} period={item}
-              historical={!selected.visibleSet.has(item)} onEdit={setEditor} />
-          ))}
-        </Modal>,
+          <YStack className="payment-history" gap="$lg" flexShrink={0}>
+            {selected.upcoming && (
+              <Card className="payment-period" backgroundColor="$primaryLight" gap="$xs" padding="$md">
+                <XStack alignItems="center" justifyContent="space-between" gap="$sm" flexWrap="wrap">
+                  <XStack alignItems="center" gap="$sm">
+                    <AppIcon name="time" color={palette.tint} size={16} />
+                    <Text color="$tint" fontSize={14} fontWeight="700">Consumo actual</Text>
+                  </XStack>
+                  <Text className="card-payment-amount" color="$text" fontWeight="700">{formatCurrency(selected.upcoming.total)}</Text>
+                </XStack>
+                <CardPaymentDates card={selected.upcoming.card} closingDate={selected.upcoming.closingDate}
+                  startDate={selected.upcoming.period?.startDate} />
+              </Card>
+            )}
+            {selected.main !== selected.upcoming && (
+              <Card backgroundColor="$background">
+                <PeriodRow today={today} period={selected.main} latest onEdit={setEditor} />
+              </Card>
+            )}
+            <PeriodHistory title="Saldos pendientes anteriores" periods={selected.others.filter(item => item.remaining > 0)}
+              today={today} onEdit={setEditor} />
+            <PeriodHistory title="Cortes sin saldo" periods={selected.others.filter(item => item.remaining === 0)}
+              today={today} onEdit={setEditor} />
+          </YStack>
+        </SidePeek>,
         sheetHost
       )}
       {editor && sheetHost && createPortal(
@@ -171,6 +228,53 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
         sheetHost
       )}
     </YStack>
+  )
+}
+
+function PeriodHistory({ title, periods, today, onEdit }: {
+  title: string
+  periods: CardPaymentPeriod[]
+  today: Date
+  onEdit: (editor: Editor) => void
+}) {
+  if (!periods.length) return null
+  return (
+    <YStack gap="$sm">
+      <SectionLabel>{title} · {periods.length}</SectionLabel>
+      <Card noPadding backgroundColor="$background" overflow="hidden">
+        {periods.map(item => {
+          const settled = item.remaining === 0
+          const late = !settled && item.dueDate < today && item.minimumRemaining !== 0
+          const due = formatDateLabel(toISODate(item.dueDate))
+          const status = settled ? (item.paid ? 'Total pagado' : 'Sin saldo')
+            : late ? `Vencido · ${due}` : item.minimumRemaining === 0 ? 'Mínimo cubierto'
+              : `${item.statement ? 'Por pagar' : 'Por revisar'} · ${due}`
+          return (
+            <HistoryEntry key={toISODate(item.closingDate)} amount={settled ? item.paid : item.remaining}
+              dates={paymentDatesLabel({ ...item, startDate: item.period?.startDate }, true)}
+              estimated={!item.period?.startDate}
+              status={status} tone={settled ? 'paid' : late ? 'late' : 'pending'}>
+              <PeriodRow today={today} period={item} onEdit={onEdit} expanded />
+            </HistoryEntry>
+          )
+        })}
+      </Card>
+    </YStack>
+  )
+}
+
+function RelatedPeriodLink({ period, today }: { period: CardPaymentPeriod; today: Date }) {
+  const { card, closingDate, dueDate, minimumRemaining, remaining } = period
+  const open = closingDate > today
+  const late = dueDate < today && minimumRemaining !== 0
+  const label = open ? 'Consumo en curso' : late ? 'Pago anterior vencido' : 'Saldo anterior'
+  const amount = formatCurrency(remaining)
+  return (
+    <Link className="payment-link related-period" to={cardPaymentLink(card.id, closingDate)}
+      aria-label={`${label} de ${formatPaymentMethodName(card)}, ${amount}, corte del ${formatDateLabel(toISODate(closingDate))}`}>
+      <PaymentPeriodSummary label={label} amount={remaining} late={late}
+        hint={open ? undefined : `${late ? 'Venció el' : 'Fecha límite ·'} ${formatDateLabel(toISODate(dueDate))}`} />
+    </Link>
   )
 }
 
@@ -189,45 +293,63 @@ function PaymentGroup({ title, count, context, children }: {
   )
 }
 
-function PeriodRow({ period, historical, onEdit, summary = false }: {
+function PeriodAction({ period, onEdit, compact = false }: {
+  period: CardPaymentPeriod
+  onEdit: (editor: Editor) => void
+  compact?: boolean
+}) {
+  const confirmed = Boolean(period.statement)
+  const title = confirmed ? 'Registrar pago' : 'Confirmar corte'
+  const context = compact ? `del corte ${formatDateLabel(toISODate(period.closingDate))}` : `de ${formatPaymentMethodName(period.card)}`
+  return (
+    <Button title={title} size={compact ? 'sm' : 'md'} ariaLabel={`${title} ${context}`}
+      onPress={() => onEdit({ period, editStatement: !confirmed })} />
+  )
+}
+
+function PeriodRow({ period, onEdit, summary = false, expanded, latest, today }: {
+  expanded?: boolean
+  latest?: boolean
+  today: Date
   summary?: boolean
   period: CardPaymentPeriod
-  historical: boolean
   onEdit: (editor: Editor) => void
 }) {
   const { total, paid, remaining, closingDate, dueDate, statement, minimumRemaining } = period
-  const today = startOfDay(new Date())
   const open = closingDate > today
   const settled = remaining === 0
-  const overdue = !historical && !settled && dueDate < today && minimumRemaining !== 0
+  const overdue = !settled && dueDate < today && minimumRemaining !== 0
   const days = daysBetween(today, dueDate)
   const due = formatDateLabel(toISODate(dueDate))
   const closing = formatDateLabel(toISODate(closingDate))
   const progress = total ? Math.min(100, 100 * paid / total) : 0
-  const label = open ? 'Consumo actual' : settled ? 'Total pagado' : !statement ? 'Total estimado' : 'Pendiente de este corte'
-  const timing = days === 0 ? 'Vence hoy' : days === 1 ? 'Vence mañana' : days < 0 ? 'Venció' : 'Vence'
+  const label = open ? 'Consumo actual' : settled ? (paid ? 'Total pagado' : 'Sin saldo') : !statement ? 'Total estimado' : 'Saldo pendiente'
+  const timing = days === 0 ? 'Vence hoy' : days === 1 ? 'Vence mañana' : 'Vence'
   return (
-    <YStack gap="$md" borderTopWidth={1} borderColor="$border" paddingTop="$md">
-      <YStack gap="$xs">
-        <XStack justifyContent="space-between" flexWrap="wrap" gap="$xs">
-          <Text color="$textSecondary" fontSize={13}>{label}</Text>
-          <Text color="$textSecondary" fontSize={12}>{open ? 'Próximo corte' : 'Corte'} {closing}</Text>
+    <YStack className={expanded ? undefined : 'payment-period'} gap="$md" borderTopWidth={summary ? 1 : 0} borderColor="$border" paddingTop={summary ? '$md' : 0}>
+      {!expanded && <YStack gap="$xs">
+        <XStack alignItems="center" justifyContent="space-between" gap="$xs">
+          {latest ? <Text fontSize={16} color="$text" fontWeight="700">Último corte</Text>
+            : <Text color="$textSecondary" fontSize={13}>{label}</Text>}
+          {!summary && <PeriodStatus period={period} open={open} />}
         </XStack>
+        {latest && <Text color="$textSecondary" fontSize={13}>{label}</Text>}
         <Text className="card-payment-amount" color={settled ? '$income' : '$text'} fontWeight="800">
           {formatCurrency(settled ? paid : remaining)}
         </Text>
+        <CardPaymentDates card={period.card} closingDate={closingDate} startDate={period.period?.startDate} />
         {open ? (
           <Text color="$textSecondary" fontSize={13}>Estimado para el próximo corte. Aún puede cambiar.</Text>
         ) : !settled && (
           <Text color={overdue ? '$expense' : days >= 0 && days <= 3 ? palette.warningText : '$textSecondary'} fontWeight="600" fontSize={13}>
-            {timing} {days === 0 || days === 1 ? '· ' : 'el '}{due}{days > 1 ? ` · en ${days} días` : ''}
+            {overdue ? 'Pago vencido' : days < 0 ? 'Fecha límite' : timing} {days <= 1 ? '· ' : 'el '}{due}{days > 1 ? ` · en ${days} días` : ''}
           </Text>
         )}
-      </YStack>
+      </YStack>}
       {paid > 0 && !settled && (
         <YStack gap="$sm">
           <YStack height={6} backgroundColor="$border" borderRadius="$full">
-            <YStack height="100%" width={`${progress}%`} backgroundColor="$income" borderRadius="$full" />
+            <YStack className="payment-progress" height="100%" width={`${progress}%`} backgroundColor="$income" borderRadius="$full" />
           </YStack>
           <XStack justifyContent="space-between" flexWrap="wrap" gap="$xs">
             <Text fontSize={13} color="$textSecondary">Pagaste {formatCurrency(paid)} de {formatCurrency(total)}</Text>
@@ -236,18 +358,17 @@ function PeriodRow({ period, historical, onEdit, summary = false }: {
         </YStack>
       )}
       {statement?.minimum_payment != null && (!settled || !summary) && (
-        <Text alignSelf="flex-start" paddingHorizontal="$sm" paddingVertical="$xs" borderRadius="$sm"
-          backgroundColor={minimumRemaining === 0 ? '$incomeLight' : '$primaryLight'}
-          fontSize={13} color={minimumRemaining === 0 ? '$income' : '$tint'}>
+        <Text fontSize={13} color="$textSecondary">
           {minimumRemaining === 0 ? 'Mínimo cubierto' : 'Mínimo restante'} · {formatCurrency(minimumRemaining || statement.minimum_payment)}
         </Text>
       )}
       {!summary && !open && (
         <XStack flexWrap="wrap" gap="$xs" alignItems="center">
-          {!settled && <Button title="Registrar pago" size="sm" ariaLabel={`Registrar pago del corte ${closing}`}
-            onPress={() => onEdit({ period })} />}
-          <Button title={statement ? 'Editar corte' : 'Confirmar corte'} size="sm" variant="ghost"
-            onPress={() => onEdit({ period, editStatement: true })} />
+          {!settled && <PeriodAction period={period} onEdit={onEdit} compact />}
+          {statement && (
+            <Button title="Editar corte" size="sm" variant="ghost"
+              onPress={() => onEdit({ period, editStatement: true })} />
+          )}
         </XStack>
       )}
       {!summary && !!statement?.payments.length && (
@@ -272,18 +393,16 @@ function readAmount(value: string, min: number) {
   return amount >= min && amount <= 9999999999.99 ? amount : null
 }
 
-function CardPaymentEditor({ period, payment, editStatement: initialEdit, onClose }: Editor & { onClose: () => void }) {
+function CardPaymentEditor({ period, payment, editStatement, onClose }: Editor & { onClose: () => void }) {
   const { addCardPayment, updateCardPayment, deleteCardPayment, saveCardStatement, paymentMethods, cardStatements } = useData()
   const { holidays } = useHolidays()
-  const today = toISODate(new Date())
+  const today = toISODate(useToday())
   const [cardId, setCardId] = useState<string | null>(period?.card.id ?? null)
   const [closing, setClosing] = useState(() => period ? toISODate(period.closingDate) : '')
   const card = period?.card ?? paymentMethods.find((method) => method.id === cardId)
-  const currentStatement = period?.statement ?? cardStatements.find((statement) =>
+  const currentStatement = cardStatements.find((statement) =>
     statement.payment_method_id === cardId && statement.closing_date === closing)
-  const [step, setStep] = useState<'review' | 'details' | 'pay'>(
-    initialEdit || !period ? 'details' : currentStatement ? 'pay' : 'review'
-  )
+  const paying = Boolean(payment || (period && !editStatement && currentStatement))
   const [choice, setChoice] = useState<'balance' | 'minimum' | 'custom'>(payment ? 'custom' : 'balance')
   const [paidOn, setPaidOn] = useState(payment?.paid_on ?? today)
   const [amount, setAmount] = useState(() => payment?.amount.toFixed(2) ?? '')
@@ -311,17 +430,10 @@ function CardPaymentEditor({ period, payment, editStatement: initialEdit, onClos
     }
   }
 
-  const { remaining, minimumRemaining } = getCardStatementTotals(currentStatement ?? {
-    amount_due: readAmount(amountDue, 0) ?? 0,
-    minimum_payment: readAmount(minimumPayment, 0),
-    payments: [],
-  })
+  const { remaining, minimumRemaining } = currentStatement
+    ? getCardStatementTotals(currentStatement)
+    : { remaining: 0, minimumRemaining: null }
   const amountPaid = choice === 'balance' ? remaining : choice === 'minimum' ? minimumRemaining : readAmount(amount, 0.01)
-  const goTo = (next: typeof step) => {
-    setError('')
-    setStep(next)
-    setChoice('balance')
-  }
 
   const changeManualCut = (id: string | null, date: string) => {
     setAmount('')
@@ -341,40 +453,38 @@ function CardPaymentEditor({ period, payment, editStatement: initialEdit, onClos
     }
   }
 
-  const save = (onlyStatement = false) => {
+  const save = () => {
     if (!card) return setError('Selecciona una tarjeta.')
     if (!parseISODate(closing) || closing > today) return setError('Escribe una fecha de corte válida.')
-    const total = readAmount(amountDue, 0)
-    if (total === null) return setError('Escribe un total válido para el corte.')
-    const minimum = readAmount(minimumPayment, 0)
-    if (minimumPayment.trim() && (minimum === null || minimum > total)) {
-      return setError('Escribe un pago mínimo válido, entre cero y el importe del corte, con hasta dos decimales.')
-    }
-    if (!parseISODate(dueOn) || dueOn < closing) {
-      return setError('La fecha límite debe ser igual o posterior al corte.')
-    }
-    const statement = {
-      payment_method_id: card.id, closing_date: closing, due_date: dueOn,
-      amount_due: total, minimum_payment: minimum,
-    }
-    if (onlyStatement || initialEdit) return void run(() => saveCardStatement(statement, Boolean(currentStatement)))
-    if (step !== 'pay') {
-      if (!remaining) return setError('Este corte no tiene saldo pendiente.')
-      return goTo('pay')
+    if (!paying) {
+      const total = readAmount(amountDue, 0)
+      if (total === null) return setError('Escribe un total válido para el corte.')
+      const minimum = readAmount(minimumPayment, 0)
+      if (minimumPayment.trim() && (minimum === null || minimum > total)) {
+        return setError('Escribe un pago mínimo válido, entre cero y el importe del corte, con hasta dos decimales.')
+      }
+      if (!parseISODate(dueOn) || dueOn < closing) {
+        return setError('La fecha límite debe ser igual o posterior al corte.')
+      }
+      return void run(() => saveCardStatement({
+        payment_method_id: card.id, closing_date: closing, due_date: dueOn,
+        amount_due: total, minimum_payment: minimum,
+      }, Boolean(currentStatement)))
     }
     if (!amountPaid) return setError('Escribe un pago mayor a cero, con hasta dos decimales.')
     if (!parseISODate(paidOn) || paidOn > today) return setError('Escribe la fecha en que hiciste el pago.')
     if (payment) return void run(() => updateCardPayment({ id: payment.id, amount: amountPaid, paid_on: paidOn }))
+    if (!currentStatement) return setError('Confirma el corte antes de registrar un pago.')
+    if (!remaining) return setError('Este corte no tiene saldo pendiente.')
     requestId.current ??= createUuid()
     const id = requestId.current
-    void run(() => addCardPayment(statement, { id, amount: amountPaid, paid_on: paidOn }))
+    void run(() => addCardPayment(currentStatement, { id, amount: amountPaid, paid_on: paidOn }))
   }
 
-  const reviewing = step === 'review'
-  const paying = step === 'pay'
-  const title = initialEdit ? (currentStatement ? 'Editar corte' : 'Confirmar corte')
-    : payment ? 'Editar pago' : reviewing ? 'Revisa tu estado de cuenta' : 'Registrar pago'
-  const action = initialEdit ? 'Guardar corte' : paying ? 'Guardar pago' : reviewing ? 'Sí, coincide' : 'Continuar'
+  const closingDate = parseISODate(closing)
+  const title = payment ? 'Editar pago' : paying ? 'Registrar pago'
+    : !period ? 'Corte manual' : currentStatement ? 'Editar corte' : 'Confirmar corte'
+  const action = paying ? 'Guardar pago' : 'Guardar corte'
   const options = [
     { id: 'balance', label: 'Saldo pendiente', value: remaining },
     ...(minimumRemaining && minimumRemaining < remaining
@@ -385,7 +495,7 @@ function CardPaymentEditor({ period, payment, editStatement: initialEdit, onClos
   return (
     <Modal open onClose={() => { if (!busy.current) onClose() }}
       title={title}
-      subtitle={card && closing && (period || paying) ? `${formatPaymentMethodName(card)} · Corte ${formatDateLabel(closing)}` : undefined}
+      subtitle={card && (period || paying) ? formatPaymentMethodName(card) : undefined}
       footer={
         <XStack gap="$sm" flexWrap="wrap">
           {payment && (
@@ -396,24 +506,12 @@ function CardPaymentEditor({ period, payment, editStatement: initialEdit, onClos
                 }
               }} />
           )}
-          {paying && !payment && (!period || !currentStatement) && (
-            <Button title="Volver" variant="ghost" disabled={saving} onPress={() => goTo('details')} />
-          )}
           <Button title={action} flex={1} loading={saving} onPress={() => save()} />
         </XStack>
       }>
       <Form onSubmit={() => save()}>
-        {reviewing && (
-          <YStack gap="$md">
-            <YStack backgroundColor="$primaryLight" padding="$lg" gap="$sm" borderRadius="$lg">
-              <Text color="$textSecondary">Según tus movimientos</Text>
-              <Text fontSize={28} fontWeight="800" color="$text">{formatCurrency(remaining)}</Text>
-              <Text color="$text">Fecha límite estimada · {formatDateLabel(dueOn)}</Text>
-            </YStack>
-            <Text fontSize={16} fontWeight="700" color="$text">¿Coincide con tu estado de cuenta?</Text>
-            <Text fontSize={13} color="$textSecondary">Si coincide, elige cuánto pagaste en el siguiente paso.</Text>
-            <Button title="Ajustar importe, mínimo o fecha" variant="secondary" onPress={() => goTo('details')} />
-          </YStack>
+        {period && (
+          <CardPaymentDates card={period.card} closingDate={period.closingDate} startDate={period.period?.startDate} />
         )}
         {!period && !paying && (
           <YStack gap="$sm">
@@ -427,7 +525,10 @@ function CardPaymentEditor({ period, payment, editStatement: initialEdit, onClos
               max={today} disabled={saving} />
           </YStack>
         )}
-        {step === 'details' && card && parseISODate(closing) && (!currentStatement || initialEdit) && (
+        {!period && card && closingDate && (
+          <CardPaymentDates card={card} closingDate={closingDate} />
+        )}
+        {!paying && card && closingDate && (
           <YStack gap="$sm">
             <SectionLabel>Total a pagar</SectionLabel>
             <TextInput aria-label="Total a pagar" inputMode="decimal"
@@ -438,12 +539,6 @@ function CardPaymentEditor({ period, payment, editStatement: initialEdit, onClos
             <SectionLabel>Fecha límite de pago</SectionLabel>
             <DateField ariaLabel="Fecha límite de pago" value={dueOn} onChange={setDueOn} min={closing} disabled={saving} />
           </YStack>
-        )}
-        {step === 'details' && currentStatement && !initialEdit && (
-          <Text color="$text">Saldo pendiente · {formatCurrency(remaining)}</Text>
-        )}
-        {!paying && !initialEdit && !currentStatement && card && parseISODate(closing) && (
-          <Button title="Confirmar corte sin registrar pago" variant="ghost" disabled={saving} onPress={() => save(true)} />
         )}
         {paying && (
           <YStack gap="$md">
