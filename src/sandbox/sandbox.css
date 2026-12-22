@@ -275,7 +275,6 @@
 .lab-preview-title .lab-disc { border-color: var(--textSecondary); }
 .lab-preview-title .lab-disc[data-mode=light] { background: var(--white); }
 .lab-column { container-type: inline-size; }
-.lab-preview[data-theme=light] { background: color-mix(in srgb, var(--background) 93%, var(--ink)); }
 .lab-card, .lab [role=button][aria-disabled] { box-shadow: none !important; }
 .lab-card { border: none !important; }
 .lab-preview h3 {
@@ -359,7 +358,6 @@
 
 .lab-preview[data-theme=dark] .lab-balance > .lab-between { color: var(--text); }
 .lab-preview[data-theme=dark] .lab-between button:not([aria-pressed=true]) { background: var(--card); }
-[data-page=identidad] .lab-preview { background: var(--card); }
 @container (width < 445px) {
   .lab-preview { padding: var(--t-space-lg); gap: var(--t-space-lg); }
   .lab-balance, .lab-card.lab-credit { padding: var(--t-space-lg); }

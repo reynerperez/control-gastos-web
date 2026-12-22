@@ -18,6 +18,7 @@ export function Sandbox() {
   const [page, setPage] = useState(currentPage)
   const [mode, setMode] = useState<keyof typeof modes>('both')
   const [revision, setRevision] = useState(0)
+  const scheme = mode === 'light' ? 'light' : 'dark'
 
   useEffect(() => {
     const change = () => {
@@ -29,7 +30,9 @@ export function Sandbox() {
   }, [])
   const groups = [...new Set(pages.map(item => item.group))]
   return (
-    <Theme name={mode === 'dark' ? 'dark' : 'light'}>
+    <TamaguiProvider config={config} defaultTheme={scheme}>
+    <Theme name={scheme}>
+    <style>{themeStyles}</style>
     <FeedbackProvider>
     <div className="lab">
       <aside>
@@ -81,7 +84,9 @@ export function Sandbox() {
       </main>
     </div>
     </FeedbackProvider>
+    <div id="sheet-root" />
     </Theme>
+    </TamaguiProvider>
   )
 }
 
@@ -89,13 +94,7 @@ export function Sandbox() {
 if (import.meta.env.DEV) {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <TamaguiProvider config={config} defaultTheme="dark">
-        <Theme name="dark">
-          <style>{themeStyles}</style>
-          <Sandbox />
-          <div id="sheet-root" />
-        </Theme>
-      </TamaguiProvider>
+      <Sandbox />
     </StrictMode>
   )
 }

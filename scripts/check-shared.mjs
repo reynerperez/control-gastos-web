@@ -11,7 +11,7 @@ const engine = [
   'transactionBreakdown', 'loadHistory', 'duplicateDetection',
 ]
 const files = [
-  'components/DuplicateReview.tsx', 'tamagui.config.ts', 'types/index.ts', 'constants/theme.ts', 'contexts/FiltersContext.tsx',
+  'components/DuplicateReview.tsx', 'tamagui.config.ts', 'types/index.ts', 'constants/theme.ts', 'contexts/FiltersContext.tsx', 'contexts/PeriodContext.tsx',
   'utils/format.ts', 'utils/paymentMethod.ts', 'utils/user.ts',
 ]
 for (const name of engine) {

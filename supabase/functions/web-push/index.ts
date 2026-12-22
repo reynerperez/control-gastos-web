@@ -189,7 +189,7 @@ async function runPayments(
   const [rows, recurringCharges, cardStatements] = await Promise.all([
     readAll<OperationRow>((from, to) => db.from('transactions')
       .select('*, operation:operations!inner(*)')
-      .eq('household_id', household.id).lte('operation.date', household.local_day)
+      .eq('household_id', household.id).is('operation.deleted_at', null).lte('operation.date', household.local_day)
       .order('id').range(from, to)),
     readAll<RecurringCharge>((from, to) => db.from('recurring_charges').select('*')
       .eq('household_id', household.id).eq('active', true).order('id').range(from, to)),

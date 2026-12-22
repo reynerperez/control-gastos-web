@@ -1,10 +1,10 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 import { Card } from '@/components/ui/Card'
 import { PairHeader, ReviewScope } from '@/components/ui/DuplicateControls'
 import { Button } from '@/components/ui/Button'
 import { useAuth } from '@/contexts/AuthContext'
-import { useData } from '@/hooks/useData'
+import { useData, type TrashItem } from '@/hooks/useData'
 import type { Operation } from '@/types'
 import { findDuplicatePairs, type DuplicatePair } from '@/utils/duplicateDetection'
 import { formatCurrency, formatDateLabel, formatNumber } from '@/utils/format'
@@ -119,13 +119,106 @@ function Comparison({ pair, detailLink }: Pick<ReviewProps, 'detailLink'> & { pa
   )
 }
 
-/** La revisión es temporal. Cerrar el diálogo restablece todos los pares. */
+export function Trash() {
+  const { household, readTrash, restoreOperation } = useData()
+  const [page, setPage] = useState<{ owner: string; items: TrashItem[] } | null>(null)
+  const rows = page && page.owner === household?.id ? page.items : null
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const [limit, setLimit] = useState(pageSize)
+  const id = household?.id
+  useEffect(() => {
+    let active = true
+    void (id ? readTrash(id) : Promise.resolve(null)).catch(() => null).then(items => {
+      if (!active) return
+      if (items && id) {
+        setError('')
+        setPage({ owner: id, items })
+      } else setError('No se pudo cargar la papelera.')
+    })
+    return () => { active = false }
+  }, [id, retry, readTrash])
+
+  async function restore(item: TrashItem) {
+    setBusy(true)
+    setError('')
+    try {
+      await restoreOperation(item)
+      setPage(current => current && { ...current, items: current.items.filter(row => row.id !== item.id) })
+    } catch {
+      setError('No se pudo recuperar el movimiento. Actualiza la papelera.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <YStack gap="$md">
+      {error ? <>
+        <Text color="$expense">{error}</Text>
+        <Button title="Actualizar papelera" onPress={() => {
+          setError('')
+          setPage(null)
+          setRetry(retry + 1)
+        }} />
+      </> : !rows ? <Text color="$text">Cargando papelera…</Text> :
+        <Text color="$textSecondary">{rows.length ? 'Se recuperarán todos los pagos y conceptos de la operación.' : 'La papelera está vacía.'}</Text>}
+      {rows?.slice(0, limit).map(item => (
+        <Card key={item.id} gap="$sm">
+          <Text color="$text" fontWeight="700">{item.merchant || 'Sin comercio'} · {formatCurrency(item.amount)}</Text>
+          <Text color="$textSecondary">{formatDateLabel(item.date)} · Eliminado el {new Date(item.deleted_at).toLocaleDateString('es-MX')}</Text>
+          <Button title="Recuperar" disabled={busy} onPress={() => void restore(item)} />
+        </Card>
+      ))}
+      {rows && rows.length > limit && <Button title="Ver más movimientos" variant="secondary" onPress={() => setLimit(limit + pageSize)} />}
+    </YStack>
+  )
+}
+
 export function DuplicateReview({ entries, periods, detailLink }: ReviewProps) {
-  const { operations, historyError, loading } = useData()
+  const { operations, historyError, loading, household, readDismissals, saveDismissal, deleteTransaction } = useData()
   const [currentOnly, setCurrentOnly] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [hidden, setHidden] = useState<Set<string>>(() => new Set())
   const [limit, setLimit] = useState(pageSize)
+  const [reviewed, setReviewed] = useState<Operation[] | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [target, setTarget] = useState<Operation | null>(null)
+  const [retry, setRetry] = useState(0)
+  const id = household?.id ?? operations[0]?.household_id
+  useEffect(() => {
+    let active = true
+    void (id ? readDismissals(id) : Promise.resolve([])).catch(() => null).then(rows => {
+      if (!active) return
+      if (!rows) return setError('No se pudieron consultar los pares ocultos.')
+      setHidden(new Set(rows.map(row => row.id)))
+      setError('')
+      setTarget(null)
+      setReviewed(operations)
+    })
+    return () => { active = false }
+  }, [id, retry, operations, readDismissals])
+
+  async function update(pair?: DuplicatePair, remove?: Operation) {
+    if (!id || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      if (remove) await deleteTransaction(remove.transactions[0].id, remove.version)
+      else {
+        await saveDismissal(id, pair)
+        setHidden(previous => pair ? new Set(previous).add(pair.key) : new Set())
+      }
+      setExpanded(null)
+      setTarget(null)
+    } catch {
+      setError('No se guardó el cambio. Actualiza la revisión e inténtalo de nuevo.')
+    } finally {
+      setBusy(false)
+    }
+  }
   const pairs = useMemo(() => historyError || loading ? [] : findDuplicatePairs(operations), [operations, historyError, loading])
   const visible = useMemo(() => {
     const ids = new Set(periods
@@ -136,6 +229,14 @@ export function DuplicateReview({ entries, periods, detailLink }: ReviewProps) {
       (!currentOnly || ids.has(pair.first.id) || ids.has(pair.second.id)))
   }, [entries, periods, pairs, currentOnly, hidden])
 
+  if (reviewed !== operations || error) return <YStack gap="$sm">
+    <Text color="$text">{error || 'Cargando revisión…'}</Text>
+    {!!error && <Button title="Actualizar revisión" onPress={() => {
+      setReviewed(null)
+      setError('')
+      setRetry(retry + 1)
+    }} />}
+  </YStack>
   if (historyError || loading) return <Text color="$text">{loading ? 'Cargando historial…' : 'No se pudo revisar el historial completo. Vuelve a cargarlo.'}</Text>
   return (
     <YStack gap="$lg">
@@ -156,7 +257,7 @@ export function DuplicateReview({ entries, periods, detailLink }: ReviewProps) {
             {visible.length === 1 ? '1 par por revisar' : formatNumber(visible.length) + ' pares por revisar'}
           </Text>}
           {hidden.size > 0 && <Button variant="secondary" title={'Restaurar pares ocultos (' + hidden.size + ')'}
-            onPress={() => setHidden(new Set())} />}
+            disabled={busy} onPress={() => void update()} />}
         </XStack>
       )}
       {!visible.length && (
@@ -175,18 +276,27 @@ export function DuplicateReview({ entries, periods, detailLink }: ReviewProps) {
         return (
           <Card key={pair.key} noBorder paddingHorizontal="$md" paddingTop="$xs" paddingBottom="$md">
             <PairHeader pair={pair} label={level + ' · ' + pair.score + '/100'} open={open}
-              toggle={() => setExpanded(open ? null : pair.key)} />
+              toggle={() => { setTarget(null); setExpanded(open ? null : pair.key) }} />
             <MovementSummary op={pair.first} letter="A" open={open} />
             <MovementSummary op={pair.second} letter="B" open={open} />
             {pair.differentMerchants && <Text color="$textSecondary" fontSize={12}>Los comercios son distintos.</Text>}
             {open && (
               <YStack className="ui-reveal" gap="$md">
                 <Comparison pair={pair} detailLink={detailLink} />
-                <Button title="Son diferentes" variant="secondary" onPress={() => {
-                  setHidden(previous => new Set(previous).add(pair.key))
-                  setExpanded(null)
-                }} />
-                <Text color="$textSecondary" fontSize={12} textAlign="center">Solo se oculta el par durante esta revisión.</Text>
+                <Button title="Son diferentes" disabled={busy} variant="secondary" onPress={() => void update(pair)} />
+                <Text color="$textSecondary" fontSize={12}>El par se ocultará para todo el hogar hasta que se edite un movimiento o se restauren los pares.</Text>
+                <XStack gap="$sm">
+                  {[pair.first, pair.second].map((op, index) => (
+                    <YStack key={op.id} flex={1}>
+                      <Button title={index ? 'Eliminar B' : 'Eliminar A'} disabled={busy} variant="secondary" onPress={() => setTarget(op)} />
+                    </YStack>
+                  ))}
+                </XStack>
+                {target && (target === pair.first || target === pair.second) && <>
+                  <Text color="$text">¿Enviar {target === pair.first ? 'A' : 'B'} ({title(target)}, {formatCurrency(target.amount)}) a la papelera con todos sus pagos?</Text>
+                  <Button title="Enviar a la papelera" disabled={busy} variant="danger" onPress={() => void update(undefined, target)} />
+                  <Button title="Cancelar" disabled={busy} variant="secondary" onPress={() => setTarget(null)} />
+                </>}
               </YStack>
             )}
           </Card>

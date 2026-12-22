@@ -30,6 +30,7 @@ export default function SettingsScreen() {
 
   return (
     <YStack gap="$lg">
+      <Button title="Captura rápida sin conexión" variant="secondary" onPress={() => location.assign('/captura.html')} />
       {/* Perfil */}
       <Card>
         <XStack alignItems="center" gap="$md">

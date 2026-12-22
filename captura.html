@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Captura rápida · Gastos</title>
+  <style>
+    /* Valores del tema oscuro de webTheme y escala de Tamagui para evitar cargar React. */
+    :root{color-scheme:dark;background:#15191B;color:#F3F6F7;font:1rem system-ui}
+    main,form,label{display:grid;gap:16px;min-width:0}
+    main{max-width:28rem;margin:auto;padding:16px}
+    label{gap:4px;color:#BAC4C8;font-size:.9rem}
+    input,select,button{box-sizing:border-box;width:100%;min-width:0;padding:12px;border:1px solid #647277;border-radius:8px;background:#21272A;color:#F3F6F7;font:1rem system-ui}
+    #fab{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;padding:0;border:0;font-size:2rem}
+    #cancel{background:transparent}
+    main{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+    #amount{font-size:2rem;font-weight:700}
+    button{background:#40778E;color:#F1FAFD;font-weight:700;cursor:pointer}
+    a,output{color:#8CC5DB}
+    h1,p{margin:0}
+    [hidden]{display:none}
+  </style>
+</head>
+<body>
+<main>
+  <h1>Captura rápida</h1>
+  <output id="status" aria-live="polite">Preparando captura…</output>
+  <p id="hint" hidden>Pulsa + para registrar un movimiento. Se enviará cuando recuperes la conexión.</p>
+  <button id="fab" aria-label="Nuevo movimiento sin conexión" aria-controls="movement" hidden>+</button>
+  <form id="movement" hidden>
+    <label>Monto (MXN)<input id="amount" inputmode="decimal" placeholder="0.00" required maxlength="12" pattern="[0-9]+([.,][0-9]{1,2})?"></label>
+    <label>Movimiento<select id="kind"><option value="expense">Gasto</option><option value="income">Ingreso</option></select></label>
+    <label>Medio de pago<select id="method" required></select></label>
+    <label>Categoría<select id="category"></select></label>
+    <label>Concepto (opcional)<input id="concept"></label>
+    <label>Fecha<input id="date" type="date" required></label>
+    <button>Guardar movimiento</button>
+    <button type="button" id="cancel" hidden>Cancelar</button>
+  </form>
+  <section id="pending"></section>
+  <a href="/">Abrir Control de Gastos</a>
+</main>
+<script type="module" src="/src/capture.ts"></script>
+</body>
+</html>

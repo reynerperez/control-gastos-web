@@ -1,3 +1,5 @@
+import { catalogKey, type Catalog } from './captureQueue';
+import { syncCapture, watchCaptureSession } from './captureSession';
 import {
   createContext,
   useCallback,
@@ -110,6 +112,10 @@ type DataContextValue = {
   addTransaction: (input: AddTransactionInput, payments?: SplitPayment[], requestId?: string, items?: BreakdownItemInput[]) => Promise<void>;
   updateOperation: (id: string, input: AddTransactionInput, payments: SplitPayment[], expectedVersion?: number) => Promise<void>;
   updateTransaction: (id: string, input: UpdateTransactionInput, expectedVersion?: number) => Promise<void>;
+  readTrash: typeof readTrash;
+  readDismissals: typeof readDismissals;
+  saveDismissal: typeof saveDismissal;
+  restoreOperation: (item: TrashItem) => Promise<void>;
   deleteTransaction: (id: string, expectedVersion?: number) => Promise<void>;
   addCategory: (
     input: Omit<Category, 'id' | 'user_id' | 'created_at'>
@@ -346,6 +352,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       const { operation: _operation, ...payment } = row;
       operation.transactions.push(payment);
     }
+    if (owner && householdId && !catRes.error && !pmRes.error && pms.length) {
+      const catalog: Catalog = {
+        user: user.id, household: householdId,
+        categories: cats.filter(c => !c.archived).map(({ id, name, type, requires_breakdown }) =>
+          ({ id, name, type, requires_breakdown })),
+        methods: pms.map(({ id, name }) => ({ id, name })),
+      };
+      try { localStorage.setItem(catalogKey, JSON.stringify(catalog)); } catch { /* Sin almacenamiento local */ }
+    }
     setCategories(cats);
     setCategoryGroups(groupRes.data ?? []);
     setCategoryClassifications((classificationRes.data ?? []).map(({ id, name, groups }) => ({
@@ -398,6 +413,27 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, [user, loadAll]);
+
+  useEffect(() => {
+    const subscription = watchCaptureSession();
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!user || !household) return;
+    const sync = () => {
+      void syncCapture(user.id, household.id).then(sent => {
+        if (sent) return loadAll();
+      }).catch(() => {});
+    };
+    sync();
+    window.addEventListener('online', sync);
+    window.addEventListener('focus', sync);
+    return () => {
+      window.removeEventListener('online', sync);
+      window.removeEventListener('focus', sync);
+    };
+  }, [user, household?.id, loadAll]);
 
   const persistOperation = useCallback(async (
     id: string, input: AddTransactionInput, payments: SplitPayment[],
@@ -637,10 +673,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           installments_start_date: payment.id === id ? input.installments_start_date ?? payment.installments_start_date : payment.installments_start_date,
         })), { ...operation, version: expectedVersion ?? operation.version }, details);
       },
+      readTrash, readDismissals, saveDismissal,
+      restoreOperation: async (item) => {
+        const { error } = await supabase.rpc('restore_operation', { p_id: item.id, p_expected_version: item.version });
+        if (error) throw new Error('No se pudo recuperar la operación.');
+        await loadAll();
+      },
       deleteTransaction: async (id, expectedVersion) => {
         const operation = transactions.find((tx) => tx.id === id)?.operation;
         if (!operation) throw new Error('La operación ya no existe. Recarga la página.');
-        const { error } = await supabase.rpc('delete_operation', {
+        const { error } = await supabase.rpc('trash_operation', {
           p_id: operation.id, p_expected_version: expectedVersion ?? operation.version,
         });
         if (error) throw new Error(error.message);
@@ -978,3 +1020,27 @@ export function useData() {
 }
 
 export type { TransactionType };
+
+export type TrashItem = Pick<Operation, 'id' | 'merchant' | 'amount' | 'date' | 'version'> & { deleted_at: string };
+
+async function readTrash(householdId: string) {
+  return loadHistory<TrashItem>((from, to) => supabase.rpc('trashed_operations', { p_household: householdId }, { count: 'exact' })
+    .order('deleted_at', { ascending: false }).order('id').range(from, to));
+}
+
+async function readDismissals(householdId: string) {
+  return loadHistory<{ id: string }>(async (from, to) => {
+    const page = await supabase.from('dismissed_duplicates').select('first_id,second_id', { count: 'exact' })
+      .eq('household_id', householdId).order('first_id').order('second_id').range(from, to);
+    return { ...page, data: page.data?.map(row => ({ id: row.first_id + ':' + row.second_id })) ?? null };
+  });
+}
+
+async function saveDismissal(householdId: string, pair?: { first: Operation; second: Operation }) {
+  const table = supabase.from('dismissed_duplicates');
+  const { error } = pair ? await table.insert({
+    household_id: householdId, first_id: pair.first.id, second_id: pair.second.id,
+    first_version: pair.first.version, second_version: pair.second.version,
+  }) : await table.delete().eq('household_id', householdId);
+  if (error && error.code !== '23505') throw new Error('No se pudo actualizar la revisión.');
+}

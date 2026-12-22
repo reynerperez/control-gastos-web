@@ -4,6 +4,7 @@
   "short_name": "Gastos",
   "lang": "es",
   "start_url": "/",
+  "shortcuts": [{ "name": "Registrar movimiento", "url": "/captura.html" }],
   "scope": "/",
   "display": "standalone",
   "background_color": "#15191B",

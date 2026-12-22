@@ -89,8 +89,8 @@ export function TransactionDetailContent({
     if (
       !window.confirm(
         transaction.breakdown_status === 'not_required'
-          ? '¿Eliminar la operación y todos sus pagos? Esta acción no se puede deshacer.'
-          : '¿Eliminar la operación, su desglose y todos sus pagos? Esta acción no se puede deshacer.'
+          ? '¿Eliminar la operación y todos sus pagos? Puedes recuperarla desde la papelera de Movimientos.'
+          : '¿Eliminar la operación, su desglose y todos sus pagos? Puedes recuperarla desde la papelera de Movimientos.'
       )
     ) {
       return

@@ -31,6 +31,14 @@
   cursor: pointer;
 }
 .action-row[data-compact] { padding-block: var(--t-space-sm); }
+.action-row[role="menuitem"] {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 0;
+  margin-inline: 0;
+  padding-inline: var(--t-space-sm);
+  gap: var(--t-space-sm);
+}
 .action-row-copy { display: grid; gap: var(--t-space-xs); flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .action-row-copy strong { font-size: 15px; font-weight: 600; color: var(--text); }
 .action-row-copy small { font-size: 12px; line-height: 1.4; }

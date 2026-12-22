@@ -230,7 +230,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="movement-launcher">
           <Button
             title="+ Nuevo movimiento"
-            onPress={() => openTransactionForm()}
+            onPress={() => {
+              if (navigator.onLine) openTransactionForm()
+              else window.location.assign('/captura.html')
+            }}
           />
           <span aria-hidden="true"><AppIcon name="add" size={26} color={palette.onPrimaryButton} /></span>
           </div>

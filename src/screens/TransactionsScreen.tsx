@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { BreakdownCount, MovementCategoryBadge } from '@/components/transaction/MovementSummary'
-import { DuplicateReview } from '@/components/DuplicateReview'
+import { DuplicateReview, Trash } from '@/components/DuplicateReview'
 import { Modal } from '@/components/ui/Modal'
 import { buttonKeys } from '@/utils/buttonKeys'
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
@@ -92,8 +92,8 @@ export default function TransactionsScreen() {
   } = useFilters()
   const { sm } = useMedia()
   const [search, setSearch] = useState('')
-  const [action, setAction] = useState<'export' | 'review' | null>(null)
-  const reviewHost = action === 'review' ? document.getElementById('sheet-root') : null
+  const [action, setAction] = useState<'export' | 'review' | 'trash' | null>(null)
+  const reviewHost = action === 'review' || action === 'trash' ? document.getElementById('sheet-root') : null
   const [groupingMode, setGroupingMode] = useState<'auto' | 'month' | 'period'>('auto')
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set())
 
@@ -413,16 +413,20 @@ export default function TransactionsScreen() {
               title: 'Duplicados', icon: 'copy-outline', ariaLabel: 'Revisar duplicados',
               subtitle: 'Comparar coincidencias', onPress: () => setAction('review'),
             },
+            {
+              title: 'Papelera', icon: 'trash-outline', ariaLabel: 'Abrir papelera',
+              subtitle: 'Recuperar movimientos', onPress: () => setAction('trash'),
+            },
           ]} />
         )}
         {reviewHost && createPortal(
-          <Modal open title="Posibles duplicados" className="duplicate-review" width={600} onClose={() => setAction(null)}>
-            <DuplicateReview entries={monthlyEntries} periods={periodGroups} detailLink={(id, label) => (
+          <Modal open title={action === 'trash' ? 'Papelera' : 'Posibles duplicados'} className="duplicate-review" width={600} onClose={() => setAction(null)}>
+            {action === 'trash' ? <Trash /> : <DuplicateReview entries={monthlyEntries} periods={periodGroups} detailLink={(id, label) => (
               <a href={`/movimientos/${id}`} className="transaction-link review-link" target="_blank" rel="noopener noreferrer"
                 aria-label={label + ' en otra pestaña'}>
                 {label} <AppIcon name="open-outline" color="currentColor" size={15} />
               </a>
-            )} />
+            )} />}
           </Modal>, reviewHost
         )}
         {!loading && !historyError && groupCount > 0 && (
@@ -861,7 +865,7 @@ const TransactionRow = memo(function TransactionRow({
           style={{ transition: CSS_TRANSITION }}
           hoverStyle={{ backgroundColor: isMSI ? translucent(palette.credit, 9) : '$surfaceHover' }}
           pressStyle={{ opacity: 0.9 }}>
-        <YStack display={breakdown ? 'flex' : 'none'} $gtXs={{ display: 'flex' }} flexShrink={0}>
+        <YStack display="none" $gtXs={{ display: 'flex' }} flexShrink={0}>
           <CategoryIcon icon={category.icon} color={category.color} size={34} categories={breakdown?.categories} />
         </YStack>
 

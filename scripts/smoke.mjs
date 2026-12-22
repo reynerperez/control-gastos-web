@@ -770,8 +770,31 @@ try {
       const estimated = { ...card, id: 'smoke-estimated', grace_days: 40, closing_day: 1, name: 'Tarjeta estimada' }
       let minimumPayment = null
       let savedCut = null
+      let dismissed = []
+      let trash = []
       window.fetch = async (input, options) => {
         const url = new URL(input instanceof Request ? input.url : input, location.href)
+        if (location.search === '?revision') {
+          if (url.pathname.endsWith('/household_members')) return Response.json([{ household_id: 'hogar' }])
+          if (url.pathname.endsWith('/households')) return Response.json([{ id: 'hogar', name: 'Prueba' }])
+          if (url.pathname.endsWith('/dismissed_duplicates')) {
+            if (options?.method === 'POST') dismissed = [JSON.parse(options.body)]
+            if (options?.method === 'DELETE') dismissed = []
+            return Response.json(dismissed, { headers: { 'Content-Range': '*/' + dismissed.length } })
+          }
+          if (url.pathname.endsWith('/rpc/trash_operation')) {
+            trash = [{ id: JSON.parse(options.body).p_id, merchant: 'Mercado', date: '2026-12-01',
+              amount: 250, deleted_at: new Date().toISOString(), version: 2 }]
+            return Response.json(null)
+          }
+          if (url.pathname.endsWith('/rpc/restore_operation')) {
+            if (JSON.parse(options.body).p_expected_version === 2) trash = []
+            return Response.json(null)
+          }
+          if (url.pathname.endsWith('/rpc/trashed_operations')) {
+            return Response.json(trash, { headers: { 'Content-Range': '*/' + trash.length } })
+          }
+        }
         if (url.pathname.endsWith('/rest/v1/categories')) {
           return Response.json([
             { id: 'smoke-category', name: 'Despensa de prueba', type: 'expense',
@@ -851,7 +874,7 @@ try {
             movement('pair-b', 'Mercado', 250, month + '-01', cash, 'completed', 'smoke-category'),
             movement('older-a', 'Librería', 90, previousDate(), cash),
             movement('older-b', 'Librería', 90, previousDate(), cash),
-          ])
+          ].filter(row => row.operation_id !== trash[0]?.id))
           function previousDate() { return monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1)) + '-01' }
           if (location.pathname === '/compromisos') return historyPage([
             movement('current-second', 'Consumo actual', 240,
@@ -1142,9 +1165,10 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 600, deviceScaleFactor: 2, mobile: true })
   await send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await openMovementActions()
-  check('Movimientos: ambas acciones en la hoja inferior', await evaluate(`
+  check('Movimientos: tres acciones en la hoja inferior', await evaluate(`
     (${actionsSheet}).contains(${byAriaLabel('Exportar movimientos')}) &&
     (${actionsSheet}).contains(${byAriaLabel('Revisar duplicados')}) &&
+    (${actionsSheet}).contains(${byAriaLabel('Abrir papelera')}) &&
     Math.abs((${actionsSheet}).getBoundingClientRect().bottom - innerHeight) < 2
   `))
   await clickElement(byAriaLabel('Revisar duplicados'))
@@ -1170,16 +1194,46 @@ try {
   })()`))
   await clickElement(byAriaLabel('Son diferentes'))
   await waitFor('par oculto', `!!(${byAriaLabel('Restaurar pares ocultos (1)')})`)
+  await escapeKey()
+  await waitFor('cierre tras ocultar', `!(${review})`)
+  await openMovementActions()
+  await clickElement(byAriaLabel('Revisar duplicados'))
+  await waitFor('descarte persistente', `!!(${byAriaLabel('Restaurar pares ocultos (1)')})`)
+  await evaluate(`Promise.all((${review}).getAnimations().map(animation => animation.finished))`)
+  await clickElement(byAriaLabel('Vista actual'))
   await clickElement(byAriaLabel('Restaurar pares ocultos (1)'))
+  await waitFor('par visible', `(${review})?.innerText.includes('1 par por revisar') && !(${byAriaLabel('Restaurar pares ocultos (1)')})`)
   check('Duplicados: restaurar recupera el par', await evaluate(`!!(${byAriaLabel('Comparar')})`))
+  await clickElement(byAriaLabel('Comparar'))
+  await waitFor('comparación abierta', `!!(${byAriaLabel('Eliminar B')})`)
+  await evaluate(`Promise.all((${review}).querySelector('.ui-reveal').getAnimations().map(a => a.finished))`)
+  await clickElement(byAriaLabel('Eliminar B'))
+  await waitFor('confirmación de eliminación', `!!(${byAriaLabel('Enviar a la papelera')})`)
+  await clickElement(byAriaLabel('Enviar a la papelera'))
+  await waitFor('par eliminado', `(${review})?.innerText.includes('No se encontraron posibles duplicados')`)
   await escapeKey()
   await waitFor('cierre de revisión', `!(${review})`)
 
+  await openMovementActions()
+  await clickElement(byAriaLabel('Abrir papelera'))
+  await waitFor('movimiento eliminado', `!!(${byAriaLabel('Recuperar')})`)
+  await evaluate("Promise.all(document.querySelector('.modal-panel[aria-label=papelera i]').getAnimations().map(a => a.finished))")
+  await clickElement(byAriaLabel('Recuperar'))
+  await waitFor('recuperación', "document.body.innerText.includes('La papelera está vacía.')")
+  check('Papelera: se recuperó el duplicado', await evaluate("document.body.innerText.split('Mercado').length === 3"))
+  await escapeKey()
   await send('Page.navigate', { url: `${BASE}/movimientos?desgloses` })
   await waitFor('historial de tickets', '!!window.releaseSmokeHistory')
   await evaluate('window.releaseSmokeHistory()')
   const ticket = (count) => byAriaLabel('Abrir movimiento Comercio ' + count)
   await waitFor('tickets desglosados', `!!(${ticket(4)})`)
+  check('Móvil: oculta los iconos de categoría y muestra la flecha del desglose', await evaluate(`
+    [${[1, 2, 3, 4].map(ticket).join(',')}].every(row =>
+      row.firstElementChild.firstElementChild.getClientRects().length === 0 &&
+      row.querySelector('[aria-expanded] svg')?.getClientRects().length > 0
+    )
+  `))
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })
   for (const count of [1, 2, 3, 4]) {
     const expectedBadge = 'Despensa de prueba' + (count > 1 ? ' +' + (count - 1) : '')
     check(`Movimientos: resumen del ticket con ${count} categorías`, await evaluate(`(() => {
@@ -1203,6 +1257,7 @@ try {
         })())
     })()`))
   }
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 600, deviceScaleFactor: 2, mobile: true })
   const ticketToggle = `(${ticket(4)}).querySelector('[aria-expanded]')`
   const ticketChevron = `(${ticketToggle}).querySelector('svg')`
   await evaluate(`(${ticketToggle}).scrollIntoView({ block: 'center' })`)

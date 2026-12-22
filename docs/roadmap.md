@@ -20,19 +20,19 @@ Los plazos dependen de la dedicación disponible. En los primeros tres meses pri
 
 ## v2.1 — Estabilidad y confianza en los datos
 
-**En curso.** Poder consultar varios años de información y detectar si falta algún dato antes de confiar en los totales.
+**Implementada en los repositorios locales.** Se puede consultar el historial de varios años y detectar cargas incompletas antes de confiar en los totales. La publicación requiere aplicar la migración de papelera y actualizar Web Push según el [README](../README.md#papelera-de-movimientos).
 
 - [x] Paginar el historial de movimientos en web y móvil. Probar más de 1,000 filas, límites menores, pagos divididos entre páginas y fallos intermedios.
 - [x] Mostrar errores de carga del historial y permitir reintentar sin publicar historiales parciales.
 - [x] Exportar movimientos filtrados a CSV y Excel en la web, con desgloses, MSI y pagos divididos.
 - [x] Duplicados, fase 1. Detectar coincidencias durante el alta, explicar los motivos y solicitar confirmación desde 90 puntos.
 - [x] Duplicados, fase 2. Revisar y comparar posibles duplicados del historial desde Movimientos.
-- [ ] Duplicados, fase 3. Recordar coincidencias descartadas y permitir eliminar duplicados con recuperación desde la papelera.
-- [ ] Recuperar movimientos eliminados desde una papelera.
-- [ ] Probar con Supabase de prueba la lectura, escritura, paginación y separación de hogares mediante RLS.
-- [ ] Automatizar pruebas en integración continua.
+- [x] Duplicados, fase 3. Recordar coincidencias descartadas y permitir eliminar duplicados con recuperación desde la papelera.
+- [x] Recuperar movimientos eliminados desde una papelera.
+- [x] Probar con [Supabase local](../supabase/tests/history.sql) la lectura, escritura, paginación y separación de hogares mediante RLS.
+- [x] Automatizar pruebas web y de base de datos en [GitHub Actions](../.github/workflows/verify.yml).
 - [x] Comparar el motor, pruebas y archivos comunes con `node scripts/check-shared.mjs`.
-- [ ] Revisar las diferencias de componentes visuales y del selector de periodo entre plataformas.
+- [x] Revisar [componentes visuales y selector de periodo](../README.md#revisión-de-componentes-compartidos-de-la-v21) entre plataformas.
 - [x] Alinear la documentación de fechas de pago con la migración que reincorporó el día fijo.
 
 ## v2.2 — Cuentas y saldos reales

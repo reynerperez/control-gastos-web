@@ -1,3 +1,6 @@
+import { build } from 'esbuild'
+import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { tamaguiPlugin } from '@tamagui/vite-plugin'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'node:path'
@@ -9,7 +12,34 @@ export default defineConfig(({ mode }) => {
   const buildInfo = readBuildInfo(root, mode, { ...loadEnv(mode, root, 'APP_'), ...process.env })
   const serializedBuildInfo = JSON.stringify(buildInfo, null, 2) + '\n'
   return {
+    build: { rollupOptions: { input: ['index.html', 'captura.html'] } },
     plugins: [
+      {
+        name: 'captura-sin-conexion',
+        apply: 'build',
+        generateBundle: {
+          order: 'post',
+          async handler(_, bundle) {
+            const html = bundle['captura.html']
+            if (html?.type !== 'asset') throw new Error('Falta la página de captura')
+            const assets = ['/captura.html', ...Array.from(String(html.source).matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g), m => m[1])]
+            const version = createHash('sha256').update(html.source).digest('hex').slice(0, 16)
+            const env = loadEnv(mode, root, 'VITE_SUPABASE_')
+            const worker = await build({
+              entryPoints: ['scripts/capture-worker.ts'], bundle: true, write: false,
+              define: { 'import.meta.env': JSON.stringify({
+                VITE_SUPABASE_URL: env.VITE_SUPABASE_URL,
+                VITE_SUPABASE_ANON_KEY: env.VITE_SUPABASE_ANON_KEY ?? env.VITE_SUPABASE_PUBLISHABLE_KEY,
+              }) },
+            })
+            const source = readFileSync('public/sw.js', 'utf8')
+              .replace('/* CAPTURA */', () => worker.outputFiles[0].text)
+              .replace('/* ARCHIVOS */ []', JSON.stringify(assets))
+              .replace('captura-dev', 'captura-' + version)
+            this.emitFile({ type: 'asset', fileName: 'sw.js', source })
+          },
+        },
+      },
       {
         name: 'app-build-info',
         generateBundle() {

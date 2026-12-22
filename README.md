@@ -63,7 +63,25 @@ En **Movimientos**, pulsa el botón de tres puntos junto a **Filtros** y elige *
 - **Vista actual** conserva los pares donde al menos un movimiento aparece en los resultados actuales, incluso si el otro queda fuera del periodo, búsqueda o filtros. Las parcialidades visibles remiten a la operación original.
 - **Comparar** muestra las dos operaciones, sus autores, fechas de registro, pagos, plazos MSI, conceptos, categorías, cantidades, precios y notas. Las diferencias se muestran primero en columnas A y B. Los datos compartidos aparecen una sola vez en **En común**. La puntuación por concepto o categoría se concede una vez si existe una coincidencia entre ambos desgloses.
 - **Abrir A** y **Abrir B** llevan a los movimientos originales. En la web se abren en otra pestaña. En la app móvil se cierra la revisión para navegar al detalle.
-- **Son diferentes** oculta el par solo durante la revisión. Puedes recuperar los pares ocultos con **Restaurar pares ocultos** o cerrando y volviendo a abrir la revisión. No se escribe en la base de datos.
+- **Son diferentes** guarda el descarte para todos los integrantes del hogar. El par vuelve a evaluarse si cambia cualquiera de las operaciones. **Restaurar pares ocultos** revierte todos los descartes del hogar.
+- **Eliminar A** y **Eliminar B** piden confirmación antes de enviar la operación elegida a la papelera.
+
+## Papelera de movimientos
+
+En la web abre **Movimientos → Acciones de movimientos → Papelera**. En Expo entra en **Movimientos → Duplicados y papelera → Abrir papelera**. Pulsa **Recuperar** para devolver al historial la operación completa con sus pagos, conceptos y planes MSI. La papelera es compartida por el hogar y no tiene purga automática. No recupera registros borrados físicamente antes de la migración.
+
+Antes de publicar los clientes, aplica [la migración de papelera](supabase/migrations/20261221190000_operation_trash.sql) y vuelve a compilar y desplegar la función `web-push`. La función usa permisos de servicio y debe excluir expresamente las operaciones eliminadas.
+
+### Pruebas de integración
+
+[GitHub Actions](.github/workflows/verify.yml) ejecuta las pruebas web, la compilación de producción y la prueba SQL en cada envío y solicitud de cambios. Para reproducir la prueba en una base **local** con las migraciones aplicadas, usa Docker y Supabase CLI desde la raíz de este repositorio.
+
+```bash
+supabase db start
+docker exec -i supabase_db_control-gastos-web psql -U postgres -v ON_ERROR_STOP=1 < supabase/tests/history.sql
+```
+
+La [prueba SQL](supabase/tests/history.sql) crea dos usuarios temporales y ejecuta las operaciones con el rol autenticado. Comprueba dos páginas de 1,002 pagos en total, aislamiento entre hogares, versiones, descartes y recuperación de un pago dividido con MSI. Al terminar revierte todos los datos de prueba.
 
 ## Exportar movimientos en la web
 
@@ -204,6 +222,24 @@ supabase db push        # aplica las migraciones al proyecto vinculado
 > `npm run dev` usa el proyecto Supabase de `.env.development`; `npm run build` usa el de
 > `.env.production`. Si un cambio no aparece en desarrollo, verifica contra qué proyecto
 > está vinculada la CLI con `supabase migration list`.
+
+### Captura rápida sin conexión (PWA)
+
+Abre la app en línea una vez con tu sesión iniciada y espera a que carguen los medios de pago.
+Desde Ajustes abre **Captura rápida sin conexión** y guarda `/captura.html` como favorito.
+También hay un acceso directo **Registrar movimiento** en plataformas compatibles.
+En producción, si falla la navegación por falta de red, el service worker muestra una pantalla ligera con el botón flotante **+**. Al pulsarlo se abre el formulario local. Si la app ya estaba abierta, el mismo botón **+** abre la captura sin conexión.
+
+La captura admite gastos e ingresos de un solo pago. Usa un catálogo local y guarda los
+pendientes en IndexedDB. Cada alta conserva el mismo UUID hasta que `save_operation`
+lo confirma. El navegador puede intentar el envío en segundo plano con el token de acceso
+temporal mientras sea válido. Si no admite Background Sync o la sesión caducó, abre
+la captura o la app con internet y la misma cuenta y hogar. Cerrar sesión borra el catálogo
+y el acceso del worker, pero conserva los pendientes. Borrar los datos del sitio elimina
+los movimientos que todavía no se hayan enviado.
+
+Para probar la caché usa `npm run build` y `npm run preview`. El servidor de desarrollo
+no registra automáticamente el service worker.
 
 ### Escaneo de tickets (PWA)
 
@@ -508,13 +544,17 @@ La web reutiliza ficheros del proyecto Expo **como copias** (proyectos independi
 | `src/constants/theme.ts` | Copia literal (deriva de `tamagui.config.ts`) |
 | `src/contexts/FiltersContext.tsx` | Copia literal |
 | `src/components/DuplicateReview.tsx` | Comparación compartida con enlaces específicos de cada plataforma |
-| `src/contexts/PeriodContext.tsx` | La web abrevia la etiqueta para rangos de un día. |
+| `src/contexts/PeriodContext.tsx` | Copia literal. Ambas plataformas muestran una sola fecha en rangos de un día. |
 | `src/contexts/AuthContext.tsx`, `src/hooks/useData.tsx` | Comparten la lógica de sesión y datos. El registro Web Push y el escaneo de tickets en `useData.tsx` son propios de la web. |
 | `src/utils/supabase.ts` | **Reescrito**: navegador (localStorage) en lugar de AsyncStorage |
 | `src/components/ui/{BorderedStack,Card,ProgressBar}.tsx` | Con variantes por plataforma, fuera de la comparación automática |
 | `src/components/ui/Icon.tsx` | Nuevo en web: traduce nombres de Ionicons de la BD a `react-icons` |
 
 Si agregas un icono nuevo en los ajustes del móvil, añádelo también a `ICON_MAP` en `src/components/ui/Icon.tsx`.
+
+### Revisión de componentes compartidos de la v2.1
+
+El selector de periodo usa la misma altura de 44, tipografía, radio y etiquetas de accesibilidad. La web añade teclado y un indicador de apertura. Expo conserva las áreas táctiles ampliadas y la navegación nativa. Los contenedores, tarjetas y barras de progreso conservan los tokens comunes. Los botones, iconos de categorías y controles de duplicados adaptan el teclado y el puntero web a la interacción táctil nativa. La gráfica circular usa SVG del navegador en web y `react-native-svg` en Expo. Estas variantes se revisan por separado de las copias literales.
 
 ## Despliegue
 

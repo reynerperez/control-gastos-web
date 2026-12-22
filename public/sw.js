@@ -1,28 +1,39 @@
 // Service worker de Control de Gastos:
-//   • modo sin conexión (las operaciones y la sesión siempre pasan por la red)
+//   • captura rápida sin conexión y sincronización diferida
 //   • notificaciones web push y apertura de la app al hacer clic
 //   • mensajes del playground de DevTools (Ajustes → DevTools)
 //
-// Este archivo se sirve tal cual desde /sw.js: no pasa por el bundler, así que
-// debe seguir siendo JavaScript que el navegador entienda directamente.
+// En producción Vite inserta el sincronizador y las rutas con hash de la captura.
+
+/* CAPTURA */
+const files = /* ARCHIVOS */ []
+const cacheName = 'captura-dev'
 
 // ── Ciclo de vida ───────────────────────────────────────────────
 self.addEventListener('install', (event) => {
   // El playground necesita que la versión nueva se active sin esperar.
-  event.waitUntil(self.skipWaiting())
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)).then(() => self.skipWaiting()))
 })
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim())
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys
+    .filter(key => key.startsWith('captura-') && key !== cacheName)
+    .map(key => caches.delete(key)))).then(() => self.clients.claim()))
 })
 
 // ── Sin conexión ────────────────────────────────────────────────
 self.addEventListener('fetch', (event) => {
   const request = event.request
+  const url = new URL(request.url)
+  if (request.method === 'GET' && url.origin === self.location.origin && files.includes(url.pathname)) {
+    event.respondWith(caches.open(cacheName).then(async cache => await cache.match(url.pathname) || fetch(request)))
+    return
+  }
   if (request.mode !== 'navigate' || request.method !== 'GET' ||
       new URL(request.url).origin !== self.location.origin) return
 
-  event.respondWith(fetch(request).catch(() => new Response(
+  event.respondWith(fetch(request).catch(async () =>
+    await caches.match('/captura.html') || new Response(
     `<!doctype html><html lang="es"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Sin conexión · Control de Gastos</title>

@@ -80,13 +80,13 @@ export function ActionsMenu({ label, actions }: { label: string; actions: Action
   return (
     <Popover open={open} onOpenChange={setOpen} offset={6} placement="bottom-end" zIndex={100000}>
       <Popover.Trigger asChild>{trigger}</Popover.Trigger>
-      <Popover.Content className="selector-menu" width={292} padding="$xs" borderWidth={1}
+      <Popover.Content className="selector-menu" width={264} padding={0} borderWidth={1}
         borderColor="$border" borderRadius="$lg" backgroundColor="$card" overflow="hidden"
         onOpenAutoFocus={event => {
           event.preventDefault()
           list.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus({ preventScroll: true })
         }}>
-        <div ref={list} role="menu" aria-label={label} onKeyDown={navigate}>
+        <div ref={list} role="menu" style={{ width: '100%' }} aria-label={label} onKeyDown={navigate}>
           <YStack style={{ animation: 'popover-in 120ms ease-out' }}>{rows}</YStack>
         </div>
       </Popover.Content>

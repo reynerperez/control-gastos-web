@@ -383,7 +383,7 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
           {error ? <FormError>{error}</FormError> : null}
           {deleteConfirm ? (
             <YStack gap="$sm">
-              <Text fontSize={13} color="$text">Se eliminarán la operación y todos sus pagos.{requiresBreakdown ? ' También se eliminará su desglose.' : ''}</Text>
+              <Text fontSize={13} color="$text">La operación y todos sus pagos irán a la papelera.{requiresBreakdown ? ' Se conservará su desglose.' : ''}</Text>
               <XStack gap="$sm">
                 <Button title="Cancelar eliminación" variant="secondary" onPress={() => setDeleteConfirm(false)} />
                 <Button title="Eliminar operación completa" variant="danger" loading={saving} onPress={() => void onDelete()} flex={1} />
