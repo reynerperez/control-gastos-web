@@ -91,6 +91,8 @@ Ejemplo ilustrativo para el resumen del hogar. Con $18,500 disponibles, $8,200 d
 
 ## v3.0 — Asistente financiero con IA
 
+[Plan de integración y criterios de lanzamiento de la beta web](asistente-ia.md)
+
 **Objetivo.** Consultar el historial y simular escenarios en lenguaje natural.
 
 - [ ] Responder preguntas sobre consumo, compromisos, saldos futuros y precios por supermercado.

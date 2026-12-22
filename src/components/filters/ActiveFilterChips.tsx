@@ -45,7 +45,7 @@ export function RemovableFilterChip({ label, icon, color, onRemove }: {
 }) {
   return (
     <BorderedChip
-      className="ui-press"
+      className="ui-press filter-chip"
       size="sm"
       maxWidth="100%"
       cursor="pointer"

@@ -87,19 +87,13 @@ export function Button({
       aria-busy={loading}
       aria-disabled={isDisabled}
       aria-label={ariaLabel}>
-      {loading ? (
-        <Spinner
-          size="small"
-          color={textColor}
-        />
-      ) : (
-        <>
-          {icon && <AppIcon name={icon} size={16} color={variant === 'primary' ? palette.onPrimaryButton : variant === 'danger' ? palette.onAction : palette.text} />}
-          <Text fontSize={size === 'md' ? 14 : 13} fontWeight="700" color={textColor}>
-            {title}
-          </Text>
-        </>
-      )}
+      {icon && <AppIcon name={icon} size={16} color={variant === 'primary' ? palette.onPrimaryButton : variant === 'danger' ? palette.onAction : palette.text} />}
+      <Text fontSize={size === 'md' ? 14 : 13} fontWeight="700" color={textColor}>
+        {title}
+      </Text>
+      {loading && <div className="action-spinner" aria-hidden="true">
+        <Spinner size="small" color={textColor} />
+      </div>}
     </XStack>
   )
 }

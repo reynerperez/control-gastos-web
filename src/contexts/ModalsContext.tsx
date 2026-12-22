@@ -84,7 +84,7 @@ export function ModalsProvider({ children }: { children: ReactNode }) {
         onClose={close}
       />
       <FiltersModal open={modal?.kind === 'filters'} onClose={close} />
-      <PeriodPickerModal open={modal?.kind === 'period'} onClose={close} />
+      {modal?.kind === 'period' && <PeriodPickerModal onClose={close} />}
       <RecurringChargeFormModal
         open={modal?.kind === 'recurring'}
         chargeId={modal?.kind === 'recurring' ? modal.id : undefined}

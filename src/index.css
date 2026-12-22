@@ -233,6 +233,19 @@ textarea[disabled] {
   }
 }
 
+.period-presets, .period-months {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--t-space-sm);
+}
+
+.period-presets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 600px) {
+  .period-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.month-selector .ui-fade { text-wrap: balance; }
+
 .native-date {
   width: 100%;
   min-width: 0;
@@ -1507,16 +1520,94 @@ body.modal-scroll-locked {
   .calendar-expense-track { bottom: var(--t-space-1); height: 3px; }
 }
 
+.card-payments { container: payments / inline-size; }
+
 .card-payment-grid {
   display: grid;
-  align-items: start;
+  align-items: stretch;
+  font-variant-numeric: tabular-nums;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
-  gap: var(--space-md, 12px);
+  gap: var(--t-space-md);
+}
+
+/* Igualar también las filas siguientes solo cuando caben varias columnas. */
+@container payments (min-width: 43rem) {
+  .card-payment-grid { grid-auto-rows: 1fr; }
 }
 
 .card-payment-grid > * {
   min-width: 0;
   container-type: inline-size;
+}
+
+.ui-tooltip {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  z-index: 1;
+}
+
+.ui-tooltip button {
+  display: inline-flex;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: help;
+}
+
+.ui-tooltip button:focus-visible {
+  outline: 2px solid var(--tint);
+  border-radius: var(--t-radius-sm);
+}
+
+.ui-tooltip [role=tooltip] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  width: min(16rem, 100vw);
+  filter: drop-shadow(0 8px 12px color-mix(in srgb, var(--black) 24%, transparent));
+}
+
+.ui-tooltip [role=tooltip][aria-hidden=true] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ui-tooltip-surface {
+  --curve: var(--curve-control);
+  border-radius: var(--curve);
+  corner-shape: squircle;
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--t-space-sm);
+  padding: var(--t-space-md);
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.ui-tooltip [role=tooltip] svg { flex-shrink: 0; }
+
+.card-payment-actions {
+  display: grid;
+  gap: var(--t-space-sm);
+}
+
+@container (min-width: 18rem) {
+  .card-payment-actions {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .card-payment-actions .action-button {
+    padding-inline: var(--t-space-sm);
+    text-align: center;
+  }
 }
 
 .card-payment-amount {
@@ -1564,13 +1655,13 @@ body.modal-scroll-locked {
 }
 .selector-menu { --curve: var(--curve-card); }
 .history-suggestions > [role=option], .assisted-action, .action-button.compact, .field-control.compact, .segmented-control > :is([role=button], [role=radio]),
-.primary-nav [role=link], .calendar-day, .calendar-adjacent-day, .card-payment-option, .related-period, .status-badge, .calendar-detail-row.payment-link {
+.primary-nav [role=link], .calendar-day, .calendar-adjacent-day, .card-payment-option, .status-badge, .calendar-detail-row.payment-link {
   --curve: var(--curve-compact);
 }
 .history-suggestions, .history-suggestions > [role=option],
 .app-sidebar, .selector-menu, .is_AppCard, .auth-layout > div, .balance-summary section,
 .assisted-action, .action-button, .field-control, .is_AppField, .segmented-control, .segmented-control > :is([role=button], [role=radio]),
-.primary-nav [role=link], .calendar-day, .calendar-adjacent-day, .card-payment-option, .related-period, .status-badge, .calendar-detail-row.payment-link, [role=alert] {
+.primary-nav [role=link], .calendar-day, .calendar-adjacent-day, .card-payment-option, .status-badge, .calendar-detail-row.payment-link, [role=alert] {
   border-radius: var(--curve) !important;
   corner-shape: squircle;
 }
@@ -1713,7 +1804,7 @@ body.modal-scroll-locked {
     .selector-option { --curve: var(--curve-compact); }
     .action-button:not(.movement-launcher *), .is_AppField:not(.field-control *), .field-control,
     .history-suggestions, .form-error, .calendar-day, .calendar-adjacent-day, .card-payment-option,
-    .search-select-input, .selector-option, .related-period, .status-badge, .calendar-detail-row.payment-link,
+    .search-select-input, .selector-option, .ui-tooltip-surface, .status-badge, .calendar-detail-row.payment-link,
     .balance-summary section, .is_AppCard, .auth-layout > div,
     .history-suggestions > [role=option],
     .selector-menu, .segmented-control, .segmented-control > [role=radio], .assisted-action, .modal-layer .modal-panel,
@@ -1978,17 +2069,6 @@ body.modal-scroll-locked {
   color: inherit;
   text-decoration: none;
 }
-.related-period {
-  color: var(--textSecondary);
-  background: transparent;
-  border: 0;
-  font: inherit;
-  text-align: start;
-  padding: 0;
-  cursor: pointer;
-  transition: var(--ui-transition);
-}
-.related-period > * { min-height: var(--t-space-11); }
 .payment-period { flex-shrink: 0; }
 .payment-link:hover { background-color: var(--surfaceHover); }
 .payment-link:focus-visible { outline: 2px solid var(--tint); outline-offset: -2px; }
@@ -2024,8 +2104,11 @@ body.modal-scroll-locked {
 
 /* Resumen: cada columna conserva su posición aunque cambien el estado y el mínimo. */
 .upcoming-payments { container: upcoming / inline-size; }
-.upcoming-payments .payment-link + .payment-link { border-top: 1px solid var(--border); }
+.upcoming-payments .upcoming-row + :is(.upcoming-row, .accordion) { border-top: 1px solid var(--border); }
+.upcoming-row .payment-link::after { content: ""; position: absolute; inset: 0; }
+.upcoming-row:has(.payment-link:hover) { background: var(--surfaceHover); }
 .upcoming-row {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) minmax(132px, .8fr) minmax(140px, 1fr) auto;
   grid-template-areas: "icon card due status amount arrow";
@@ -2040,7 +2123,7 @@ body.modal-scroll-locked {
 .upcoming-card { grid-area: card; align-self: start; line-height: 20px; overflow-wrap: anywhere; }
 .upcoming-due { grid-area: due; font-size: 13px; font-weight: 600; }
 .upcoming-row[data-late=true] time { color: var(--expense); }
-.upcoming-row .status-badge { grid-area: status; justify-self: start; }
+.upcoming-row > .ui-tooltip { grid-area: status; justify-self: start; }
 .upcoming-action { position: absolute; clip-path: inset(50%); white-space: nowrap; }
 .upcoming-amount {
   grid-area: amount;
@@ -2066,7 +2149,7 @@ body.modal-scroll-locked {
     padding: var(--t-space-md);
     column-gap: var(--t-space-sm);
   }
-  .upcoming-row .status-badge { justify-self: end; }
+  .upcoming-row > .ui-tooltip { justify-self: end; }
   .upcoming-due { font-size: 12px; }
   .upcoming-amount { font-size: 16px; }
 }

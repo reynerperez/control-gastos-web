@@ -146,11 +146,11 @@ export function TransactionDetailContent({
   }
 
   const lockButton = transaction.operation && transaction.operation.transactions.length > 1 ? (
-    <IconButton icon="create-outline" color="$text" onPress={() => openTransactionForm(transaction.id)} ariaLabel="Editar operación y pagos" />
+    <IconButton icon="create-outline" onPress={() => openTransactionForm(transaction.id)} ariaLabel="Editar operación y pagos" />
   ) : (
     <IconButton
       icon={edit.unlocked ? 'lock-open' : 'lock-closed'}
-      color={edit.unlocked ? palette.primary : '$text'}
+      color={edit.unlocked ? palette.primary : palette.text}
       onPress={toggleLock}
       ariaLabel={edit.unlocked ? 'Bloquear edición' : 'Desbloquear edición'}
     />

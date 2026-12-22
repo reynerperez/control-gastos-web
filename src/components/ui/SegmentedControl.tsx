@@ -1,3 +1,4 @@
+import { useSelectionMotion } from '@/hooks/useSelectionMotion'
 import { buttonKeys } from '@/utils/buttonKeys'
 import { Text, XStack } from 'tamagui'
 
@@ -16,8 +17,10 @@ export function SegmentedControl<Value extends string>({
   value: Value
   onChange: (value: Value) => void
 }) {
+  const group = useSelectionMotion(value)
   return (
     <XStack
+      ref={group}
       className="segmented-control"
       role="group"
       aria-label={label}

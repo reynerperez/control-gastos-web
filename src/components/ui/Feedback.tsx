@@ -1,6 +1,8 @@
 import { FeedbackContext } from '@/hooks/useFeedback'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { AppIcon } from './Icon'
+
+const noticeDuration = 3500
 
 type Notice = { id: number; message: string }
 
@@ -13,7 +15,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!notice) return
-    const timer = window.setTimeout(() => setNotice(null), 3500)
+    const timer = window.setTimeout(() => setNotice(null), noticeDuration)
     return () => window.clearTimeout(timer)
   }, [notice])
 
@@ -21,7 +23,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     <FeedbackContext.Provider value={notify}>
       {children}
       <div className="ui-notice" role="status" aria-atomic="true">
-        {notice && <div key={notice.id}>
+        {notice && <div key={notice.id} style={{ '--notice-duration': noticeDuration + 'ms' } as CSSProperties}>
           <AppIcon name="checkmark-circle" size={22} color="currentColor" />
           {notice.message}
         </div>}

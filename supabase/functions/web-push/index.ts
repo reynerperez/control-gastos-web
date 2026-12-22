@@ -5,6 +5,7 @@ import webPush from 'npm:web-push@3.6.7'
 
 import type { CardStatement, Operation, OperationPayment, PaymentMethod, RecurringCharge, Transaction } from '@/types'
 import { daysBetween, parseISODate } from '@/utils/bankingDates'
+import { closingReminder } from '@/utils/closingReminder'
 import { getBestCreditCard } from '@/utils/creditCardRecommendation'
 import { toISODate } from '@/utils/format'
 import { getCardPaymentPeriods } from '@/utils/upcomingCardPayments'
@@ -201,6 +202,9 @@ async function runPayments(
   const transactions = rows.map(({ operation, ...payment }) => ({ ...operation, ...payment } as Transaction))
   const periods = getCardPaymentPeriods({ paymentMethods, transactions, recurringCharges, cardStatements, holidays, today })
   for (const period of periods) {
+    const reminder = closingReminder(household.id, household.local_day, period)
+    if (reminder) await distribute(subscriptions, reminder, vapid, reminder.tag)
+
     const daysUntilDue = daysBetween(today, period.dueDate)
     if (period.remaining <= 0 || (daysUntilDue !== 0 && daysUntilDue !== 1)) continue
     const eventKey = `payment:${household.id}:${period.card.id}:${toISODate(period.closingDate)}:${daysUntilDue}`

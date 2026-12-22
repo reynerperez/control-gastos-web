@@ -2,7 +2,7 @@ import { palette, getPaymentMethodColor } from '@/constants/webTheme'
 import { useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { cardPaymentLink, paymentPeriodLabel } from '@/utils/cardPaymentLinks'
+import { paymentPeriodLabel } from '@/utils/cardPaymentLinks'
 import { createPortal } from 'react-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -28,10 +28,10 @@ import { useData } from '@/hooks/useData'
 import type { CardPayment, PaymentMethod } from '@/types'
 import { normalizeAmountInput } from '@/utils/amountInput'
 import { getCardStatementTotals } from '@/utils/cardStatementAmounts'
-import { clampDay, daysBetween, parseISODate } from '@/utils/bankingDates'
+import { addDays, clampDay, daysBetween, parseISODate } from '@/utils/bankingDates'
 import type { CommitmentOrder } from '@/utils/commitmentFilters'
 import { createUuid } from '@/utils/createUuid'
-import { getStatementPeriod, nextDueDate } from '@/utils/creditCardRecommendation'
+import { getStatementPeriod, nextClosingDate, nextDueDate } from '@/utils/creditCardRecommendation'
 import { formatCurrency, formatDateLabel, toISODate } from '@/utils/format'
 import { formatPaymentMethodName, getPaymentMethodIcon, isFinancedPaymentMethod } from '@/utils/paymentMethod'
 import { getCardPaymentPeriods, type CardPaymentPeriod } from '@/utils/upcomingCardPayments'
@@ -168,7 +168,7 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
   )
 
   return (
-    <YStack gap="$lg">
+    <YStack className="card-payments" gap="$lg">
       <XStack alignItems="center" justifyContent="space-between" gap="$sm" flexWrap="wrap">
         <Text {...TYPO.section} color="$text">Mis tarjetas</Text>
         {hasCards && (
@@ -184,10 +184,15 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
         </Card>
       )}
       <div className="card-payment-grid">
-        {groups.map(({ main, upcoming, pending, previous, others }) => {
+        {groups.map(({ main, upcoming, pending, previous }) => {
           const { card } = main
           const closed = main !== upcoming
           const color = getPaymentMethodColor(card.type)
+          const canPay = closed && !main.financed && main.remaining > 0
+          // El corte de hoy ya forma parte de los periodos cerrados.
+          const nextCut = !previous && card.closing_day != null
+            ? nextClosingDate(addDays(today, 1), card.closing_day) : null
+          const daysToCut = nextCut && daysBetween(today, nextCut)
           return (
             <Card key={card.id} gap="$md" className="card-payment-tile">
               <XStack gap="$sm" alignItems="center">
@@ -199,20 +204,28 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
                 <PeriodStatus period={main} today={today} />
               </XStack>
               <PeriodRow today={today} period={main} onEdit={setEditor} summary />
-              {closed && !main.financed && main.remaining > 0 && (
-                <PeriodAction period={main} onEdit={setEditor} />
-              )}
-              {(previous || (closed && upcoming)) && (
-                <YStack borderTopWidth={1} borderColor="$border" paddingTop="$xs">
-                  {previous && <RelatedPeriodLink period={previous} today={today} />}
-                  {closed && upcoming && <RelatedPeriodLink period={upcoming} today={today} />}
+              {(previous || nextCut || (closed && upcoming)) && (
+                <YStack borderTopWidth={1} borderColor="$border" paddingTop="$md" gap="$sm">
+                  {previous && <RelatedPeriodSummary pendingCount={pending.length} period={previous} today={today} />}
+                  {closed && upcoming && <RelatedPeriodSummary period={upcoming} today={today} />}
+                  {nextCut && (
+                    <XStack alignItems="center" justifyContent="space-between" gap="$sm" flexWrap="wrap">
+                      <YStack gap="$xs">
+                        <Text fontSize={13} color="$text" fontWeight="600">Próximo corte</Text>
+                        <Text fontSize={12} color="$textSecondary">
+                          {daysToCut === 1 ? 'Mañana' : `En ${daysToCut} días`}
+                        </Text>
+                      </YStack>
+                      <Text fontSize={14} color="$text" fontWeight="700">{formatDateLabel(toISODate(nextCut))}</Text>
+                    </XStack>
+                  )}
                 </YStack>
               )}
-              {(closed || others.length > 0) && (
-                <Button title={pending.length > 1 ? `Pendientes e historial · ${pending.length}` : others.length ? `Detalle e historial · ${others.length + Number(closed)}` : 'Ver detalle'}
-                  variant="ghost" ariaLabel={`Ver detalle de ${formatPaymentMethodName(card)}`}
+              <div className="card-payment-actions">
+                {canPay && <PeriodAction period={main} onEdit={setEditor} />}
+                <Button title="Ver detalle" variant="secondary" ariaLabel={`Ver detalle de ${formatPaymentMethodName(card)}`}
                   onPress={() => setPeriodsCardId(card.id)} />
-              )}
+              </div>
             </Card>
           )
         })}
@@ -295,18 +308,15 @@ function PeriodHistory({ title, periods, today, onEdit }: {
   )
 }
 
-function RelatedPeriodLink({ period, today }: { period: CardPaymentPeriod; today: Date }) {
-  const { card, closingDate, dueDate, minimumRemaining, remaining } = period
+function RelatedPeriodSummary({ period, today, pendingCount }: { period: CardPaymentPeriod; today: Date; pendingCount?: number }) {
+  const { closingDate, dueDate, minimumRemaining, remaining } = period
   const open = closingDate > today
   const late = dueDate < today && minimumRemaining !== 0
   const label = period.financed ? 'Saldo financiado' : open ? 'Consumo en curso' : late ? 'Pago anterior vencido' : 'Saldo anterior'
-  const amount = formatCurrency(remaining)
+  const count = pendingCount ? ` · ${pendingCount}\u00a0pendiente${pendingCount === 1 ? '' : 's'}` : ''
   return (
-    <Link className="payment-link related-period" to={cardPaymentLink(card.id, closingDate)}
-      aria-label={`${label} de ${formatPaymentMethodName(card)}, ${amount}, corte del ${formatDateLabel(toISODate(closingDate))}`}>
-      <PaymentPeriodSummary label={label} amount={remaining} late={late}
-        hint={open ? undefined : `${late ? 'Venció el' : 'Fecha límite ·'} ${formatDateLabel(toISODate(dueDate))}`} />
-    </Link>
+    <PaymentPeriodSummary label={label + count} amount={remaining} late={late}
+      hint={open ? undefined : `${late ? 'Venció el' : 'Fecha límite ·'} ${formatDateLabel(toISODate(dueDate))}`} />
   )
 }
 
@@ -354,12 +364,15 @@ function PeriodRow({ period, onEdit, summary = false, expanded, latest, today }:
   const days = daysBetween(today, dueDate)
   const due = formatDateLabel(toISODate(dueDate))
   const closing = formatDateLabel(toISODate(closingDate))
+  const lastPayment = summary && settled && statement?.payments.reduce(
+    (latest, payment) => payment.paid_on > latest ? payment.paid_on : latest, ''
+  )
   const progress = total ? Math.min(100, 100 * paid / total) : 0
   const label = period.financed ? 'Saldo financiado' : open ? 'Consumo actual' : settled ? (paid ? 'Total pagado' : 'Sin saldo') : !statement ? 'Total estimado' : 'Saldo pendiente'
   const timing = !statement ? 'Fecha límite estimada' : overdue ? 'Venció' : days < 0 ? 'Fecha límite'
     : days === 0 ? 'Vence hoy' : days === 1 ? 'Vence mañana' : 'Vence'
   return (
-    <YStack className={expanded ? undefined : 'payment-period'} gap="$md">
+    <YStack className={expanded ? undefined : 'payment-period'} flexGrow={summary ? 1 : 0} gap={summary ? '$sm' : '$md'}>
       {!expanded && <YStack gap="$xs">
         <XStack alignItems="center" justifyContent="space-between" gap="$xs">
           {latest ? <Text fontSize={16} color="$text" fontWeight="700">Último corte</Text>
@@ -370,7 +383,7 @@ function PeriodRow({ period, onEdit, summary = false, expanded, latest, today }:
         <Text className="card-payment-amount" color={settled ? '$income' : '$text'} fontWeight="800">
           {formatCurrency(settled ? paid : remaining)}
         </Text>
-        <CardPaymentDates card={period.card} closingDate={closingDate} startDate={period.period?.startDate} />
+        {!summary && <CardPaymentDates card={period.card} closingDate={closingDate} startDate={period.period?.startDate} />}
         {open ? (
           <Text color="$textSecondary" fontSize={13}>Estimado para el próximo corte. Aún puede cambiar.</Text>
         ) : !settled && (
@@ -378,10 +391,20 @@ function PeriodRow({ period, onEdit, summary = false, expanded, latest, today }:
             {timing} · {due}{days > 1 ? ` · en ${days} días` : ''}
           </Text>
         )}
+        {lastPayment && <Text color="$income" fontWeight="600" fontSize={13}>Último pago · {formatDateLabel(lastPayment)}</Text>}
+        {summary && <CardPaymentDates card={period.card} closingDate={closingDate} startDate={period.period?.startDate} />}
       </YStack>}
       {paid > 0 && total > 0 && (
         <YStack gap="$sm">
           <ProgressBar progress={progress / 100} color={settled ? palette.incomeAccent : palette.brand} />
+          {summary && settled && statement && (
+            <XStack justifyContent="space-between" gap="$xs">
+              <Text fontSize={13} color="$textSecondary">
+                {statement.payments.length === 1 ? '1 pago registrado' : `${statement.payments.length} pagos registrados`}
+              </Text>
+              <Text fontSize={13} color="$income" fontWeight="700">100%</Text>
+            </XStack>
+          )}
           {!settled && (
             <XStack justifyContent="space-between" flexWrap="wrap" gap="$xs">
               <Text fontSize={13} color="$textSecondary">Pagaste {formatCurrency(paid)} de {formatCurrency(total)}</Text>
@@ -391,6 +414,7 @@ function PeriodRow({ period, onEdit, summary = false, expanded, latest, today }:
         </YStack>
       )}
       {statement?.minimum_payment != null && (!summary || (!settled && minimumRemaining !== 0)) && (
+        summary ? <PaymentPeriodSummary label="Mínimo restante" amount={minimumRemaining ?? statement.minimum_payment} /> :
         <Text fontSize={13} color="$textSecondary">
           {minimumRemaining === 0 ? 'Mínimo cubierto' : 'Mínimo restante'} · {formatCurrency(minimumRemaining || statement.minimum_payment)}
         </Text>

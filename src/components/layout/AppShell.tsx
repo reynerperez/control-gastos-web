@@ -1,3 +1,4 @@
+import { useSelectionMotion } from '@/hooks/useSelectionMotion'
 import { palette } from '@/constants/webTheme'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -84,6 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const page = PAGE_TITLES.find((item) => item.match(location.pathname)) ?? PAGE_TITLES[0]
   const currentPath = location.pathname.replace(/\/$/, '') || '/'
+  const navigation = useSelectionMotion(currentPath)
   const isMore = currentPath === moreItem.to
 
   function navigateTo(path: string) {
@@ -126,7 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </XStack>
 
         {/* Navegación */}
-        <XStack className="primary-nav" gap="$xs" paddingHorizontal="$md" paddingBottom="$md" $gtSm={{ flexDirection: 'column', paddingBottom: 0 }}>
+        <XStack ref={navigation} className="primary-nav" gap="$xs" paddingHorizontal="$md" paddingBottom="$md" $gtSm={{ flexDirection: 'column', paddingBottom: 0 }}>
           {[...NAV_ITEMS, ...secondaryItems, moreItem].map((item) => {
             const active =
               item === moreItem ? location.pathname === '/mas' || mobileMoreItems.some(i => location.pathname.startsWith(i.to)) : item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
@@ -222,7 +224,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           paddingVertical="$md"
           backgroundColor="$background">
           <YStack flex={1} minWidth={0}>
-            <Text className="page-title" fontSize={24} fontWeight="700" color="$text" numberOfLines={1}>
+            <Text key={page.title} className="page-title" fontSize={24} fontWeight="700" color="$text" numberOfLines={1}>
               {page.title}
             </Text>
           </YStack>

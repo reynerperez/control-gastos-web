@@ -15,11 +15,14 @@ export function PairHeader({ pair, open, toggle, label }: {
   pair: DuplicatePair; open: boolean; toggle: () => void; label: string
 }) {
   return (
-    <button type="button" className="pair-header ui-press" aria-expanded={open}
-      title={pair.reasons.join(' · ')} aria-description={[label, ...pair.reasons].join(', ')}
-      aria-label={open ? 'Cerrar comparación' : 'Comparar'} onClick={toggle}>
-      <StatusBadge label={label} tone={pair.level === 'confirm' ? 'warning' : 'info'} />
-      <span>{open ? 'Contraer' : 'Comparar'}<AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={16} color="currentColor" /></span>
-    </button>
+    <div className="pair-controls">
+      <StatusBadge label={label} tone={pair.level === 'confirm' ? 'warning' : 'info'}
+        description={`La puntuación indica cuánto se parecen los movimientos. ${pair.reasons.join(' · ')}`} />
+      <button type="button" className="pair-header ui-press" aria-expanded={open}
+        aria-description={[label, ...pair.reasons].join(', ')}
+        aria-label={open ? 'Cerrar comparación' : 'Comparar'} onClick={toggle}>
+        <span>{open ? 'Contraer' : 'Comparar'}<AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={16} color="currentColor" /></span>
+      </button>
+    </div>
   )
 }

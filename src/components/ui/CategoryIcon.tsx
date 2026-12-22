@@ -77,7 +77,7 @@ export function CategoryIcon({ icon, color, size = 44, categories }: Props) {
 
 export function IconButton({
   icon,
-  color = '$text',
+  color = palette.text,
   size = 20,
   onPress,
   ariaLabel,

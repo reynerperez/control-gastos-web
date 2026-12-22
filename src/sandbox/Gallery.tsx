@@ -1,5 +1,11 @@
+import { MovementFilterOptions } from '@/components/filters/MovementFilterOptions'
+import { PeriodPickerModal } from '@/components/modals/PeriodPickerModal'
+import { ActionsMenu } from '@/components/ui/ActionsMenu'
+import { MonthSelector } from '@/components/ui/MonthSelector'
+import { FiltersProvider } from '@/contexts/FiltersContext'
+import { PeriodProvider } from '@/contexts/PeriodContext'
 import { ActionRow } from '@/components/ui/ActionRow'
-import { StatusBadge } from '@/components/ui/StatusBadge'
+import { PaymentStatus } from '@/components/commitments/PaymentStatus'
 import { Metric } from '@/components/ui/Metric'
 import { useFeedback } from '@/hooks/useFeedback'
 import { HistoryEntry } from '@/components/commitments/HistoryEntry'
@@ -33,8 +39,8 @@ const states = [
 ] as const
 const surfaces = { form: 'Formulario adaptable', confirm: 'Diálogo centrado', panel: 'Panel lateral' }
 const periods = [
-  { label: 'Pago anterior vencido', amount: 1350, hint: 'Venció el 6 nov 2026', late: true, dates: '2 oct – 1 nov 2026' },
-  { label: 'Consumo en curso', amount: 283, dates: '2 dic 2026 – 1 ene 2027' },
+  { label: 'Pago anterior vencido', amount: 1350, hint: 'Venció el 6 nov 2026', late: true },
+  { label: 'Consumo en curso', amount: 283 },
 ]
 type Surface = keyof typeof surfaces
 type Overlay = { scheme: Scheme; kind: Surface }
@@ -63,7 +69,8 @@ function ExampleOverlay({ overlay, close }: { overlay: Overlay; close: () => voi
 }
 
 export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }) {
-  const [period, setPeriod] = useState<{ scheme: Scheme; index: number } | null>(null)
+  const [picker, setPicker] = useState<Scheme | null>(null)
+  const [slice, setSlice] = useState(-1)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [size, setSize] = useState<'sm' | 'md'>('md')
   const [state, setState] = useState<typeof states[number]['key']>('ready')
@@ -102,8 +109,8 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
                 {Math.round(100 * credited / total)}%
               </Text>
             </XStack>
-            <XStack alignItems="center" gap="$xs">
-              <StatusBadge tone={settled ? 'success' : 'warning'} label={settled ? 'Pagado' : 'Por pagar'} />
+            <XStack alignItems="center" justifyContent="flex-end" gap="$xs">
+              <PaymentStatus confirmed open={false} overdue={false} minimumRemaining={null} settled={settled} paid={credited} />
             </XStack>
             <ProgressBar progress={credited / total} color={settled ? colors.incomeAccent : colors.brand} />
             <SegmentedControl label="Importe del abono" value={installment} onChange={setInstallment}
@@ -123,7 +130,7 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
               <Text color="$textSecondary">Abonos registrados · {formatCurrency(credited)}</Text>
             </YStack>}
           </Card>
-          <div className="lab-caption">Datos simulados. Restablecer devuelve el saldo inicial.</div>
+          <div className="lab-caption">Pasa el cursor sobre el estado, enfócalo con Tab o tócalo para leer la ayuda. Restablecer devuelve el saldo inicial.</div>
         </>
       }
       case 'inicio':
@@ -175,6 +182,31 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
           <SectionLabel>Campo deshabilitado</SectionLabel>
           <TextInput aria-label="Moneda" disabled value="MXN" />
         </YStack>
+      case 'periodos':
+        return <>
+          <SectionLabel>Periodo compartido</SectionLabel>
+          <MonthSelector onOpenPicker={() => setPicker(scheme)} />
+          <Text {...TYPO.caption} color="$textSecondary">
+            Usa las flechas para cambiar de mes. Pulsa el centro para elegir un año, un rango o todo el historial.
+          </Text>
+          <Card className="lab-card" gap="$md">
+            <MovementFilterOptions />
+            <Text {...TYPO.caption} color="$textSecondary">
+              El desglose solo aplica a gastos. Al elegir Ingresos se desactiva el filtro Pendientes.
+            </Text>
+          </Card>
+          <XStack alignItems="center" justifyContent="space-between" gap="$sm">
+            <Text {...TYPO.cardTitle} color="$text">Acciones de movimientos</Text>
+            <ActionsMenu label="Acciones de movimientos" actions={[
+              { title: 'Exportar', icon: 'download-outline', subtitle: 'Sin movimientos para exportar', disabled: true, onPress: () => {} },
+              { title: 'Duplicados', icon: 'copy-outline', subtitle: 'Comparar coincidencias', onPress: () => setAction('Duplicados') },
+              { title: 'Papelera', icon: 'trash-outline', subtitle: 'Recuperar movimientos', onPress: () => setAction('Papelera') },
+            ]} />
+          </XStack>
+          <Text {...TYPO.caption} color="$textSecondary" role="status">
+            {action ? 'Acción simulada · ' + action : 'En escritorio usa ↑ y ↓ para recorrer las acciones disponibles. En móvil se abre una hoja inferior.'}
+          </Text>
+        </>
       case 'tarjetas':
         return <>
           <label className="lab-check"><input type="checkbox" checked={long} onChange={event => setLong(event.target.checked)} />Contenido largo</label>
@@ -185,16 +217,8 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
           </Card>
           <Card className="lab-card" gap="$xs">
             <SectionLabel>Pagos de tarjeta</SectionLabel>
-            {periods.map((item, index) => (
-              <button type="button" key={item.label} className="payment-link related-period"
-                onClick={() => setPeriod({ scheme, index })}>
-                <PaymentPeriodSummary {...item} />
-              </button>
-            ))}
+            {periods.map(item => <PaymentPeriodSummary key={item.label} {...item} />)}
           </Card>
-          <Text fontSize={13} color="$textSecondary">
-            Cada fila abre su periodo en un panel lateral. El foco y el fondo al pasar el cursor siguen la curva compacta.
-          </Text>
           <SectionLabel>Historial de cortes</SectionLabel>
           <Card className="lab-card payment-history" noPadding overflow="hidden">
             <HistoryEntry dates="2 oct – 1 nov 2026" amount={long ? 123456789.15 : 1350}
@@ -217,18 +241,32 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
             </YStack>
           </CollapsibleGroup>
         </>
-      case 'indicadores':
+      case 'indicadores': {
+        const data = [
+          { label: 'Comida', value: progress * 6, color: colors.primary },
+          { label: 'Transporte', value: progress * 4, color: colors.warning },
+        ]
+        const selected = data[slice]
         return <>
           <label className="lab-slider">Presupuesto utilizado · {progress}%
-            <input type="range" min="0" max="125" value={progress} onChange={event => setProgress(Number(event.target.value))} />
+            <input type="range" min="0" max="125" value={progress} onChange={event => {
+              const value = Number(event.target.value)
+              setProgress(value)
+              if (!value) setSlice(-1)
+            }} />
           </label>
           <Card className="lab-card" gap="$lg" alignItems="center">
-            <DonutChart size={160} strokeWidth={18} centerLabel="Gastos" centerValue={formatCurrency(progress * 10)}
-              data={[{ label: 'Comida', value: progress * 6, color: colors.primary }, { label: 'Transporte', value: progress * 4, color: colors.warning }]} />
+            <DonutChart size={160} strokeWidth={18} data={data} activeIndex={slice}
+              centerLabel={selected?.label ?? 'Total de gastos'} centerValue={formatCurrency(selected?.value ?? progress * 10)}
+              onSelect={index => setSlice(index === slice ? -1 : index)} />
+            <Text {...TYPO.caption} color="$textSecondary">
+              {progress ? 'Selecciona un segmento para ver su importe. Vuelve a pulsarlo para ver el total.' : 'Sin gastos registrados'}
+            </Text>
             <ProgressBar progress={progress / 100} color={colors.primary} />
             <Text color={progress > 100 ? '$expense' : '$textSecondary'}>{progress > 100 ? 'Presupuesto excedido' : 'Dentro del presupuesto'}</Text>
           </Card>
         </>
+      }
       case 'superficies':
         return <Card className="lab-card" gap="$md">
           {(Object.keys(surfaces) as Surface[]).map(kind => <Button key={kind} variant={kind === 'form' ? 'primary' : 'secondary'}
@@ -240,7 +278,7 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
     }
   }
 
-  return <>
+  const gallery = <>
     <div className="lab-grid" data-page={page}>
       {themes.map(scheme => (
         <div className="lab-column" key={scheme}>
@@ -255,14 +293,11 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
         </div>
       ))}
     </div>
-    {period && <Theme name={period.scheme}>
-      <SidePeek title="Detalle del periodo" subtitle="Tarjeta de ejemplo" onClose={() => setPeriod(null)}>
-        <Text color="$textSecondary">{periods[period.index].label}</Text>
-        <Text {...TYPO.amountLarge} color="$text">{formatCurrency(periods[period.index].amount)}</Text>
-        <Text color="$textSecondary">{periods[period.index].dates}</Text>
-        {periods[period.index].hint && <Text color="$expense">{periods[period.index].hint}</Text>}
-      </SidePeek>
-    </Theme>}
+    {picker && <Theme name={picker}><PeriodPickerModal onClose={() => setPicker(null)} /></Theme>}
     {overlay && <ExampleOverlay overlay={overlay} close={() => setOverlay(null)} />}
   </>
+
+  return page === 'periodos'
+    ? <PeriodProvider><FiltersProvider>{gallery}</FiltersProvider></PeriodProvider>
+    : gallery
 }

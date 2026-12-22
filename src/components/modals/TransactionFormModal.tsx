@@ -365,7 +365,11 @@ function TransactionFormDialog({ transactionId, onClose, onOpenBreakdown }: Omit
           {duplicate && previous && (
             <YStack role="alert" gap="$xs" padding="$sm" backgroundColor="$background">
               <XStack gap="$sm" alignItems="center" flexWrap="wrap" justifyContent="space-between">
-                <StatusBadge tone="warning" label={duplicate.level === 'confirm' ? 'Muy probable duplicado' : 'Posible duplicado'} />
+                <StatusBadge tone="warning"
+                  description={duplicate.level === 'confirm'
+                    ? 'Hay una coincidencia alta con un movimiento registrado. Revisa ambos antes de guardar.'
+                    : 'Este movimiento comparte datos con otro. Comprueba si corresponden a la misma operación.'}
+                  label={duplicate.level === 'confirm' ? 'Muy probable duplicado' : 'Posible duplicado'} />
                 {previous.transactions[0] && (
                   <a className="transaction-link duplicate-original" target="_blank" rel="noopener noreferrer"
                     href={`/movimientos/${previous.transactions[0].id}`} aria-label="Ver movimiento en otra pestaña">

@@ -20,6 +20,7 @@ import { toISODate } from '@/utils/format'
 type Props = {
   value: string
   onChange: (iso: string) => void
+  onValidityChange?: (valid: boolean) => void
   ariaLabel: string
   disabled?: boolean
   error?: boolean
@@ -55,6 +56,7 @@ const parseDisplay = (text: string): string | null => {
 export function DateField({
   value,
   onChange,
+  onValidityChange,
   ariaLabel,
   disabled = false,
   error = false,
@@ -70,6 +72,11 @@ export function DateField({
     setText(formatDisplay(value))
     setInvalid(false)
   }, [value])
+
+  // Durante una edición parcial el valor ISO todavía puede ser el anterior.
+  useEffect(() => {
+    onValidityChange?.(touch || !!parseDisplay(text))
+  }, [text, touch, onValidityChange])
 
   const commit = (nextText: string) => {
     setText(nextText)
@@ -149,10 +156,7 @@ export function DateField({
             onChangeText={(raw) => {
               // Pegar una fecha ISO directamente
               if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-                const iso = raw
-                setText(formatDisplay(iso))
-                setInvalid(false)
-                onChange(iso)
+                commit(formatDisplay(raw))
                 return
               }
               commit(maskDisplay(raw))
@@ -162,6 +166,7 @@ export function DateField({
             }}
             disabled={disabled}
             aria-label={ariaLabel}
+            aria-invalid={hasError}
             inputMode="numeric"
             autoComplete="off"
           />

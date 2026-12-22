@@ -10,7 +10,7 @@
     background-color var(--ui-control) ease, border-color var(--ui-control) ease,
     color var(--ui-control) ease, opacity var(--ui-control) ease,
     box-shadow var(--ui-control) ease, transform var(--ui-control) ease,
-    scale var(--ui-control) var(--ui-ease-out);
+    scale var(--ui-control) var(--ui-ease-out), translate var(--ui-control) var(--ui-ease-out);
 }
 
 /* Filas de preferencias y catálogos. La acción ocupa toda la superficie visible. */
@@ -87,6 +87,26 @@
 .ui-notice svg { flex-shrink: 0; }
 
 @media (prefers-reduced-motion: no-preference) {
+  .ui-tooltip [role=tooltip] {
+    transform-origin: top right;
+    transition: opacity var(--ui-reveal) ease-out, transform var(--ui-reveal) var(--ui-ease-out),
+      visibility 0s;
+  }
+
+  .ui-tooltip [role=tooltip][aria-hidden=true] {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--t-space-xs))) scale(.97);
+    transition: opacity var(--ui-control) ease, transform var(--ui-control) var(--ui-ease-out),
+      visibility 0s var(--ui-control), display var(--ui-control) allow-discrete, overlay var(--ui-control) allow-discrete;
+  }
+
+  @starting-style {
+    .ui-tooltip [role=tooltip]:popover-open {
+      opacity: 0;
+      transform: translateY(calc(-1 * var(--t-space-xs))) scale(.97);
+    }
+  }
+
   :where(.ui-press, .icon-button, .assisted-action, .action-row, .transaction-link, .payment-link,
     .calendar-adjacent-day, .calendar-filters label, .calendar-detail-row,
     .calendar-month-actions button, .calendar-detail-heading button, .calendar-empty button,
@@ -99,7 +119,7 @@
     transition: background-color var(--ui-control) ease, scale var(--ui-control) var(--ui-ease-out);
   }
 
-  :is(.ui-press, .action-button, .icon-button, .assisted-action, .segmented-control > [role=button],
+  :is(.ui-press, .action-button, .icon-button, .assisted-action, .segmented-control > :is([role=button], [role=radio]),
     .primary-nav [role=link], .calendar-month-actions button, .calendar-empty button,
     .calendar-detail-heading button, .calendar-filters label, .field-control[role=button],
     .month-selector [role=button]):active:not(:disabled, [aria-disabled=true], [aria-busy=true]) {
@@ -123,11 +143,11 @@
     animation: ui-fade var(--ui-reveal) ease-out;
   }
   .ui-reveal, .calendar-detail-groups, .calendar-empty, .accordion-body:not([hidden]),
-  .history-entry[open] .history-content, .form-error, .ui-notice > div {
+  .history-entry[open] .history-content, .form-error, .auth-layout > div, .page-title {
     animation: ui-reveal var(--ui-reveal) var(--ui-ease-out);
   }
   .ui-pulse, .calendar-day[aria-pressed=true] .calendar-day-number, .calendar-filters input:checked,
-  .primary-nav [aria-current=page] > svg, .segmented-control > [aria-pressed=true] > span,
+  .primary-nav [aria-current=page] > svg, .segmented-control > [aria-checked=true] > span,
   .card-payment-option input:checked, .status-badge[data-tone=success] svg, .ui-notice svg {
     animation: ui-pulse var(--ui-confirm) ease-out;
   }
@@ -180,7 +200,7 @@
 .duplicate-review .is_AppCard .is_Text { overflow-wrap: anywhere; }
 .duplicate-review .segmented-control > [role=button] { flex: 1; min-width: 0; padding-inline: var(--t-space-xs) !important; }
 .duplicate-review .segmented-control > [role=button] > span { text-align: center; }
-.pair-header { justify-content: space-between; width: 100%; }
+.pair-controls { display: flex; align-items: center; justify-content: space-between; gap: var(--t-space-xs); }
 .pair-header > span:last-child { display: inline-flex; align-items: center; gap: var(--t-space-xs); }
 .pair-header:hover > span:last-child, .review-link:hover { text-decoration: underline; }
 .pair-header:focus-visible { outline: 2px solid var(--tint); outline-offset: -2px; }
@@ -195,3 +215,88 @@
   text-decoration: none;
 }
 .duplicate-original:hover { text-decoration: underline; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* El indicador comparte el radio del control, incluso en la barra flotante. */
+  :is(.primary-nav, .segmented-control) > :is([aria-current=page], [aria-pressed=true]) {
+    position: relative;
+    isolation: isolate;
+    background-color: transparent !important;
+  }
+  :is(.primary-nav, .segmented-control) > :is([aria-current=page], [aria-pressed=true])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    corner-shape: inherit;
+    background: var(--primaryLight);
+    transform-origin: left center;
+  }
+  :is(.primary-nav, .segmented-control) > [data-sliding]::before {
+    animation: ui-slide var(--ui-reveal) var(--ui-ease-out);
+  }
+  :is(.primary-nav, .segmented-control) > div > :is(span, svg) {
+    transition: color var(--ui-control) ease;
+  }
+
+  .balance-summary strong.ui-fade, .filter-chip {
+    animation: ui-settle var(--ui-reveal) var(--ui-ease-out);
+  }
+  .selector-option[aria-selected=true] .selector-mark svg, .filter-option[aria-pressed=true] > span,
+  .period-months [aria-pressed=true] > span, .auth-layout img {
+    animation: ui-pulse var(--ui-confirm) ease-out;
+  }
+  .month-selector svg { transition: translate var(--ui-control) var(--ui-ease-out); }
+  .field-control:focus-within > svg:first-child { scale: 1.08; }
+  .field-control > svg:first-child, .movement-launcher > span,
+  .icon-button > svg, .filter-chip > svg:last-child, .selector-icon, .transaction-link > div {
+    transition: var(--ui-transition), rotate var(--ui-reveal) var(--ui-ease-out);
+  }
+  .movement-launcher:active > span { rotate: 90deg; scale: .86; }
+  .accordion-toggle:active .accordion-arrow, .icon-button:active > svg { scale: .85; }
+  @media (hover: hover) {
+    .icon-button:hover > svg, .selector-option:hover .selector-icon { scale: 1.1; }
+    .filter-chip:hover > svg:last-child, .sheet-header .icon-button:hover > svg { rotate: 90deg; }
+    .month-selector > [role=button]:first-child:hover svg { translate: calc(-1 * var(--t-space-xs)) 0; }
+    .month-selector > [role=button]:last-child:hover svg { translate: var(--t-space-xs) 0; }
+    .action-button[aria-disabled=false]:hover { translate: 0 -1px; }
+    .action-button[aria-disabled=false]:active { translate: none; }
+  }
+
+  /* El aviso conserva sus 3,5 segundos y sale antes de que React lo retire. */
+  .ui-notice > div {
+    animation: ui-notice-in var(--ui-confirm) var(--ui-ease-out),
+      ui-notice-out var(--ui-control) ease-in calc(var(--notice-duration) - var(--ui-control)) forwards;
+  }
+}
+
+@keyframes ui-slide {
+  from { transform: translate(var(--selection-x), var(--selection-y)) scaleX(var(--selection-scale)); }
+}
+@keyframes ui-settle {
+  from { opacity: .55; translate: 0 var(--t-space-xs); }
+  70% { translate: 0 -1px; }
+}
+@keyframes ui-notice-in {
+  from { opacity: 0; translate: 0 calc(-1 * var(--t-space-md)); scale: .96; }
+  65% { translate: 0 2px; }
+}
+@keyframes ui-notice-out {
+  to { opacity: 0; translate: 0 calc(-1 * var(--t-space-xs)); }
+}
+
+/* El botón mantiene su ancho durante el envío, también en pies de modal. */
+.action-button[aria-busy=true] { position: relative; }
+.action-button[aria-busy=true] > :is(span, svg) { visibility: hidden; }
+.action-spinner {
+  display: grid;
+  position: absolute;
+  inset: 0;
+  place-items: center;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .action-spinner { animation: ui-fade var(--ui-control) ease-out; }
+}

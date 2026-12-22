@@ -2,7 +2,7 @@ import { PaymentStatus } from '@/components/commitments/PaymentStatus'
 import { Metric } from '@/components/ui/Metric'
 import { buttonKeys } from '@/utils/buttonKeys'
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -10,11 +10,13 @@ import { cardPaymentLink, paymentPeriodLabel } from '@/utils/cardPaymentLinks'
 import { formatPaymentMethodName, isFinancedPaymentMethod } from '@/utils/paymentMethod'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { CollapsibleGroup } from '@/components/ui/CollapsibleGroup'
 import { CardRecommendation } from '@/components/dashboard/CardRecommendation'
 import { NotificationPrompt } from '@/components/dashboard/NotificationPrompt'
 import { BreakdownCount, MovementCategoryBadge } from '@/components/transaction/MovementSummary'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
-import { DonutChart, type DonutSlice } from '@/components/ui/DonutChart'
+import { CategoryChart, SpendingInsights } from '@/components/dashboard/SpendingInsights'
+import { compareExpenses, summarizePeriod } from '@/utils/dashboardInsights'
 import { AppIcon } from '@/components/ui/Icon'
 import { MonthSelector } from '@/components/ui/MonthSelector'
 import { ProgressBar } from '@/components/ui/ProgressBar'
@@ -32,10 +34,7 @@ import {
   toISODate,
   toMonthKey,
 } from '@/utils/format'
-import {
-  groupOperationEntries,
-  getEntryCategoryAmounts,
-} from '@/utils/movementLedger'
+import { groupOperationEntries } from '@/utils/movementLedger'
 import { getMovementPresentation } from '@/utils/movementPresentation'
 import {
   getUpcomingCardPayments,
@@ -89,58 +88,23 @@ export default function DashboardScreen() {
     [ledgerEntries, bounds]
   )
 
-  const countedEntries = useMemo(
-    () => periodEntries.filter((entry) => entry.counted),
-    [periodEntries]
+  const summary = useMemo(() => summarizePeriod(periodEntries), [periodEntries])
+  const { income, expense, balance, categories } = summary
+  const comparison = useMemo(
+    () => compareExpenses(ledgerEntries, period.mode, bounds, today),
+    [ledgerEntries, period.mode, bounds, today]
   )
-
-  const { income, expense, balance, slices } = useMemo(() => {
-    let incomeTotal = 0
-    let expenseTotal = 0
-    const byCategory = new Map<string, { total: number; color: string; name: string }>()
-
-    for (const entry of countedEntries) {
-      if (entry.transaction.type === 'income') {
-        incomeTotal += entry.displayAmount
-        continue
-      }
-      for (const allocation of getEntryCategoryAmounts(entry)) {
-        expenseTotal += allocation.amount
-        const key = allocation.categoryId ?? 'none'
-        const existing = byCategory.get(key)
-        byCategory.set(key, {
-          total: (existing?.total ?? 0) + allocation.amount,
-          color: allocation.category?.color ?? palette.muted,
-          name: allocation.category?.name ?? 'Sin categoría',
-        })
-      }
-    }
-
-    const donutSlices: DonutSlice[] = Array.from(byCategory.values())
-      .sort((a, b) => b.total - a.total)
-      .map((entry) => ({ label: entry.name, value: entry.total, color: entry.color }))
-
-    return {
-      income: incomeTotal,
-      expense: expenseTotal,
-      balance: incomeTotal - expenseTotal,
-      slices: donutSlices,
-    }
-  }, [countedEntries])
+  const periodKey = [period.mode, bounds.start, bounds.end].join('/')
 
   const budgetProgress = useMemo(() => {
     return budgets
       .filter((budget) => budget.month === monthKey)
       .map((budget) => {
-        const spent = countedEntries
-          .filter((entry) => entry.transaction.type === 'expense')
-          .flatMap((entry) => getEntryCategoryAmounts(entry))
-          .filter((allocation) => allocation.categoryId === budget.category_id)
-          .reduce((sum, allocation) => sum + allocation.amount, 0)
+        const spent = categories.find(group => group.id === budget.category_id)?.value ?? 0
         return { budget, spent, progress: budget.amount > 0 ? spent / budget.amount : 0 }
       })
       .sort((a, b) => b.progress - a.progress)
-  }, [budgets, monthKey, countedEntries])
+  }, [budgets, monthKey, categories])
 
   const recentEntries = useMemo(() => groupOperationEntries(periodEntries).slice(0, 5), [periodEntries])
 
@@ -183,11 +147,13 @@ export default function DashboardScreen() {
         <Metric label="Gastos" amount={expense} tone="expense" icon="arrow-up" />
       </div>
 
+      {expense > 0 && <SpendingInsights key={periodKey} summary={summary} comparison={comparison} />}
+
       <CardRecommendation paymentMethods={paymentMethods} holidays={holidays} loading={loading} />
 
       {/* Próximos pagos de tarjetas */}
       {hasCreditCards && (
-        <UpcomingPaymentsSection payments={upcomingCardPayments} unavailable={cardStatementsError}
+        <UpcomingPaymentsSection today={today} payments={upcomingCardPayments} unavailable={cardStatementsError}
           onManage={() => navigate('/compromisos?vista=pagos')} />
       )}
 
@@ -198,7 +164,7 @@ export default function DashboardScreen() {
             Gastos por categoría
           </Text>
           <Card>
-            {slices.length === 0 ? (
+            {categories.length === 0 ? (
               <EmptyState
                 icon="pie-chart-outline"
                 text={
@@ -206,26 +172,7 @@ export default function DashboardScreen() {
                 }
               />
             ) : (
-              <XStack gap="$lg" alignItems="center" flexWrap="wrap">
-                <DonutChart
-                  data={slices}
-                  centerValue={formatCurrency(expense)}
-                  centerLabel="Total gastos"
-                />
-                <YStack flex={1} minWidth={200} gap="$sm">
-                  {slices.slice(0, 7).map((slice) => (
-                    <XStack key={slice.label} alignItems="center" gap="$sm">
-                      <YStack width={10} height={10} borderRadius="$full" backgroundColor={slice.color} />
-                      <Text flex={1} fontSize={13} color="$textSecondary" numberOfLines={1}>
-                        {slice.label}
-                      </Text>
-                      <Text fontSize={13} fontWeight="700" color="$text">
-                        {Math.round((slice.value / expense) * 100)}%
-                      </Text>
-                    </XStack>
-                  ))}
-                </YStack>
-              </XStack>
+              <CategoryChart key={periodKey} categories={categories} expense={expense} />
             )}
           </Card>
         </YStack>
@@ -439,11 +386,20 @@ export default function DashboardScreen() {
   )
 }
 
-function UpcomingPaymentsSection({ payments, unavailable, onManage }: {
+function UpcomingPaymentsSection({ today, payments, unavailable, onManage }: {
+  today: Date
   payments: UpcomingCardPayment[]
   unavailable: boolean
   onManage: () => void
 }) {
+  const [expanded, setExpanded] = useState(false)
+  const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1)
+  const visible = payments.filter(({ period }) => period.dueDate < nextMonth)
+  const future = payments.filter(({ period }) => period.dueDate >= nextMonth)
+  const renderPayment = (payment: UpcomingCardPayment) => (
+    <CardPaymentRow key={`${payment.card.id}:${payment.period.key}`} payment={payment} />
+  )
+
   return (
     <YStack gap="$md">
       <XStack gap="$sm" alignItems="center" justifyContent="space-between">
@@ -461,9 +417,14 @@ function UpcomingPaymentsSection({ payments, unavailable, onManage }: {
         </Card>
       ) : (
         <Card noPadding overflow="hidden" className="upcoming-payments">
-          {payments.map((payment) => (
-            <CardPaymentRow key={`${payment.card.id}:${payment.period.key}`} payment={payment} />
-          ))}
+          {visible.map(renderPayment)}
+          {future.length > 0 && (
+            <CollapsibleGroup title="Meses siguientes" toggleLabel="pagos de meses siguientes"
+              countLabel={future.length === 1 ? '1 pago' : `${future.length} pagos`}
+              expanded={expanded} onToggle={() => setExpanded(value => !value)}>
+              {future.map(renderPayment)}
+            </CollapsibleGroup>
+          )}
         </Card>
       )}
     </YStack>
@@ -483,29 +444,29 @@ function CardPaymentRow({ payment }: { payment: UpcomingCardPayment }) {
     ? formatCurrency(minimumRemaining) : null
 
   return (
-    <Link className="payment-link" to={cardPaymentLink(card.id, period.closingDate)}>
-      <div className="upcoming-row" data-late={late}>
-        <YStack className="upcoming-icon" width={32} height={32} borderRadius="$full"
-          alignItems="center" justifyContent="center" backgroundColor={translucent(methodColor, 13)}>
-          <AppIcon name="card" size={16} color={methodColor} />
-        </YStack>
-        <div className="upcoming-card">
+    <div className="upcoming-row" data-late={late}>
+      <YStack className="upcoming-icon" width={32} height={32} borderRadius="$full"
+        alignItems="center" justifyContent="center" backgroundColor={translucent(methodColor, 13)}>
+        <AppIcon name="card" size={16} color={methodColor} />
+      </YStack>
+      <div className="upcoming-card">
+        <Link className="payment-link" to={cardPaymentLink(card.id, period.closingDate)}>
           <strong><span className="upcoming-action">Ver periodo de </span>{name}</strong>
-          <small>{range}</small>
-        </div>
-        <div className="upcoming-due">
-          <time dateTime={toISODate(period.dueDate)}>{overdue ? 'Venció' : 'Vence'} el {due}</time>
-          <small>{formatDueHint(daysUntilDue)}{estimatedDate ? ' · Fecha estimada' : ''}</small>
-        </div>
-        <PaymentStatus open={pendingClosing} confirmed={payment.confirmed}
-          overdue={overdue} minimumRemaining={minimumRemaining} />
-        <div className="upcoming-amount">
-          <strong>{amount}</strong>
-          {minimum && <small>Mínimo {minimum}</small>}
-        </div>
-        <AppIcon name="chevron-forward" size={16} color={palette.muted} />
+        </Link>
+        <small>{range}</small>
       </div>
-    </Link>
+      <div className="upcoming-due">
+        <time dateTime={toISODate(period.dueDate)}>{overdue ? 'Venció' : 'Vence'} el {due}</time>
+        <small>{formatDueHint(daysUntilDue)}{estimatedDate ? ' · Fecha estimada' : ''}</small>
+      </div>
+      <PaymentStatus open={pendingClosing} confirmed={payment.confirmed}
+        overdue={overdue} minimumRemaining={minimumRemaining} />
+      <div className="upcoming-amount">
+        <strong>{amount}</strong>
+        {minimum && <small>Mínimo {minimum}</small>}
+      </div>
+      <AppIcon name="chevron-forward" size={16} color={palette.muted} />
+    </div>
   )
 }
 

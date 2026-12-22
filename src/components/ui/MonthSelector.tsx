@@ -4,21 +4,23 @@ import { Text, XStack, styled } from 'tamagui'
 
 import { BorderedXStack } from '@/components/ui/BorderedStack'
 import { AppIcon } from '@/components/ui/Icon'
-import { CONTROL_HEIGHT, CSS_TRANSITION } from '@/constants/ui'
+import { CONTROL_HEIGHT, CSS_TRANSITION, focusOutline } from '@/constants/ui'
 import { usePeriod } from '@/contexts/PeriodContext'
 
 const Container = styled(BorderedXStack, {
   alignItems: 'center',
   justifyContent: 'space-between',
   borderRadius: '$md',
-  paddingHorizontal: '$sm',
+  paddingHorizontal: '$xs',
   height: CONTROL_HEIGHT,
   backgroundColor: '$card',
   style: { transition: CSS_TRANSITION },
 })
 
 const Arrow = styled(XStack, {
-  padding: '$sm',
+  width: CONTROL_HEIGHT,
+  height: '100%',
+  focusVisibleStyle: focusOutline,
   alignItems: 'center',
   justifyContent: 'center',
   borderRadius: '$sm',
@@ -49,6 +51,13 @@ export function MonthSelector({ onOpenPicker }: { onOpenPicker: () => void }) {
 
       <XStack
         flex={1}
+        minWidth={0}
+        height="100%"
+        borderRadius="$sm"
+        focusVisibleStyle={focusOutline}
+        hoverStyle={{ backgroundColor: '$surfaceHover' }}
+        aria-haspopup="dialog"
+        aria-live="polite"
         alignItems="center"
         justifyContent="center"
         gap="$xs"
@@ -58,7 +67,7 @@ export function MonthSelector({ onOpenPicker }: { onOpenPicker: () => void }) {
         onPress={onOpenPicker}
         role="button"
         aria-label="Elegir periodo">
-        <Label key={label} className="ui-fade">{label}</Label>
+        <Label flexShrink={1} textAlign="center" numberOfLines={2} key={label} className="ui-fade">{label}</Label>
         <AppIcon name="chevron-down" size={14} color={palette.muted} />
       </XStack>
 

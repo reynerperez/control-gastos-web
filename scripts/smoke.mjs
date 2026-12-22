@@ -405,12 +405,12 @@ try {
   check('Ajustes: abre desde el perfil', await clickElement(byAriaLabel('Ajustes')))
   await waitFor('pantalla de ajustes', `document.body.innerText.includes('Configuración')`)
   check('Ajustes: perfil y accesos a secciones', await hasText('smoke@test.local', 'Cerrar sesión', 'Categorías', 'Métodos de pago', 'Espacio compartido', 'DevTools'))
-  check('Ajustes: preferencias de notificaciones', await hasText('Notificaciones', 'En este dispositivo', 'Recordatorios de pago', 'Cambio de tarjeta recomendada'))
+  check('Ajustes: preferencias de notificaciones', await hasText('Notificaciones', 'En este dispositivo', 'Recordatorios de corte y pago', 'Cambio de tarjeta recomendada'))
   check('Ajustes: preferencias deshabilitadas con notificaciones apagadas', await evaluate(`(() => {
     const control = (label) => document.querySelector('[role="switch"][aria-label="' + label + '"]')
     const master = control('Notificaciones en este dispositivo')
     return master?.getAttribute('aria-checked') === 'false' &&
-      ['Recordatorios de pago', 'Cambio de tarjeta recomendada'].every((label) => {
+      ['Recordatorios de corte y pago', 'Cambio de tarjeta recomendada'].every((label) => {
         const preference = control(label)
         return preference?.disabled || preference?.getAttribute('aria-disabled') === 'true'
       })
@@ -764,7 +764,7 @@ try {
       const cash = { id: 'smoke-cash', name: 'Efectivo', type: 'cash' }
       const card = { id: 'smoke-credit', name: 'Tarjeta de prueba', type: 'credit', closing_day: 15,
         grace_days: 5, grace_days_type: 'natural' }
-      const sameDayCards = location.pathname === '/calendario'
+      const sameDayCards = location.pathname === '/calendario' || location.search === '?pagos'
         ? ['Azul', 'Oro', 'Plata', 'Verde'].map(name => ({ ...card, id: 'smoke-' + name, name })) : []
       const historyReady = new Promise((resolve) => { window.releaseSmokeHistory = resolve })
       const estimated = { ...card, id: 'smoke-estimated', grace_days: 40, closing_day: 1, name: 'Tarjeta estimada' }
@@ -826,6 +826,14 @@ try {
           const previous = new Date(now.getFullYear(), now.getMonth() - 1, 15)
           const currentMonth = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0')].join('-')
           const closingDate = [previous.getFullYear(), String(previous.getMonth() + 1).padStart(2, '0'), '15'].join('-')
+          if (location.search === '?pagos') {
+            const next = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+            const nextMonth = [next.getFullYear(), String(next.getMonth() + 1).padStart(2, '0')].join('-')
+            return Response.json(sameDayCards.map((method, i) => ({
+              payment_method_id: method.id, closing_date: closingDate,
+              due_date: (i === 0 ? currentMonth : nextMonth) + '-12', amount_due: 120, payments: [],
+            })))
+          }
           if (options?.method === 'POST') {
             savedCut = { ...JSON.parse(options.body), payments: [] }
             return Response.json({ closing_date: savedCut.closing_date })
@@ -968,14 +976,39 @@ try {
   await waitFor('corte confirmado', `!!(${detail})`)
   check('Pagos: agrupa cuatro saldos pendientes sin desbordar el móvil', await evaluate(`
     document.body.innerText.split('Segunda tarjeta').length === 2 &&
-    (${detail}).textContent.includes('· 4') && document.documentElement.scrollWidth <= innerWidth
+    (${detail}).closest('.card-payment-tile').innerText.includes('Pago anterior vencido · 4\u00a0pendientes') && document.documentElement.scrollWidth <= innerWidth
   `))
-  check('Pagos: el último cierre es el principal y el vencido anterior tiene su propio enlace', await evaluate(`(() => {
+  check('Pagos: el último cierre es el principal y los saldos relacionados son informativos', await evaluate(`(() => {
     const tile = (${detail}).closest('.card-payment-tile')
-    const previous = tile.querySelector('a[aria-label^="Pago anterior vencido"]')
+    const summaries = ['Pago anterior vencido · 4\u00a0pendientes', 'Consumo en curso'].map(label =>
+      [...tile.querySelectorAll('span')].find(el => el.textContent === label))
     return tile.querySelector('.card-payment-amount').textContent === '$85.00' &&
-      previous?.innerText.includes('$89.00') && parseFloat(getComputedStyle(previous).borderTopLeftRadius) > 0 && previous.href.includes('tarjeta=smoke-second')
+      tile.innerText.includes('$89.00') &&
+      summaries.every(el => el && !el.closest('a, button, [role="link"], [role="button"]'))
   })()`))
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  await waitFor('tarjetas en columnas', "document.querySelector('.card-payment-grid').offsetWidth > 900")
+  check('Pagos: tarjetas de igual altura y accesos al detalle alineados', await evaluate(`(() => {
+    const tiles = [...document.querySelectorAll('.card-payment-tile')]
+    const heights = tiles.map(tile => tile.offsetHeight)
+    const buttons = [...document.querySelectorAll('.card-payment-actions [role="button"]')]
+    return tiles.length === 3 && buttons.length === 5 && new Set(heights).size === 1 &&
+      tiles.every(tile => tile.querySelector('[aria-label^="Ver detalle de"]').textContent === 'Ver detalle') &&
+      buttons.every(button => button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight) &&
+      tiles.some(tile => tile.innerText.includes('Próximo corte') && tile.innerText.includes('1 pago registrado')) &&
+      new Set(buttons.map(button => button.getBoundingClientRect().bottom)).size === 1 &&
+      tiles.every(tile => tile.scrollWidth <= tile.clientWidth && tile.scrollHeight <= tile.clientHeight)
+  })()`))
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 600, deviceScaleFactor: 2, mobile: true })
+  await waitFor('tarjetas en una columna', "document.querySelector('.card-payment-grid').offsetWidth <= 390")
+  const statusHelp = byAriaLabel('Estado: Por revisar')
+  await evaluate(`(${statusHelp}).scrollIntoView({ block: 'center' })`)
+  await clickElement(statusHelp)
+  check('Pagos: explica el estado al tocar la etiqueta', await evaluate(`
+    document.querySelector('.ui-tooltip [role="tooltip"][aria-hidden="false"]')?.innerText.includes('Falta confirmar el corte')
+  `))
+  await escapeKey()
+  await waitFor('cerrar ayuda de estado', `!document.querySelector('.ui-tooltip [role="tooltip"][aria-hidden="false"]')`)
   const confirmCut = byAriaLabel('Confirmar corte de Tarjeta estimada')
   const firstPayment = byAriaLabel('Registrar pago de Tarjeta estimada')
   await waitFor('estimación del primer corte', `!!(${confirmCut})`)
@@ -988,7 +1021,7 @@ try {
   check('Pagos: omite cortes estimados de años anteriores y conserva el historial confirmado', await evaluate(`
     (${byAriaLabel('Ver detalle de Tarjeta estimada')}).textContent === 'Ver detalle' &&
     !(${confirmCut}).closest('.card-payment-tile').innerText.includes('$780.00') &&
-    (${detail}).textContent.includes('· 4')
+    (${detail}).closest('.card-payment-tile').innerText.includes('Pago anterior vencido · 4\u00a0pendientes')
   `))
   await clickElement(confirmCut)
   const saveCut = byAriaLabel('Guardar corte')
@@ -1180,6 +1213,15 @@ try {
     (${review}).innerText.includes('1 par por revisar') && !(${review}).innerText.includes('Librería') &&
     (${byAriaLabel('Vista actual')}).getAttribute('aria-pressed') === 'true'
   `))
+  await clickElement(`(${review}).querySelector('.ui-tooltip button')`)
+  check('Duplicados: la ayuda no expande el par', await evaluate(`
+    !!(${review}).querySelector('[role="tooltip"]:popover-open') &&
+    (${review}).querySelector('.pair-header').getAttribute('aria-expanded') === 'false'
+  `))
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  await waitFor('Escape solo cierra la ayuda', `!!(${review}) &&
+    getComputedStyle((${review}).querySelector('[role="tooltip"]')).display === 'none'`)
   await clickElement(byAriaLabel('Comparar'))
   check('Duplicados: muestra ambos originales y el desglose sin desbordar en móvil', await evaluate(`(() => {
     const panel = ${review}
@@ -1278,6 +1320,28 @@ try {
   check('Movimientos: +n también funciona con teclado', await evaluate(`
     (${ticketToggle}).getAttribute('aria-expanded') === 'false'
   `))
+
+  await send('Page.navigate', { url: `${BASE}/?pagos` })
+  await waitFor('datos de pagos en Resumen', '!!window.releaseSmokeHistory && location.search === "?pagos"')
+  await evaluate('window.releaseSmokeHistory()')
+  const expandPayments = byAriaLabel('Expandir pagos de meses siguientes')
+  const collapsePayments = byAriaLabel('Contraer pagos de meses siguientes')
+  const currentPayment = `document.querySelector('.upcoming-payments a[href*="tarjeta=smoke-Azul"]')`
+  const laterPayments = `document.querySelectorAll('.upcoming-payments .accordion a.payment-link').length`
+  await waitFor('pagos del mes y siguientes', `!!(${currentPayment}) && !!(${expandPayments})`)
+  await evaluate(`(${currentPayment}).scrollIntoView({ block: "center" })`)
+  await clickElement(`(${currentPayment}).closest('.upcoming-row').querySelector('.ui-tooltip button')`)
+  check('Resumen: la ayuda del estado no navega al periodo', await evaluate(`
+    location.search === '?pagos' && !!document.querySelector('.upcoming-row [role="tooltip"]:popover-open')
+  `))
+  await escapeKey()
+  check('Resumen: los pagos posteriores empiezan ocultos', await evaluate(`${laterPayments} === 0`))
+  await evaluate(`(${expandPayments}).click()`)
+  check('Resumen: se muestran los tres pagos posteriores', await waitFor('pagos expandidos',
+    `!!(${collapsePayments}) && ${laterPayments} === 3 && !!(${currentPayment})`))
+  await evaluate(`(${collapsePayments}).click()`)
+  check('Resumen: al contraer sigue visible el pago del mes', await waitFor('pagos contraídos',
+    `!!(${expandPayments}) && ${laterPayments} === 0 && !!(${currentPayment})`))
 
   await send('Page.navigate', { url: `${BASE}/movimientos` })
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: delayHistoryScript })
@@ -1948,6 +2012,20 @@ try {
   })()`)
   await clickElement(byAriaLabel('Resumen'))
   await waitFor('Resumen visible', `location.pathname === '/' && document.querySelector('.screen-scroll').innerText.includes('Balance del mes')`)
+  const weekday = await evaluate(`(() => {
+    const button = document.querySelector('.screen-scroll .spend-week button[aria-pressed=false]')
+    button.scrollIntoView({ block: 'center', behavior: 'instant' })
+    return button.getAttribute('aria-label')
+  })()`)
+  await clickElement(byAriaLabel(weekday))
+  check('Resumen: permite seleccionar el día de la semana', await evaluate(`(${byAriaLabel(weekday)}).getAttribute('aria-pressed') === 'true'`))
+  await evaluate(`document.querySelector('.screen-scroll .spend-category').scrollIntoView({ block: 'center', behavior: 'instant' })`)
+  await clickElement(`document.querySelector('.screen-scroll .spend-category')`)
+  check('Resumen: desglose de categoría en móvil', await evaluate(`(() => {
+    const chart = document.querySelector('.screen-scroll .spend-category[aria-expanded=true]')?.closest('.is_AppCard')
+    return !!chart?.querySelector('a.transaction-link') && chart.scrollWidth <= chart.clientWidth + 1 &&
+      !!chart.querySelector('circle[aria-pressed=true]') && document.querySelector('.spend-week i').parentElement.clientHeight > 0
+  })()`))
   await clickElement(byAriaLabel('Movimientos'))
   await waitFor('vuelta a Movimientos desde Resumen', `location.pathname === '/movimientos' && document.querySelector('.screen-scroll').contains(${movementSearch})`)
   check('Móvil: al alternar pestañas conserva la lista, la búsqueda y el scroll', await evaluate(`(() => {
@@ -2326,22 +2404,91 @@ try {
     const fills = [...document.querySelectorAll('.lab-preview .ui-progress-fill')]
     return fills.length === 2 && fills.every(fill => getComputedStyle(fill).animationName === 'ui-fill')
   })()`))
+  const labHelp = byAriaLabel('Estado: Por pagar')
+  const labTip = `document.getElementById((${labHelp}).getAttribute('aria-describedby'))`
+  await clickElement(labHelp)
+  await waitFor('entrada de la ayuda', `getComputedStyle(${labTip}).opacity === '1' && getComputedStyle(${labTip}).visibility === 'visible'`)
+  check('Interacciones: la ayuda entra en ambos temas con la curva de los controles', await evaluate(`
+    [...document.querySelectorAll('.lab-preview .ui-tooltip-surface')].length === 2 &&
+    getComputedStyle(${labTip}).transitionProperty.includes('transform') &&
+    getComputedStyle((${labTip}).firstElementChild).borderRadius !== '0px'
+  `))
+  await escapeKey()
+  await waitFor('salida de la ayuda', `getComputedStyle(${labTip}).visibility === 'hidden'`)
   await evaluate(`(${labAction}).focus()`)
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter' })
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter' })
   check('Sistema visual: Enter registra una sola acción y anuncia el resultado', await waitFor('aviso de abono',
     `document.querySelector('.ui-notice[role=status]')?.innerText.includes('Abono registrado') &&
       [...document.querySelectorAll('.lab-preview')].every(panel => panel.innerText.includes('50%'))`))
+  await clickElement(byAriaLabel('Liquidar'))
+  check('Interacciones: el indicador se desplaza en ambos temas y el aviso tiene salida', await evaluate(`(() => {
+    const active = [...document.querySelectorAll('.lab-preview .segmented-control [aria-pressed=true]')]
+    return active.length === 2 && active.every(el =>
+      getComputedStyle(el, '::before').animationName === 'ui-slide' &&
+      Math.abs(parseFloat(getComputedStyle(el, '::before').width) - el.clientWidth) < 1 &&
+      parseFloat(el.style.getPropertyValue('--selection-x')) < 0
+    ) && getComputedStyle(document.querySelector('.ui-notice > div')).animationName.includes('ui-notice-out')
+  })()`))
+  await clickElement(byAriaLabel('Abonar $600'))
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   await clickElement(byAriaLabel('Liquidar'))
   await clickElement(labAction)
   check('Sistema visual: con movimiento reducido se mantiene el resultado y se deshabilita el botón', await evaluate(`
+    parseFloat(getComputedStyle(document.querySelector('.lab-preview [role="tooltip"]')).transitionDuration) < 0.001 &&
     [...document.querySelectorAll('.lab-preview .ui-progress-fill')].every(fill => getComputedStyle(fill).animationName === 'none') &&
     (${byAriaLabel('Corte liquidado')})?.getAttribute('aria-disabled') === 'true' &&
+    getComputedStyle(document.querySelector('.ui-notice > div')).animationName === 'none' &&
+    getComputedStyle(document.querySelector('.lab-preview [aria-pressed=true]'), '::before').animationName === 'none' &&
     document.querySelector('.ui-notice').innerText.includes('Corte liquidado')
   `))
   await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 1, mobile: true })
   check('Sistema visual: la comparación cabe en móvil', await evaluate('document.documentElement.scrollWidth <= innerWidth'))
+
+  await evaluate("location.hash = 'periodos'")
+  await waitFor('periodos en ambos temas', "document.querySelectorAll('.month-selector').length === 2")
+  await clickElement(byAriaLabel('Pendientes'))
+  await clickElement(byAriaLabel('Ingresos'))
+  await clickElement(byAriaLabel('Gastos'))
+  check('Filtros: al pasar por Ingresos se limpia Pendientes en los dos temas', await evaluate(`
+    document.querySelectorAll('[aria-label="Pendientes"][aria-pressed=false]').length === 2
+  `))
+  await clickElement(byAriaLabel('Elegir periodo'))
+  await waitFor('meses del catálogo', "!!document.querySelector('.period-months')")
+  check('Periodos: tres columnas y fechas sin desbordamiento en móvil', await evaluate(`(() => {
+    const months = document.querySelector('.period-months')
+    const panel = months.closest('.modal-panel')
+    return getComputedStyle(months).gridTemplateColumns.split(' ').length === 3 &&
+      panel.scrollWidth <= panel.clientWidth && document.documentElement.scrollWidth <= innerWidth
+  })()`))
+  await evaluate("Promise.all(document.querySelector('.period-months').closest('.modal-panel').getAnimations().map(a => a.finished))")
+  await clickElement(byAriaLabel('Este año'))
+  await waitFor('cierre del selector móvil', "!document.querySelector('.period-months')")
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  await clickElement(byAriaLabel('Elegir periodo'))
+  await waitFor('rango anual restaurado', "!!document.querySelector('.period-months')")
+  check('Periodos: conserva el rango aplicado y enfoca el primer acceso', await evaluate(`
+    document.activeElement.getAttribute('aria-label') === 'Este mes' &&
+    document.querySelector('input[aria-label="Fecha inicial del rango"]').value.startsWith('01/01/') &&
+    document.querySelector('input[aria-label="Fecha final del rango"]').value.startsWith('31/12/')
+  `))
+  await evaluate(`(() => {
+    const input = document.querySelector('input[aria-label="Fecha inicial del rango"]')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '01/01/')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  check('Periodos: una fecha incompleta bloquea Aplicar rango', await waitFor('rango incompleto',
+    `(${byAriaLabel('Aplicar rango')})?.getAttribute('aria-disabled') === 'true'`))
+  await escapeKey()
+  await evaluate("location.hash = 'indicadores'")
+  await waitFor('anillos interactivos', "!!document.querySelector('circle[role=button]')")
+  await evaluate("document.querySelector('circle[role=button]').focus()")
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter' })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter' })
+  check('Indicadores: Enter selecciona la categoría en ambos temas', await evaluate(`
+    document.querySelectorAll('circle[aria-pressed=true]').length === 2
+  `))
 
   // ── 10. Consola sin errores propios ────────────────────────────
   // Ignorables: fallos de red esperados por la sesión simulada, el aviso de

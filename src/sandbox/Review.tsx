@@ -8,7 +8,8 @@ const observations: Partial<Record<Page, string>> = {
   identidad: 'El color del método se conserva aunque cambie el estado de pago.',
   campos: 'El icono del selector conserva el color del método de pago.',
   superficies: 'Los diálogos usan curvas completas y las hojas móviles conservan su recorte superior.',
-  indicadores: 'El fondo del anillo usa el borde del tema activo.',
+  periodos: 'Al volver a abrir el selector se recuperan las fechas aplicadas. Escape descarta los cambios pendientes.',
+  indicadores: 'En cero, el anillo conserva el borde del tema activo y no ofrece segmentos vacíos.',
 }
 
 export function Review({ page }: { page: Page }) {

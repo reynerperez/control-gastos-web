@@ -325,9 +325,12 @@ añadida a la pantalla de inicio.
 
 Cron revisa cada diez minutos en PostgreSQL. Llama a la función solo si Vault está
 configurado y hay un espacio en su ventana de envío con un destinatario suscrito al
-tipo de aviso correspondiente. En la hora local del espacio, envía los recordatorios de
-pagos con saldo a partir de las 9:00 a. m. el día anterior y el día del vencimiento, y revisa
-la tarjeta recomendada a partir de las 10:00 a. m. La primera revisión registra la tarjeta
+tipo de aviso correspondiente. **Recordatorios de corte y pago** usa la preferencia de
+pagos existente. A partir de las 9:00 a. m. del hogar, el día del corte se envía un aviso
+por tarjeta y dispositivo si hay saldo estimado y el corte sigue sin confirmar. Al tocarlo
+se abre el periodo en Compromisos para revisar el estado de cuenta y confirmar el corte.
+Los avisos de vencimiento se mantienen el día anterior y el mismo día si queda saldo.
+La tarjeta recomendada se revisa a partir de las 10:00 a. m. La primera revisión registra la tarjeta
 vigente para compararla con futuras revisiones. Las preferencias se guardan por usuario
 en `user_preferences` y la zona horaria de cada espacio empieza en `America/Merida`.
 

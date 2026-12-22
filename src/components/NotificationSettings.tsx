@@ -7,7 +7,7 @@ import { useData } from '@/hooks/useData'
 import { configuredVapidKey, getWebPushEnvironment } from '@/utils/webPush'
 
 const preferences = [
-  { key: 'web_push_payment_reminders', title: 'Recordatorios de pago' },
+  { key: 'web_push_payment_reminders', title: 'Recordatorios de corte y pago' },
   { key: 'web_push_card_recommendation', title: 'Cambio de tarjeta recomendada' },
 ] as const
 
