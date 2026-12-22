@@ -9,6 +9,8 @@ import { Text, XStack, YStack, useMedia } from 'tamagui'
 
 import { getPaymentMethodIcon, isFinancedPaymentMethod } from '@/utils/paymentMethod'
 import { ActiveFilterChips, PaymentMethodFilterChips, RemovableFilterChip } from '@/components/filters/ActiveFilterChips'
+import { BulkMovementModal } from '@/components/modals/BulkMovementModal'
+import { useMobileSheet } from '@/hooks/useMobileSheet'
 import { MovementExportModal } from '@/components/modals/MovementExportModal'
 import { FilterButton } from '@/components/filters/FilterControls'
 import { Card } from '@/components/ui/Card'
@@ -92,8 +94,9 @@ export default function TransactionsScreen() {
   } = useFilters()
   const { sm } = useMedia()
   const [search, setSearch] = useState('')
-  const [action, setAction] = useState<'export' | 'review' | 'trash' | null>(null)
-  const reviewHost = action === 'review' || action === 'trash' ? document.getElementById('sheet-root') : null
+  const [action, setAction] = useState<'bulk' | 'export' | 'review' | 'trash' | null>(null)
+  const mobile = useMobileSheet()
+  const actionHost = action && action !== 'export' ? document.getElementById('sheet-root') : null
   const [groupingMode, setGroupingMode] = useState<'auto' | 'month' | 'period'>('auto')
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set())
 
@@ -417,9 +420,14 @@ export default function TransactionsScreen() {
               title: 'Papelera', icon: 'trash-outline', ariaLabel: 'Abrir papelera',
               subtitle: 'Recuperar movimientos', onPress: () => setAction('trash'),
             },
+            ...mobile ? [] : [{
+              title: 'Agregar en lote', icon: 'list', ariaLabel: 'Agregar en lote',
+              subtitle: 'Registrar varios gastos', onPress: () => setAction('bulk'),
+            }],
           ]} />
         )}
-        {reviewHost && createPortal(
+        {actionHost && createPortal(
+          action === 'bulk' ? <BulkMovementModal onClose={() => setAction(null)} /> :
           <Modal open title={action === 'trash' ? 'Papelera' : 'Posibles duplicados'} className="duplicate-review" width={600} onClose={() => setAction(null)}>
             {action === 'trash' ? <Trash /> : <DuplicateReview entries={monthlyEntries} periods={periodGroups} detailLink={(id, label) => (
               <a href={`/movimientos/${id}`} className="transaction-link review-link" target="_blank" rel="noopener noreferrer"
@@ -427,7 +435,7 @@ export default function TransactionsScreen() {
                 {label} <AppIcon name="open-outline" color="currentColor" size={15} />
               </a>
             )} />}
-          </Modal>, reviewHost
+          </Modal>, actionHost
         )}
         {!loading && !historyError && groupCount > 0 && (
           <MovementExportModal

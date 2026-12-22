@@ -1,0 +1,120 @@
+.bulk-scroll {
+  overflow: auto;
+  max-height: 52vh;
+  scroll-padding-top: 44px;
+}
+.bulk-movements {
+  width: 100%;
+  min-width: 1040px;
+  table-layout: fixed;
+  border-spacing: 0 var(--t-space-sm);
+  font-size: 14px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.bulk-movements :is(td, th) { padding: 0 var(--t-space-xs); }
+.bulk-movements th { font-size: 13px; font-weight: 600; color: var(--textSecondary); }
+.bulk-movements thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--card);
+}
+.bulk-movements thead th {
+  padding: var(--t-space-sm) var(--t-space-md);
+  text-align: left;
+}
+.bulk-movements th:is(:first-child, :last-child) { width: 40px; text-align: center; }
+.bulk-movements th:nth-child(2) { width: 10%; text-align: right; }
+.bulk-movements th:is(:nth-child(5), :nth-child(6)) { width: 18%; }
+.bulk-movements th:nth-child(7) { width: 160px; }
+.bulk-movements td .inline-field-affordance { opacity: 1; }
+.bulk-movements :is(input, button) {
+  display: block;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  text-overflow: ellipsis;
+}
+.bulk-movements td :is(input, [aria-haspopup]) {
+  height: 44px;
+  padding: 0 var(--t-space-sm);
+  border-radius: var(--t-radius-md);
+  background-color: var(--background);
+}
+.bulk-movements td :is(input, [aria-haspopup]):hover { background-color: var(--surfaceHover); }
+.bulk-movements input[inputmode="decimal"] { text-align: right; }
+.bulk-movements [aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--expense); }
+.bulk-movements td :is(input, [aria-haspopup]):is(:focus, [aria-expanded="true"]),
+.bulk-movements .bulk-delete:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  background-color: var(--primaryLight);
+}
+.bulk-movements .bulk-delete {
+  display: grid;
+  place-items: center;
+  height: var(--t-space-xxl);
+  padding: 0;
+  border-radius: var(--t-radius-md);
+  color: var(--textSecondary);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+.bulk-movements tbody:not([data-filling]) tr:hover .bulk-delete,
+.bulk-movements .bulk-delete:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  translate: 0;
+}
+.bulk-movements .bulk-delete:hover {
+  color: var(--expense);
+  background-color: var(--expenseLight);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bulk-movements :is(input, button) { transition: var(--ui-transition); }
+  .bulk-movements .bulk-delete { translate: calc(-1 * var(--t-space-xs)) 0; }
+}
+
+.bulk-movements td { position: relative; }
+.bulk-movements .bulk-fill {
+  position: absolute;
+  bottom: calc(-1 * var(--t-space-sm));
+  right: calc(-1 * var(--t-space-xs));
+  width: var(--t-space-lg);
+  height: var(--t-space-lg);
+  padding: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+  cursor: crosshair;
+  touch-action: none;
+}
+.bulk-fill::after {
+  content: '';
+  width: var(--t-space-sm);
+  height: var(--t-space-sm);
+  border-radius: 50%;
+  background: var(--primary);
+  border: 2px solid var(--card);
+  box-sizing: content-box;
+}
+.bulk-movements tbody:not([data-filling]) td:is(:hover, :focus-within) .bulk-fill,
+.bulk-movements td[data-source] .bulk-fill {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 1;
+}
+.bulk-movements .bulk-fill:hover,
+.bulk-movements td[data-source] .bulk-fill { scale: 1.2; }
+.bulk-movements [data-filling] { user-select: none; }
+.bulk-movements td:is([data-source], [data-fill]) :is(input, [aria-haspopup]) {
+  background-color: var(--primaryLight);
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.bulk-movements td[data-fill] :is(input, [aria-haspopup]) { outline-style: dashed; }

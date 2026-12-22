@@ -109,6 +109,7 @@ type DataContextValue = {
   refreshing: boolean;
   refresh: () => Promise<void>;
   operations: Operation[];
+  addMovements: (rows: (AddTransactionInput & { id: string })[]) => Promise<void>;
   addTransaction: (input: AddTransactionInput, payments?: SplitPayment[], requestId?: string, items?: BreakdownItemInput[]) => Promise<void>;
   updateOperation: (id: string, input: AddTransactionInput, payments: SplitPayment[], expectedVersion?: number) => Promise<void>;
   updateTransaction: (id: string, input: UpdateTransactionInput, expectedVersion?: number) => Promise<void>;
@@ -624,6 +625,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       refreshing,
       refresh,
       operations: [...new Map(transactions.flatMap((tx) => tx.operation ? [[tx.operation.id, tx.operation] as const] : [])).values()],
+      addMovements: async (rows) => {
+        if (!household) throw new Error('Tu espacio compartido aún no está listo.');
+        const { error } = await supabase.rpc('add_movements', { p_household: household.id, p_rows: rows });
+        if (error) throw new Error(error.code === 'P0001' ? error.message :
+          'No se pudo confirmar el guardado. Intenta de nuevo.');
+        await loadAll();
+      },
       addTransaction: async (input, payments, requestId, items) => {
         const charges = payments ?? [{
           method_id: input.payment_method_id!, amount: input.amount,

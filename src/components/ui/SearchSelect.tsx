@@ -43,6 +43,7 @@ type BaseProps = {
   searchPlaceholder?: string
   emptyMessage?: string
   disabled?: boolean
+  invalid?: boolean
   /** Icono mostrado cuando no hay nada seleccionado */
   leadingIcon?: string
   /** `inline` se integra a una fila de detalle, sin caja visible. */
@@ -390,6 +391,7 @@ export function SearchSelect(props: SearchSelectProps) {
       aria-haspopup={mobile ? 'dialog' : 'listbox'}
       aria-controls={open ? listId : undefined}
       aria-expanded={interactive ? open : undefined}
+      aria-invalid={props.invalid}
       aria-disabled={!interactive}
       aria-readonly={readOnly}
       alignItems="center"

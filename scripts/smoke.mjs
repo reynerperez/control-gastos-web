@@ -782,6 +782,10 @@ try {
             if (options?.method === 'DELETE') dismissed = []
             return Response.json(dismissed, { headers: { 'Content-Range': '*/' + dismissed.length } })
           }
+          if (url.pathname.endsWith('/rpc/add_movements')) {
+            window.bulkRows = JSON.parse(options.body).p_rows
+            return new Response(null, { status: 204 })
+          }
           if (url.pathname.endsWith('/rpc/trash_operation')) {
             trash = [{ id: JSON.parse(options.body).p_id, merchant: 'Mercado', date: '2026-12-01',
               amount: 250, deleted_at: new Date().toISOString(), version: 2 }]
@@ -1195,10 +1199,104 @@ try {
       `document.activeElement === (${byAriaLabel('Revisar duplicados')})`))
   }
   await waitFor('cierre del menú', `!(${byAriaLabel('Revisar duplicados')})`)
+  await clickElement(actionsButton)
+  await waitFor('captura en lote', `!!(${byAriaLabel('Agregar en lote')})`)
+  await clickElement(byAriaLabel('Agregar en lote'))
+  const bulk = byAriaLabel('Nuevos gastos')
+  await waitFor('tabla de movimientos', `!!(${bulk})`)
+  await clickElement(byAriaLabel('Guardar 1 gasto'))
+  check('Lote: señala campos incompletos sin enviar', await waitFor('validación', `
+    !window.bulkRows && !(${bulk}).closest('[role="dialog"]').querySelector('[role="alert"]') &&
+    (${bulk}).querySelectorAll('[aria-invalid="true"]').length === 3`))
+  await clickElement(byAriaLabel('Monto, fila 1'))
+  check('Lote: tocar un campo limpia solo su contorno', await evaluate(`
+    (${byAriaLabel('Monto, fila 1')}).getAttribute('aria-invalid') === 'false' &&
+    (${bulk}).querySelectorAll('[aria-invalid="true"]').length === 2`))
+  await clickElement(byAriaLabel('Guardar 1 gasto'))
+  check('Lote: guardar vuelve a marcar los campos pendientes', await waitFor('revalidación', `
+    (${bulk}).querySelectorAll('[aria-invalid="true"]').length === 3`))
+  const writeCell = async (label, text) => {
+    await evaluate(`(${byAriaLabel(label)}).focus()`)
+    await send('Input.insertText', { text })
+  }
+  check('Lote: orden de campos del formulario de gastos', await evaluate(`
+    [...(${bulk}).tHead.rows[0].cells].slice(1,-1).map(cell => cell.innerText).join('|') ===
+      'Monto|Comercio|Concepto|Categoría|Método de pago|Fecha|Notas'`))
+  const chooseCell = async (label, query, selected) => {
+    await clickElement(byAriaLabel(label))
+    await waitFor('buscador de ' + label, `document.activeElement === (${byAriaLabel('Buscar ' + label)})`)
+    await send('Input.insertText', { text: query })
+    await waitFor('resultado ' + selected, `document.querySelector('[role=option]')?.getAttribute('aria-label') === ${JSON.stringify(selected)}`)
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter' })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter' })
+    await waitFor('selección en ' + label, `(${byAriaLabel(label)})?.innerText.includes(${JSON.stringify(selected)})`)
+  }
+  await writeCell('Concepto, fila 1', 'Pan')
+  await chooseCell('Categoría, fila 1', 'despensa', 'Despensa de prueba')
+  await chooseCell('Método de pago, fila 1', 'efec', 'Efectivo')
+  check('Lote: Enter en los buscadores conserva una fila', await evaluate(`(${bulk}).tBodies[0].rows.length === 1`))
+  await writeCell('Monto, fila 1', '22.50')
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter' })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter' })
+  check('Lote: Enter crea una fila y conserva el método', await waitFor('segunda fila', `
+    document.activeElement === (${byAriaLabel('Monto, fila 2')}) &&
+    (${byAriaLabel('Método de pago, fila 2')}).innerText.includes('Efectivo')`))
+  await writeCell('Comercio, fila 2', 'Mercado')
+  await writeCell('Monto, fila 2', '100')
+  await clickElement(byAriaLabel('Agregar fila'))
+  await waitFor('tercera fila', `!!(${byAriaLabel('Eliminar fila 3')})`)
+  const dragFill = async (label, from, to, cancel = false) => {
+    const { start, end } = await evaluate(`(() => {
+      const field = ${byAriaLabel(label + ', fila ' + from)}
+      field.focus()
+      const handle = field.closest('td').querySelector('.bulk-fill').getBoundingClientRect()
+      const target = ${byAriaLabel('Monto, fila ' + to)}.getBoundingClientRect()
+      return {
+        start: { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 },
+        end: { x: target.x + target.width / 2, y: target.y + target.height / 2 },
+      }
+    })()`)
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...start })
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...start, button: 'left', buttons: 1, clickCount: 1 })
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...end, button: 'left', buttons: 1 })
+    await waitFor('rango de relleno', `(${bulk}).querySelectorAll('[data-fill]').length === ${Math.abs(from - to)}`)
+    if (cancel) {
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' })
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' })
+    }
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...end, button: 'left', clickCount: 1 })
+  }
+  await dragFill('Monto', 1, 3, true)
+  check('Lote: Escape cancela el relleno sin cerrar la captura', await evaluate(`
+    !(${bulk}).querySelector('[data-fill]') && (${byAriaLabel('Monto, fila 2')}).value === '100'`))
+  await dragFill('Categoría', 1, 3)
+  check('Lote: el arrastre copia solo la columna de origen', await waitFor('categoría copiada', `
+    (${byAriaLabel('Categoría, fila 2')}).innerText.includes('Despensa de prueba') &&
+    (${byAriaLabel('Categoría, fila 3')}).innerText.includes('Despensa de prueba') &&
+    (${byAriaLabel('Monto, fila 2')}).value === '100'`))
+  await writeCell('Notas, fila 3', 'Prueba')
+  await dragFill('Notas', 3, 2)
+  check('Lote: al arrastrar hacia arriba se respeta el límite', await waitFor('nota copiada', `
+    (${byAriaLabel('Notas, fila 2')}).value === 'Prueba' && !(${byAriaLabel('Notas, fila 1')}).value`))
+  const deleteOpacity = n => `getComputedStyle(${byAriaLabel('Eliminar fila ' + n)}).opacity`
+  await clickElement(byAriaLabel('Concepto, fila 3'))
+  check('Lote: eliminar aparece solo en la fila bajo el cursor', await waitFor('acción de fila', `
+    ${deleteOpacity(3)} === '1' && ${deleteOpacity(2)} === '0'`))
+  await clickElement(byAriaLabel('Monto, fila 2'))
+  check('Lote: eliminar se oculta al salir de la fila', await waitFor('salida de la acción', `
+    ${deleteOpacity(3)} === '0' && ${deleteOpacity(2)} === '1'`))
+  await clickElement(byAriaLabel('Eliminar fila 3'))
+  await clickElement(byAriaLabel('Guardar 2 gastos'))
+  check('Lote: una solicitud con ambas filas', await waitFor('lote guardado', `
+    !(${bulk}) && window.bulkRows?.length === 2 && bulkRows[0].amount === 22.5 &&
+    bulkRows.every(row => row.type === 'expense' && row.payment_method_id === 'smoke-cash') &&
+    bulkRows[0].category_id === 'smoke-category' && bulkRows[1].merchant === 'Mercado' && bulkRows[0].id !== bulkRows[1].id`))
+
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 600, deviceScaleFactor: 2, mobile: true })
   await send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await openMovementActions()
   check('Movimientos: tres acciones en la hoja inferior', await evaluate(`
+    !(${byAriaLabel('Agregar en lote')}) &&
     (${actionsSheet}).contains(${byAriaLabel('Exportar movimientos')}) &&
     (${actionsSheet}).contains(${byAriaLabel('Revisar duplicados')}) &&
     (${actionsSheet}).contains(${byAriaLabel('Abrir papelera')}) &&
