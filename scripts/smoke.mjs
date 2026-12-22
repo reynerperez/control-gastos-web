@@ -1923,6 +1923,24 @@ try {
       Math.abs(row.getBoundingClientRect().width - row.parentElement.clientWidth) < 1
   })()`)
   await checkMovementDays(monthHeader, 'Mes', [1, 1, 3], '-$395.00')
+  const chooseSort = async (label) => {
+    await clickElement(byAriaLabel('Ordenar movimientos'))
+    const panel = `document.querySelector('.modal-panel[aria-label="Ordenar movimientos"]')`
+    await waitFor('ordenamiento abierto', `!!(${panel})`)
+    await evaluate(`Promise.all((${panel}).getAnimations().map(animation => animation.finished))`)
+    await clickElement(byAriaLabel(label))
+    await waitFor('ordenamiento cerrado', `!(${panel})`)
+  }
+  const rowOrder = () => evaluate(`[...document.querySelectorAll('.screen-scroll a[href^="/movimientos/smoke-"]')]
+    .map(row => row.pathname.split('smoke-')[1]).join(',')`)
+  await chooseSort('Monto · De menor a mayor')
+  check('Monto ascendente entre días, con parcialidad', await rowOrder() === 'card-1,card-2,card-3,msi,payment')
+  await chooseSort('Monto · De mayor a menor')
+  check('Monto descendente entre días, con parcialidad', await rowOrder() === 'payment,msi,card-3,card-2,card-1')
+  await chooseSort('Fecha · Más antiguos primero')
+  check('Fecha ascendente', (await rowOrder()).endsWith('card-3,msi'))
+  await chooseSort('Fecha · Más recientes primero')
+  check('Fecha descendente', (await rowOrder()).startsWith('msi,card-3'))
   const dueDate = await evaluate(installmentDay)
   check('MSI en Meses: la parcialidad se agrupa por vencimiento', await evaluate(`
     (${installmentRow}).innerText.includes('MSI 2/2') && Number(${installmentDay}.slice(-2)) >= 20
@@ -1964,6 +1982,10 @@ try {
   await clickElement(byAriaLabel('Filtros'))
   await waitFor('filtros abiertos', `!!document.querySelector('.modal-panel[aria-label="Filtros"]')`)
   await evaluate(`Promise.all(document.querySelector('.modal-panel[aria-label="Filtros"]').getAnimations().map(animation => animation.finished))`)
+  await clickElement(byAriaLabel('Ocultar MSI'))
+  await waitFor('total sin MSI', `!(${installmentRow}) && (${monthHeader}).innerText.includes('-$295.00')`)
+  await clickElement(byAriaLabel('Incluir MSI'))
+  await waitFor('total con MSI', `!!(${installmentRow}) && (${monthHeader}).innerText.includes('-$395.00')`)
   await clickElement(`document.querySelector('.modal-panel[aria-label="Filtros"] [aria-label="Método de pago"]')`)
   await waitFor('selector de método abierto', `!!document.querySelector('.search-select-sheet')`)
   await evaluate(`Promise.all(document.querySelector('.search-select-sheet .modal-panel').getAnimations().map(animation => animation.finished))`)
@@ -2110,6 +2132,47 @@ try {
   })()`)
   await clickElement(byAriaLabel('Resumen'))
   await waitFor('Resumen visible', `location.pathname === '/' && document.querySelector('.screen-scroll').innerText.includes('Balance del mes')`)
+  const weekCard = "document.querySelector('.screen-scroll .spend-week').closest('.spend-widget')"
+  const weekHelp = `${weekCard}.querySelector('.ui-tooltip button')`
+  const weekTip = `${weekCard}.querySelector('[role=tooltip]:popover-open')`
+  await evaluate(`(${weekHelp}).scrollIntoView({ block: 'center', behavior: 'instant' })`)
+  await clickElement(weekHelp)
+  check('Resumen: ayuda de cada indicador y explicación del acumulado semanal', await evaluate(`
+    document.querySelectorAll('.screen-scroll .spend-widget .ui-tooltip button').length === 3 &&
+    (${weekTip})?.innerText.includes('Cada barra') && (${weekTip}).getBoundingClientRect().right <= innerWidth
+  `))
+  await escapeKey()
+  await waitFor('cerrar ayuda del indicador', `!(${weekTip})`)
+  await clickElement(`${weekCard}.querySelector('.spend-details button')`)
+  const weekDialog = `document.querySelector('[role=dialog][aria-label^="Gastos ·"]')`
+  check('Resumen: el detalle semanal enlaza a los movimientos', await waitFor('cargos del día',
+    `!!(${weekDialog})?.querySelector('a.transaction-link')`))
+  await escapeKey()
+  await waitFor('cerrar detalle semanal', `!(${weekDialog})`)
+  const changeDayView = async label => {
+    const option = byAriaLabel(label)
+    await evaluate(`(${option}).scrollIntoView({ block: 'center', behavior: 'instant' })`)
+    await clickElement(option)
+    await waitFor(label, `(${option}).getAttribute('aria-pressed') === 'true'`)
+  }
+  check('Resumen: métricas sin ayudas', await evaluate("!document.querySelector('.balance-summary .ui-tooltip')"))
+  await changeDayView('Esta semana')
+  const firstDay = "document.querySelector('.screen-scroll .spend-week button')"
+  await clickElement(firstDay)
+  check('Resumen: selecciona un día de la semana actual', await evaluate(`(${firstDay}).getAttribute('aria-pressed') === 'true'`))
+  await clickElement(firstDay)
+  check('Resumen: vuelve al total semanal', await evaluate("!document.querySelector('.screen-scroll .spend-week [aria-pressed=true]')"))
+  await changeDayView('Día del mes')
+  await clickElement("document.querySelector('.screen-scroll .spend-month button')")
+  check('Resumen: cuadrícula mensual sin desbordamiento y con gasto del día 1', await evaluate(`(() => {
+    const grid = document.querySelector('.screen-scroll .spend-month')
+    const now = new Date()
+    const card = grid.closest('.spend-widget')
+    return grid.children.length === new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() &&
+      card.scrollWidth <= card.clientWidth + 1 && grid.firstElementChild.getAttribute('aria-pressed') === 'true' &&
+      card.innerText.includes('$205.00')
+  })()`))
+  await changeDayView('% por día')
   const weekday = await evaluate(`(() => {
     const button = document.querySelector('.screen-scroll .spend-week button[aria-pressed=false]')
     button.scrollIntoView({ block: 'center', behavior: 'instant' })
@@ -2564,6 +2627,8 @@ try {
   await waitFor('cierre del selector móvil', "!document.querySelector('.period-months')")
   await send('Emulation.setTouchEmulationEnabled', { enabled: false })
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  // Dejar que el catálogo se redistribuya antes de calcular el centro del botón.
+  await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
   await clickElement(byAriaLabel('Elegir periodo'))
   await waitFor('rango anual restaurado', "!!document.querySelector('.period-months')")
   check('Periodos: conserva el rango aplicado y enfoca el primer acceso', await evaluate(`

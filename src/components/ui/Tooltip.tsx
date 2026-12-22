@@ -66,3 +66,11 @@ export function Tooltip({ label, description, children }: { label: string; descr
     </span>
   )
 }
+
+export function InfoTooltip({ label, description }: { label: string; description: string }) {
+  return (
+    <Tooltip label={`Cómo se calcula: ${label}`} description={description}>
+      <span className="info-icon"><AppIcon name="information-circle" size={17} color="currentColor" /></span>
+    </Tooltip>
+  )
+}

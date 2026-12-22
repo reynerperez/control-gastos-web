@@ -20,7 +20,9 @@ interface FiltersContextValue {
   /** Solo movimientos pendientes de desglosar */
   onlyPending: boolean;
   setOnlyPending: (v: boolean) => void;
-  /** Limpia tipo y categorías (la búsqueda vive en la pantalla). */
+  hideMsi: boolean;
+  setHideMsi: (v: boolean) => void;
+  /** Limpia todos los filtros (la búsqueda vive en la pantalla). */
   clearFilters: () => void;
 }
 
@@ -31,6 +33,8 @@ export function FiltersProvider({ children }: { children: ReactNode }) {
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [selectedPaymentMethods, setSelectedPaymentMethods] = useState<string[]>([]);
   const [onlyPending, setOnlyPending] = useState(false);
+
+  const [hideMsi, setHideMsi] = useState(false);
 
   const value = useMemo<FiltersContextValue>(
     () => ({
@@ -48,14 +52,17 @@ export function FiltersProvider({ children }: { children: ReactNode }) {
         ),
       onlyPending,
       setOnlyPending,
+      hideMsi,
+      setHideMsi,
       clearFilters: () => {
         setTypeFilter('all');
         setSelectedCategories([]);
         setSelectedPaymentMethods([]);
         setOnlyPending(false);
+        setHideMsi(false);
       },
     }),
-    [typeFilter, selectedCategories, selectedPaymentMethods, onlyPending]
+    [typeFilter, selectedCategories, selectedPaymentMethods, onlyPending, hideMsi]
   );
 
   return <FiltersContext.Provider value={value}>{children}</FiltersContext.Provider>;

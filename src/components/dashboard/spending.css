@@ -78,3 +78,54 @@
 }
 @keyframes spend-rise { from { transform: scaleY(0); } }
 @keyframes spend-draw { from { stroke-dasharray: 0 var(--ring-length); } }
+
+.spend-details { margin-top: auto; }
+.spend-details button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--t-space-xs);
+  padding: var(--t-space-sm) 0;
+  background: transparent;
+  border: 0;
+  color: var(--tint);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.spend-details button:hover { text-decoration: underline; }
+
+.spend-widget .segmented-control > [role=button] {
+  flex: 1 1 auto;
+  padding-inline: var(--t-space-xs);
+}
+.spend-month {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--t-space-xs);
+}
+.spend-month button {
+  position: relative;
+  isolation: isolate;
+  min-height: var(--t-space-xl);
+  padding: 0;
+  border: 0;
+  border-radius: var(--curve-compact);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surfaceHover);
+  cursor: pointer;
+}
+.spend-month i {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--primary);
+}
+.spend-month button:hover, .spend-month button[aria-pressed=true] {
+  box-shadow: inset 0 0 0 2px var(--tint);
+}
+.spend-month button:focus-visible { outline: 2px solid var(--text); }

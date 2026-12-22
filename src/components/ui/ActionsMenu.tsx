@@ -31,7 +31,12 @@ function navigate(event: KeyboardEvent<HTMLDivElement>) {
   items[next]?.focus()
 }
 
-export function ActionsMenu({ label, actions }: { label: string; actions: Action[] }) {
+export function ActionsMenu({ label, actions, icon = 'ellipsis-horizontal', active = false }: {
+  icon?: string
+  active?: boolean
+  label: string
+  actions: Action[]
+}) {
   const [open, setOpen] = useState(false)
   const mobile = useMobileSheet()
   const theme = useThemeName()
@@ -51,7 +56,7 @@ export function ActionsMenu({ label, actions }: { label: string; actions: Action
     <XStack role="button" tabIndex={0} aria-label={label} aria-haspopup={mobile ? 'dialog' : 'menu'} aria-expanded={open}
       className="field-control ui-press" width={CONTROL_HEIGHT} height={CONTROL_HEIGHT} flexShrink={0}
       alignItems="center" justifyContent="center" cursor="pointer" backgroundColor="$card"
-      borderRadius="$md" borderWidth={1} borderColor={open ? '$primary' : '$border'}
+      borderRadius="$md" borderWidth={1} borderColor={open || active ? '$primary' : '$border'}
       hoverStyle={{ borderColor: '$primary' }} focusVisibleStyle={focusOutline} style={{ transition: CSS_TRANSITION }}
       onPress={mobile ? () => setOpen(true) : undefined}
       onKeyDown={event => {
@@ -61,7 +66,7 @@ export function ActionsMenu({ label, actions }: { label: string; actions: Action
           setOpen(true)
         }
       }}>
-      <AppIcon name="ellipsis-horizontal" size={22} color={open ? palette.primary : palette.textSecondary} />
+      <AppIcon name={icon} size={22} color={open || active ? palette.primary : palette.textSecondary} />
     </XStack>
   )
   const rows = actions.map(action => (

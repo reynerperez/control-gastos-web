@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Transaction } from '@/types'
 import { buildMovementEntries } from './movementLedger'
-import { compareExpenses, summarizePeriod } from './dashboardInsights'
+import { compareExpenses, currentWeekExpenses, monthDayExpenses, summarizePeriod } from './dashboardInsights'
 
 const today = new Date(2026, 2, 11)
 function transaction(date: string, amount: number, changes: Partial<Transaction> = {}): Transaction {
@@ -14,6 +14,25 @@ function transaction(date: string, amount: number, changes: Partial<Transaction>
 const ledger = (...transactions: Transaction[]) => buildMovementEntries({ transactions, paymentMethods: [], today })
 
 describe('Indicadores de Resumen', () => {
+  it('incluye de lunes a domingo aunque cambie el año y excluye ingresos', () => {
+    const week = currentWeekExpenses(ledger(transaction('2025-12-28', 5), transaction('2025-12-29', 7),
+      transaction('2026-01-01', 20, { type: 'income' }), transaction('2026-01-04', 15),
+      transaction('2026-01-05', 4)), new Date(2026, 0, 4))
+    expect(week.values).toEqual([7, 0, 0, 0, 0, 0, 15])
+    expect(week.expenses).toHaveLength(2)
+    expect(week.dates[0]).toBe('2025-12-29')
+    expect(week.dates[6]).toBe('2026-01-04')
+  })
+
+  it('respeta febrero bisiesto y acumula por número de día en el historial', () => {
+    const feb = ledger(transaction('2024-02-29', 10))
+    const values = monthDayExpenses(feb, { start: '2024-02-01', end: '2024-02-29' })
+    expect(values).toHaveLength(29)
+    expect(values[28]).toBe(10)
+    const history = monthDayExpenses([...feb, ...ledger(transaction('2024-03-29', 15), transaction('2024-03-31', 50))], {})
+    expect(history.slice(28)).toEqual([25, 0, 50])
+  })
+
   it('compara hasta hoy sin adelantar gastos futuros ni sumar ingresos', () => {
     const entries = ledger(transaction('2026-03-11', 30), transaction('2026-02-11', 50),
       transaction('2026-03-12', 20), transaction('2026-02-12', 80), transaction('2026-03-01', 100, { type: 'income' }))
@@ -25,6 +44,18 @@ describe('Indicadores de Resumen', () => {
     expect(compareExpenses(entries, 'month', bounds, new Date(2026, 3, 5))).toMatchObject({
       through: '2026-03-31', previousEnd: '2026-02-28',
     })
+  })
+
+  it('desglosa solo los movimientos que aportan a cada cifra', () => {
+    const entries = ledger(transaction('2026-02-08', 50), transaction('2026-03-08', 25),
+      transaction('2026-03-09', 40, { type: 'income' }), transaction('2026-03-15', 10))
+    const bounds = { start: '2026-03-01', end: '2026-03-31' }
+    const comparison = compareExpenses(entries, 'month', bounds, today)
+    expect(comparison?.currentEntries.map(entry => entry.displayAmount)).toEqual([25])
+    expect(comparison?.previousEntries.map(entry => entry.displayAmount)).toEqual([50])
+    const summary = summarizePeriod(entries.filter(entry => entry.date >= bounds.start))
+    expect(summary.expenses.map(entry => entry.displayAmount).sort((a, b) => a - b)).toEqual([10, 25])
+    expect(summary.incomes.map(entry => entry.displayAmount)).toEqual([40])
   })
 
   it('usa rangos consecutivos de igual longitud incluso al cambiar de año', () => {
@@ -54,6 +85,8 @@ describe('Indicadores de Resumen', () => {
       purchase_type: 'installments', installments_count: 3, installments_start_date: '2026-03-01',
       payment_method: { id: 'c', user_id: 'u', name: 'Tarjeta', type: 'credit', closing_day: 1, due_day: 15, created_at: '' },
     }))
-    expect(summarizePeriod(entries)).toMatchObject({ expense: 100, installments: 100 })
+    const summary = summarizePeriod(entries)
+    expect(summary).toMatchObject({ expense: 100, installments: 100 })
+    expect(summary.expenses.map(entry => entry.kind)).toEqual(Array(3).fill('msi-installment'))
   })
 })

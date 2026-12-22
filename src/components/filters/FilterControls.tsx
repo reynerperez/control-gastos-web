@@ -10,7 +10,8 @@ import { COMPACT_CONTROL_HEIGHT, CONTROL_HEIGHT, CSS_TRANSITION, focusOutline } 
 import type { PaymentMethod } from '@/types'
 import { getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMethod'
 
-export function FilterButton({ count, onPress, size = 'md' }: {
+export function FilterButton({ count, onPress, size = 'md', icon = 'options-outline' }: {
+  icon?: string
   count: number
   onPress: () => void
   size?: 'sm' | 'md'
@@ -48,7 +49,7 @@ export function FilterButton({ count, onPress, size = 'md' }: {
       role="button"
       aria-label="Filtros">
       <AppIcon
-        name="options-outline"
+        name={icon}
         size={size === 'sm' ? 15 : 19}
         color={count > 0 ? palette.primary : palette.muted}
       />

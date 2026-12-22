@@ -63,7 +63,15 @@ const formatShortDate = (date: Date) =>
 
 const MSI_ROW_BORDER = translucent(palette.credit, 14)
 
-type DatedMovement = { date: string; installment?: Installment }
+const sortOptions = [
+  { value: 'date-desc', title: 'Fecha · Más recientes primero', icon: 'arrow-down' },
+  { value: 'date-asc', title: 'Fecha · Más antiguos primero', icon: 'arrow-up' },
+  { value: 'amount-desc', title: 'Monto · De mayor a menor', icon: 'arrow-down' },
+  { value: 'amount-asc', title: 'Monto · De menor a mayor', icon: 'arrow-up' },
+] as const
+type MovementSort = typeof sortOptions[number]['value']
+
+type DatedMovement = { date: string; installment?: Installment; displayAmount: number }
 
 type PeriodMovement = DatedMovement & {
   id: string
@@ -89,10 +97,14 @@ export default function TransactionsScreen() {
     selectedPaymentMethods,
     togglePaymentMethod,
     clearFilters,
+    hideMsi,
+    setHideMsi,
     onlyPending,
     setOnlyPending,
   } = useFilters()
   const { sm } = useMedia()
+  const [sort, setSort] = useState<MovementSort>('date-desc')
+  const byAmount = sort === 'amount-desc' || sort === 'amount-asc'
   const [search, setSearch] = useState('')
   const [action, setAction] = useState<'bulk' | 'export' | 'review' | 'trash' | null>(null)
   const mobile = useMobileSheet()
@@ -113,6 +125,7 @@ export default function TransactionsScreen() {
     (typeFilter !== 'all' ? 1 : 0) +
     selectedCategories.length +
     selectedPaymentMethods.length +
+    (hideMsi ? 1 : 0) +
     (onlyPending ? 1 : 0) +
     (query ? 1 : 0)
 
@@ -122,6 +135,7 @@ export default function TransactionsScreen() {
    */
   const matchesNonDateFilters = useCallback(
     (transaction: Transaction) => {
+      if (hideMsi && isInstallmentTransaction(transaction)) return false
       const typeOk = typeFilter === 'all' || transaction.type === typeFilter
       const pendingOk = !onlyPending || transaction.breakdown_status === 'pending'
       const categoryOk =
@@ -139,7 +153,7 @@ export default function TransactionsScreen() {
           selectedPaymentMethods.includes(transaction.payment_method_id))
       return typeOk && categoryOk && pendingOk && searchOk && paymentOk
     },
-    [typeFilter, onlyPending, selectedCategories, selectedPaymentMethods, query]
+    [typeFilter, hideMsi, onlyPending, selectedCategories, selectedPaymentMethods, query]
   )
 
   /**
@@ -208,8 +222,9 @@ export default function TransactionsScreen() {
         group.transactionCount += 1
       }
     }
-    return [...map.values()]
-  }, [visibleMonthlyEntries])
+    const months = [...map.values()]
+    return sort === 'date-asc' ? months.reverse() : months
+  }, [visibleMonthlyEntries, sort])
 
   // Agrupación por periodo de facturación: solo aplica cuando el filtro tiene
   // exactamente una tarjeta de crédito (los ciclos dependen de su día de corte).
@@ -267,7 +282,7 @@ export default function TransactionsScreen() {
    */
   const periodGroups = useMemo(() => {
     if (!usePeriodGroups || !activeCreditCard) return null
-    return buildCardPeriodGroups({
+    const cycles = buildCardPeriodGroups({
       card: activeCreditCard,
       transactions,
       recurringCharges,
@@ -281,17 +296,20 @@ export default function TransactionsScreen() {
       projectionMonths: RECURRING_PROJECTION_MONTHS,
     }).map((group) => {
       const movements: PeriodMovement[] = [
-        ...group.transactions.map((transaction) => ({ id: `tx:${transaction.id}`, date: transaction.date, transaction })),
+        ...group.transactions.map((transaction) => ({ id: `tx:${transaction.id}`, date: transaction.date, displayAmount: getTransactionDisplayAmount(transaction), transaction })),
         ...group.installmentLines.map(({ id, transaction, installment }) => ({
           id: `msi:${id}`,
           date: toISODate(installment.closingDate),
           transaction,
+          displayAmount: installment.amount,
           installment,
         })),
       ]
       return { ...group, movements }
     })
+    return sort === 'date-asc' ? cycles.reverse() : cycles
   }, [
+    sort,
     usePeriodGroups,
     activeCreditCard,
     transactions,
@@ -404,7 +422,14 @@ export default function TransactionsScreen() {
           ) : null}
         </XStack>
 
-        <FilterButton count={activeFilterCount} onPress={openFilters} />
+        <FilterButton icon="funnel" count={activeFilterCount} onPress={openFilters} />
+        <ActionsMenu label="Ordenar movimientos" icon="sort" active={sort !== 'date-desc'}
+          actions={sortOptions.map(({ value, title, icon }) => ({
+            title,
+            icon: sort === value ? 'checkmark' : icon,
+            ariaLabel: sort === value ? title + ', seleccionado' : title,
+            onPress: () => setSort(value),
+          }))} />
         {!loading && !historyError && (
           <ActionsMenu label="Acciones de movimientos" actions={[
             {
@@ -449,6 +474,7 @@ export default function TransactionsScreen() {
             summary={displayCountLabel}
             filters={[
               ...(typeFilter === 'all' ? [] : [typeFilter === 'expense' ? 'Gastos' : 'Ingresos']),
+              ...(hideMsi ? ['Sin MSI'] : []),
               ...(onlyPending ? ['Pendientes'] : []),
               ...categories.filter(item => selectedCategories.includes(item.id)).map(item => item.name),
               ...paymentMethods.filter(item => selectedPaymentMethods.includes(item.id)).map(item => item.name),
@@ -472,6 +498,9 @@ export default function TransactionsScreen() {
               onRemove={() => setTypeFilter('all')}
             />
           ) : null}
+          {hideMsi && (
+            <RemovableFilterChip label="Sin MSI" icon="funnel" color={palette.primary} onRemove={() => setHideMsi(false)} />
+          )}
           {onlyPending ? (
             <RemovableFilterChip
               label="Pendientes"
@@ -558,7 +587,7 @@ export default function TransactionsScreen() {
         </XStack>
       ) : null}
 
-      {groupCount > 1 && !loading ? (
+      {(groupCount > 1 || (byAmount && !periodGroups && groupCount > 0)) && !loading ? (
         <XStack
           role="group"
           aria-label="Resumen de movimientos"
@@ -617,7 +646,7 @@ export default function TransactionsScreen() {
                   variant="section"
                   expanded={!collapsedGroups.has(group.key)}
                   onToggle={() => toggleGroup(group.key)}>
-                  <MovementDays items={group.movements} initial={index === 0} renderRow={renderPeriodMovement} />
+                  <MovementDays sort={sort} items={group.movements} initial={index === 0} renderRow={renderPeriodMovement} />
                   <ProjectedRecurringCharges recurringLines={group.recurringLines} />
                 </CollapsibleGroup>
               )
@@ -631,6 +660,8 @@ export default function TransactionsScreen() {
             No hay movimientos con estos filtros.
           </Text>
         </YStack>
+      ) : byAmount ? (
+        <MovementDays sort={sort} items={visibleMonthlyEntries} initial renderRow={renderLedgerEntry} />
       ) : (
         <YStack gap="$xxl">
           {groups.map((group, index) => (
@@ -642,7 +673,7 @@ export default function TransactionsScreen() {
               variant="section"
               expanded={!collapsedGroups.has(group.key)}
               onToggle={() => toggleGroup(group.key)}>
-              <MovementDays items={group.entries} initial={index === 0} renderRow={renderLedgerEntry} />
+              <MovementDays sort={sort} items={group.entries} initial={index === 0} renderRow={renderLedgerEntry} />
             </CollapsibleGroup>
           ))}
         </YStack>
@@ -710,10 +741,12 @@ const MOVEMENT_BATCH_SIZE = 24
 
 function MovementDaysList<T extends DatedMovement>({
   items,
+  sort,
   initial,
   renderRow,
 }: {
   items: T[]
+  sort: MovementSort
   initial: boolean
   renderRow: (item: T, index: number, accentDivider: boolean) => ReactNode
 }) {
@@ -723,14 +756,22 @@ function MovementDaysList<T extends DatedMovement>({
   const visibleCount = Math.min(typeof IntersectionObserver === 'undefined' ? items.length : limit, items.length)
 
   const days = useMemo(() => {
-    const byDate = new Map<string, T[]>()
-    for (const item of items) {
-      const day = byDate.get(item.date)
-      if (day) day.push(item)
-      else byDate.set(item.date, [item])
+    const sorted = [...items].sort((a, b) => {
+      const dateDesc = b.date.localeCompare(a.date)
+      if (sort === 'date-asc') return -dateDesc
+      if (sort === 'amount-asc') return a.displayAmount - b.displayAmount || dateDesc
+      if (sort === 'amount-desc') return b.displayAmount - a.displayAmount || dateDesc
+      return dateDesc
+    })
+    // Al ordenar por monto, una misma fecha puede aparecer en varios bloques.
+    const sections: T[][] = []
+    for (const item of sorted) {
+      const last = sections.at(-1)
+      if (last?.[0].date === item.date) last.push(item)
+      else sections.push([item])
     }
-    return [...byDate].sort(([first], [second]) => second.localeCompare(first))
-  }, [items])
+    return sections
+  }, [items, sort])
 
   useEffect(() => {
     const target = sentinel.current
@@ -749,12 +790,14 @@ function MovementDaysList<T extends DatedMovement>({
 
   const sections: ReactNode[] = []
   let remaining = visibleCount
-  for (const [date, rows] of days) {
+  for (const rows of days) {
     if (!remaining) break
+    const date = rows[0].date
+    const key = date + '-' + sections.length
     sections.push(
       <MovementDay
-        key={date}
-        id={`${id}-${date}`}
+        key={key}
+        id={`${id}-${key}`}
         date={date}
         rows={rows}
         limit={Math.min(remaining, rows.length)}

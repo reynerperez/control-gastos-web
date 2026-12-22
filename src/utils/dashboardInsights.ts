@@ -10,7 +10,11 @@ export type CategorySpend = {
   items: { entry: MovementEntry; amount: number }[]
 }
 
+export const weekdayIndex = (date: string) => (new Date(date).getUTCDay() + 6) % 7
+
 export function summarizePeriod(entries: MovementEntry[]) {
+  const expenses: MovementEntry[] = []
+  const incomes: MovementEntry[] = []
   const categories = new Map<string, CategorySpend>()
   const weekdays = Array<number>(7).fill(0)
   const dates = new Map<string, number>()
@@ -23,12 +27,14 @@ export function summarizePeriod(entries: MovementEntry[]) {
     if (!entry.counted) continue
     const amount = entry.displayAmount
     if (entry.transaction.type === 'income') {
+      incomes.push(entry)
       income += amount
       continue
     }
+    expenses.push(entry)
     expense += amount
     if (entry.kind === 'msi-installment') installments += amount
-    weekdays[(new Date(entry.date).getUTCDay() + 6) % 7] += amount
+    weekdays[weekdayIndex(entry.date)] += amount
     const daily = (dates.get(entry.date) ?? 0) + amount
     dates.set(entry.date, daily)
     if (daily > peakDay.amount) peakDay = { date: entry.date, amount: daily }
@@ -53,13 +59,36 @@ export function summarizePeriod(entries: MovementEntry[]) {
   }
 
   return {
-    income, expense, balance: income - expense, installments, weekdays, peakDay, spendingDays: dates.size,
+    expenses, incomes, income, expense, balance: income - expense, installments, weekdays, peakDay, spendingDays: dates.size,
     categories: [...categories.values()].sort((a, b) => b.value - a.value),
   }
 }
 
 const dayMs = 86400000
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+export function currentWeekExpenses(entries: MovementEntry[], today: Date) {
+  const date = toISODate(today)
+  const monday = Date.parse(date) - weekdayIndex(date) * dayMs
+  const dates = Array.from({ length: 7 }, (_, i) => iso(monday + i * dayMs))
+  const expenses = entries.filter(entry => entry.counted && entry.transaction.type === 'expense'
+    && entry.date >= dates[0] && entry.date <= dates[6])
+  const values = Array<number>(7).fill(0)
+  for (const entry of expenses) values[weekdayIndex(entry.date)] += entry.displayAmount
+  return { dates, expenses, values }
+}
+
+export const monthDayIndex = (date: string) => Number(date.slice(8, 10)) - 1
+
+export function monthDayExpenses(expenses: MovementEntry[], bounds: PeriodBounds) {
+  // En rangos de varios meses, el día 1 agrupa todos los primeros de mes.
+  const { start, end } = bounds
+  const singleMonth = start && end && start.slice(0, 7) === end.slice(0, 7)
+  const count = singleMonth ? new Date(Date.UTC(Number(start.slice(0, 4)), Number(start.slice(5, 7)), 0)).getUTCDate() : 31
+  const values = Array<number>(count).fill(0)
+  for (const entry of expenses) values[monthDayIndex(entry.date)] += entry.displayAmount
+  return values
+}
 
 export function compareExpenses(entries: MovementEntry[], mode: PeriodMode, bounds: PeriodBounds, today: Date) {
   const { start, end } = bounds
@@ -85,12 +114,20 @@ export function compareExpenses(entries: MovementEntry[], mode: PeriodMode, boun
     previousStart = iso(Date.parse(previousEnd) - (Date.parse(through) - Date.parse(start)))
   }
 
+  const currentEntries: MovementEntry[] = []
+  const previousEntries: MovementEntry[] = []
   let current = 0
   let previous = 0
   for (const entry of entries) {
     if (!entry.counted || entry.transaction.type !== 'expense') continue
-    if (entry.date >= start && entry.date <= through) current += entry.displayAmount
-    if (entry.date >= previousStart && entry.date <= previousEnd) previous += entry.displayAmount
+    if (entry.date >= start && entry.date <= through) {
+      currentEntries.push(entry)
+      current += entry.displayAmount
+    }
+    if (entry.date >= previousStart && entry.date <= previousEnd) {
+      previousEntries.push(entry)
+      previous += entry.displayAmount
+    }
   }
-  return { current, previous, start, through, previousStart, previousEnd }
+  return { currentEntries, previousEntries, current, previous, start, through, previousStart, previousEnd }
 }

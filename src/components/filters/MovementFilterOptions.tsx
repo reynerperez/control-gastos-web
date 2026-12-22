@@ -36,14 +36,17 @@ function Option({ label, active, pending, onPress }: {
 }
 
 export function MovementFilterOptions() {
-  const { typeFilter, setTypeFilter, onlyPending, setOnlyPending } = useFilters()
+  const { typeFilter, setTypeFilter, onlyPending, setOnlyPending, hideMsi, setHideMsi } = useFilters()
   return <>
     <YStack gap="$sm" role="group" aria-label="Tipo de movimiento">
       <Text {...TYPO.bodyStrong} color="$text">Tipo</Text>
       <XStack gap="$sm">
         {types.map(({ value, label }) => (
           <Option key={value} label={label} active={typeFilter === value} onPress={() => {
-            if (value === 'income') setOnlyPending(false)
+            if (value === 'income') {
+              setOnlyPending(false)
+              setHideMsi(false)
+            }
             setTypeFilter(value)
           }} />
         ))}
@@ -55,6 +58,15 @@ export function MovementFilterOptions() {
         <XStack gap="$sm">
           <Option label="Todos" active={!onlyPending} onPress={() => setOnlyPending(false)} />
           <Option label="Pendientes" pending active={onlyPending} onPress={() => setOnlyPending(true)} />
+        </XStack>
+      </YStack>
+    )}
+    {typeFilter !== 'income' && (
+      <YStack gap="$sm" role="group" aria-label="Meses sin intereses">
+        <Text {...TYPO.bodyStrong} color="$text">Meses sin intereses</Text>
+        <XStack gap="$sm">
+          <Option label="Incluir MSI" active={!hideMsi} onPress={() => setHideMsi(false)} />
+          <Option label="Ocultar MSI" active={hideMsi} onPress={() => setHideMsi(true)} />
         </XStack>
       </YStack>
     )}

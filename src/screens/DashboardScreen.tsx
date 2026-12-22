@@ -1,4 +1,5 @@
 import { PaymentStatus } from '@/components/commitments/PaymentStatus'
+import { InfoTooltip } from '@/components/ui/Tooltip'
 import { Metric } from '@/components/ui/Metric'
 import { buttonKeys } from '@/utils/buttonKeys'
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
@@ -16,7 +17,7 @@ import { NotificationPrompt } from '@/components/dashboard/NotificationPrompt'
 import { BreakdownCount, MovementCategoryBadge } from '@/components/transaction/MovementSummary'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { CategoryChart, SpendingInsights } from '@/components/dashboard/SpendingInsights'
-import { compareExpenses, summarizePeriod } from '@/utils/dashboardInsights'
+import { compareExpenses, currentWeekExpenses, monthDayExpenses, summarizePeriod } from '@/utils/dashboardInsights'
 import { AppIcon } from '@/components/ui/Icon'
 import { MonthSelector } from '@/components/ui/MonthSelector'
 import { ProgressBar } from '@/components/ui/ProgressBar'
@@ -90,6 +91,8 @@ export default function DashboardScreen() {
 
   const summary = useMemo(() => summarizePeriod(periodEntries), [periodEntries])
   const { income, expense, balance, categories } = summary
+  const week = useMemo(() => currentWeekExpenses(ledgerEntries, today), [ledgerEntries, today])
+  const monthDays = useMemo(() => monthDayExpenses(summary.expenses, bounds), [summary, bounds])
   const comparison = useMemo(
     () => compareExpenses(ledgerEntries, period.mode, bounds, today),
     [ledgerEntries, period.mode, bounds, today]
@@ -147,7 +150,7 @@ export default function DashboardScreen() {
         <Metric label="Gastos" amount={expense} tone="expense" icon="arrow-up" />
       </div>
 
-      {expense > 0 && <SpendingInsights key={periodKey} summary={summary} comparison={comparison} />}
+      {expense > 0 && <SpendingInsights key={periodKey} summary={summary} comparison={comparison} week={week} monthDays={monthDays} />}
 
       <CardRecommendation paymentMethods={paymentMethods} holidays={holidays} loading={loading} />
 
@@ -160,9 +163,11 @@ export default function DashboardScreen() {
       {/* Gastos por categoría */}
       <XStack gap="$lg" alignItems="flex-start" flexWrap="wrap">
         <YStack flex={1.4} minWidth={0} flexBasis={320} gap="$md">
-          <Text {...TYPO.section} color="$text">
-            Gastos por categoría
-          </Text>
+          <XStack alignItems="center" gap="$xs">
+            <Text {...TYPO.section} color="$text">Gastos por categoría</Text>
+            <InfoTooltip label="Gastos por categoría"
+              description="Cada porcentaje indica qué parte del gasto total corresponde a esa categoría. Si un ticket incluye varias, se reparte por artículo. Selecciona una categoría para ver sus cargos." />
+          </XStack>
           <Card>
             {categories.length === 0 ? (
               <EmptyState

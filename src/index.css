@@ -2160,3 +2160,12 @@ body.modal-scroll-locked {
   }
   .upcoming-row .upcoming-icon, .upcoming-row > svg { display: none; }
 }
+
+.ui-tooltip .info-icon {
+  display: grid;
+  place-items: center;
+  width: var(--t-space-xl);
+  height: var(--t-space-xl);
+  color: var(--textSecondary);
+}
+.ui-tooltip button:is(:hover, :focus-visible) .info-icon { color: var(--tint); }
