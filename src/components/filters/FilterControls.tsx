@@ -19,45 +19,48 @@ export function FilterButton({ count, onPress, size = 'md', icon = 'options-outl
   const height = size === 'sm' ? COMPACT_CONTROL_HEIGHT : CONTROL_HEIGHT
 
   return (
-    <XStack
-      className={size === 'sm' ? 'field-control compact' : 'field-control'}
-      data-active={count > 0 ? 'true' : undefined}
-      width={height}
-      flexShrink={0}
-      height={height}
-      alignItems="center"
-      justifyContent="center"
-      borderRadius="$md"
-      borderWidth={1}
-      position="relative"
-      cursor="pointer"
-      style={{ transition: CSS_TRANSITION }}
-      pressStyle={{ opacity: 0.75 }}
-      hoverStyle={{ borderColor: '$primary' }}
-      backgroundColor={count > 0 ? '$primaryLight' : '$card'}
-      borderColor={count > 0 ? '$primary' : '$border'}
-      onPress={onPress}
-      onKeyDown={(event) => {
-        const key = (event as unknown as { key?: string }).key
-        if (key === 'Enter' || key === ' ') {
-          event.preventDefault()
-          onPress()
-        }
-      }}
-      focusVisibleStyle={focusOutline}
-      tabIndex={0}
-      role="button"
-      aria-label="Filtros">
-      <AppIcon
-        name={icon}
-        size={size === 'sm' ? 15 : 19}
-        color={count > 0 ? palette.primary : palette.muted}
-      />
+    <YStack position="relative" flexShrink={0}>
+      <XStack
+        className={size === 'sm' ? 'field-control compact' : 'field-control'}
+        data-active={count > 0 ? 'true' : undefined}
+        width={height}
+        height={height}
+        alignItems="center"
+        justifyContent="center"
+        borderRadius="$md"
+        borderWidth={1}
+        cursor="pointer"
+        style={{ transition: CSS_TRANSITION }}
+        pressStyle={{ opacity: 0.75 }}
+        hoverStyle={{ borderColor: '$primary' }}
+        backgroundColor={count > 0 ? '$primaryLight' : '$card'}
+        borderColor={count > 0 ? '$primary' : '$border'}
+        onPress={onPress}
+        onKeyDown={(event) => {
+          const key = (event as unknown as { key?: string }).key
+          if (key === 'Enter' || key === ' ') {
+            event.preventDefault()
+            onPress()
+          }
+        }}
+        focusVisibleStyle={focusOutline}
+        tabIndex={0}
+        role="button"
+        aria-label="Filtros">
+        <AppIcon
+          name={icon}
+          size={size === 'sm' ? 15 : 19}
+          color={count > 0 ? palette.primary : palette.muted}
+        />
+      </XStack>
+      {/* En Safari, el clip-path de field-control recorta a sus descendientes. */}
       {count > 0 ? (
         <YStack
           position="absolute"
-          top={-5}
-          right={-5}
+          className="filter-count"
+          pointerEvents="none"
+          top={-4}
+          right={-4}
           minWidth={17}
           height={17}
           paddingHorizontal={4}
@@ -70,7 +73,7 @@ export function FilterButton({ count, onPress, size = 'md', icon = 'options-outl
           </Text>
         </YStack>
       ) : null}
-    </XStack>
+    </YStack>
   )
 }
 

@@ -106,6 +106,25 @@ export function CardPeriodModal({ period, today, onClose }: {
   )
 }
 
+export function CardPeriodPanel({ period, today, onClose }: {
+  period: CardPaymentPeriod | undefined
+  today: Date
+  onClose: () => void
+}) {
+  const { setEditor, overlays } = usePaymentEditor()
+  const host = document.getElementById('sheet-root')
+  if (!host) return null
+  return createPortal(
+    <>
+      <SidePeek title="Detalle del periodo" subtitle={period && formatPaymentMethodName(period.card)} onClose={onClose}>
+        {period ? <PeriodRow today={today} period={period} onEdit={setEditor} />
+          : <Text color="$textSecondary">Este periodo ya no está disponible.</Text>}
+      </SidePeek>
+      {overlays}
+    </>, host
+  )
+}
+
 export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; order: CommitmentOrder }) {
   const { paymentMethods, transactions, recurringCharges, cardStatements, cardStatementsError, refresh } = useData()
   const { holidays } = useHolidays()
@@ -230,13 +249,9 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
           )
         })}
       </div>
-      {targetId && targetDate && sheetHost && createPortal(
-        <SidePeek title="Detalle del periodo" subtitle={target && formatPaymentMethodName(target.card)}
-          onClose={() => setSearch({ vista: 'pagos' }, { replace: true })}>
-          {target ? <PeriodRow today={today} period={target} onEdit={setEditor} />
-            : <Text color="$textSecondary">Este periodo ya no está disponible.</Text>}
-        </SidePeek>,
-        sheetHost
+      {targetId && targetDate && (
+        <CardPeriodPanel period={target} today={today}
+          onClose={() => setSearch({ vista: 'pagos' }, { replace: true })} />
       )}
       {selected && sheetHost && createPortal(
         <SidePeek title="Detalle e historial" subtitle={formatPaymentMethodName(selected.main.card)}

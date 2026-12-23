@@ -1424,13 +1424,14 @@ try {
   await evaluate('window.releaseSmokeHistory()')
   const expandPayments = byAriaLabel('Expandir pagos de meses siguientes')
   const collapsePayments = byAriaLabel('Contraer pagos de meses siguientes')
-  const currentPayment = `document.querySelector('.upcoming-payments a[href*="tarjeta=smoke-Azul"]')`
-  const laterPayments = `document.querySelectorAll('.upcoming-payments .accordion a.payment-link').length`
+  const currentPayment = `document.querySelector('.upcoming-action[aria-label^="Ver periodo de Azul"]')`
+  const laterPayments = `document.querySelectorAll('.upcoming-payments .accordion .upcoming-action').length`
   await waitFor('pagos del mes y siguientes', `!!(${currentPayment}) && !!(${expandPayments})`)
   await evaluate(`(${currentPayment}).scrollIntoView({ block: "center" })`)
   await clickElement(`(${currentPayment}).closest('.upcoming-row').querySelector('.ui-tooltip button')`)
   check('Resumen: la ayuda del estado no navega al periodo', await evaluate(`
-    location.search === '?pagos' && !!document.querySelector('.upcoming-row [role="tooltip"]:popover-open')
+    location.search === '?pagos' && !document.querySelector('[aria-label="Detalle del periodo"]') &&
+    !!document.querySelector('.upcoming-row [role="tooltip"]:popover-open')
   `))
   await escapeKey()
   check('Resumen: los pagos posteriores empiezan ocultos', await evaluate(`${laterPayments} === 0`))
@@ -1995,6 +1996,15 @@ try {
   await escapeKey()
   await waitFor('filtros cerrados', `!document.querySelector('.modal-panel[aria-label="Filtros"]')`)
   await checkMovementDays(periodHeader, 'Periodo de tarjeta', [2, 2], '-$270.00')
+  check('Filtros: el contador sobresale sin quedar dentro del recorte del botón', await evaluate(`(() => {
+    const button = document.querySelector('[aria-label="Filtros"][role="button"]')
+    const badge = button?.parentElement.querySelector('.filter-count')
+    if (!badge || badge.closest('.field-control')) return false
+    const control = button.getBoundingClientRect()
+    const count = badge.getBoundingClientRect()
+    return count.top < control.top && count.right > control.right &&
+      getComputedStyle(badge).pointerEvents === 'none'
+  })()`))
   check('MSI en Periodos: usa el día de corte y muestra el vencimiento en el encabezado del periodo', await evaluate(`
     ${installmentDay} === ${JSON.stringify(dueDate.slice(0, 8) + '15')} &&
     (${installmentRow}).closest('[role="group"][aria-labelledby]').querySelector('a[href="/movimientos/smoke-card-3"]') &&
@@ -2250,16 +2260,16 @@ try {
   ))
 
   await clickElement(byAriaLabel('Resumen'))
-  const dashboardPayment = `document.querySelector('a.payment-link[href*="tarjeta=smoke-credit"]')`
-  await waitFor('enlace del pago en Resumen', `!!(${dashboardPayment})`)
+  const dashboardPayment = `document.querySelector('.upcoming-action[aria-label^="Ver periodo de Tarjeta de prueba"]')`
+  await waitFor('botón del pago en Resumen', `!!(${dashboardPayment})`)
   await evaluate(`(${dashboardPayment}).scrollIntoView({ block: 'center' })`)
-  const targetPayment = await evaluate(`(${dashboardPayment}).href`)
-  await clickElement(dashboardPayment)
+  const dashboardUrl = await evaluate('location.href')
+  await clickElement(`(${dashboardPayment}).closest('.upcoming-row').querySelector('.upcoming-amount')`)
   const periodDetail = `document.querySelector('[role="dialog"][aria-label="Detalle del periodo"]')`
-  check('Resumen: abre el periodo pendiente de la tarjeta', await waitFor('periodo pendiente',
-    `location.href === ${JSON.stringify(targetPayment)} && (${periodDetail})?.innerText.includes('Tarjeta de prueba') &&
+  check('Resumen: pulsar el importe abre el periodo pendiente sin navegar', await waitFor('periodo pendiente',
+    `location.href === ${JSON.stringify(dashboardUrl)} && (${periodDetail})?.innerText.includes('Tarjeta de prueba') &&
       !(${periodDetail}).innerText.includes('Total pagado')`))
-  await evaluate('history.back()')
+  await escapeKey()
   await waitFor('volver al resumen', `!!(${dashboardPayment}) && !(${periodDetail})`)
 
   await clickElement(byAriaLabel('Calendario'))

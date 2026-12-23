@@ -2105,8 +2105,7 @@ body.modal-scroll-locked {
 /* Resumen: cada columna conserva su posición aunque cambien el estado y el mínimo. */
 .upcoming-payments { container: upcoming / inline-size; }
 .upcoming-payments .upcoming-row + :is(.upcoming-row, .accordion) { border-top: 1px solid var(--border); }
-.upcoming-row .payment-link::after { content: ""; position: absolute; inset: 0; }
-.upcoming-row:has(.payment-link:hover) { background: var(--surfaceHover); }
+.upcoming-row:has(.upcoming-action:hover) { background: var(--surfaceHover); }
 .upcoming-row {
   position: relative;
   display: grid;
@@ -2124,7 +2123,16 @@ body.modal-scroll-locked {
 .upcoming-due { grid-area: due; font-size: 13px; font-weight: 600; }
 .upcoming-row[data-late=true] time { color: var(--expense); }
 .upcoming-row > .ui-tooltip { grid-area: status; justify-self: start; }
-.upcoming-action { position: absolute; clip-path: inset(50%); white-space: nowrap; }
+/* La ayuda del estado queda por encima del botón de la fila. */
+.upcoming-action {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.upcoming-action:focus-visible { outline: 2px solid var(--tint); outline-offset: -2px; }
 .upcoming-amount {
   grid-area: amount;
   align-self: start;

@@ -1,13 +1,14 @@
+import { CardPeriodPanel } from '@/components/commitments/CardPaymentsSection'
 import { PaymentStatus } from '@/components/commitments/PaymentStatus'
 import { InfoTooltip } from '@/components/ui/Tooltip'
 import { Metric } from '@/components/ui/Metric'
 import { buttonKeys } from '@/utils/buttonKeys'
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { cardPaymentLink, paymentPeriodLabel } from '@/utils/cardPaymentLinks'
+import { paymentPeriodLabel } from '@/utils/cardPaymentLinks'
 import { formatPaymentMethodName, isFinancedPaymentMethod } from '@/utils/paymentMethod'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -38,6 +39,7 @@ import {
 import { groupOperationEntries } from '@/utils/movementLedger'
 import { getMovementPresentation } from '@/utils/movementPresentation'
 import {
+  getCardPaymentPeriods,
   getUpcomingCardPayments,
   type UpcomingCardPayment,
 } from '@/utils/upcomingCardPayments'
@@ -65,20 +67,19 @@ export default function DashboardScreen() {
     [paymentMethods, cardStatements.length]
   )
 
-  // Próximos pagos reales: movimientos + MSI + recurrentes por tarjeta.
+  const [selectedPayment, setSelectedPayment] = useState<{ cardId: string; closing: string } | null>(null)
+  const paymentData = useMemo(() => ({
+    paymentMethods, transactions, recurringCharges, cardStatements, holidays, today,
+  }), [paymentMethods, transactions, recurringCharges, cardStatements, holidays, today])
   const upcomingCardPayments = useMemo(
-    () =>
-      getUpcomingCardPayments({
-        paymentMethods,
-        transactions,
-        recurringCharges,
-        cardStatements,
-        holidays,
-        today,
-        includeOverdue: true,
-      }),
-    [paymentMethods, transactions, recurringCharges, cardStatements, holidays, today]
+    () => getUpcomingCardPayments({ ...paymentData, includeOverdue: true }),
+    [paymentData]
   )
+  // El corte sigue disponible en el panel incluso si al pagarlo desaparece de la lista.
+  const selectedPeriod = useMemo(() => selectedPayment
+    ? getCardPaymentPeriods(paymentData).find(item =>
+        item.card.id === selectedPayment.cardId && toISODate(item.closingDate) === selectedPayment.closing)
+    : undefined, [paymentData, selectedPayment])
 
   // Filas efectivas: la compra a MSI es informativa en su mes y cada
   // parcialidad cuenta en el mes de su fecha de pago.
@@ -154,9 +155,14 @@ export default function DashboardScreen() {
 
       <CardRecommendation paymentMethods={paymentMethods} holidays={holidays} loading={loading} />
 
+      {selectedPayment && (
+        <CardPeriodPanel period={selectedPeriod} today={today} onClose={() => setSelectedPayment(null)} />
+      )}
+
       {/* Próximos pagos de tarjetas */}
       {hasCreditCards && (
         <UpcomingPaymentsSection today={today} payments={upcomingCardPayments} unavailable={cardStatementsError}
+          onSelect={setSelectedPayment}
           onManage={() => navigate('/compromisos?vista=pagos')} />
       )}
 
@@ -391,10 +397,11 @@ export default function DashboardScreen() {
   )
 }
 
-function UpcomingPaymentsSection({ today, payments, unavailable, onManage }: {
+function UpcomingPaymentsSection({ today, payments, unavailable, onSelect, onManage }: {
   today: Date
   payments: UpcomingCardPayment[]
   unavailable: boolean
+  onSelect: (selection: { cardId: string; closing: string }) => void
   onManage: () => void
 }) {
   const [expanded, setExpanded] = useState(false)
@@ -402,7 +409,8 @@ function UpcomingPaymentsSection({ today, payments, unavailable, onManage }: {
   const visible = payments.filter(({ period }) => period.dueDate < nextMonth)
   const future = payments.filter(({ period }) => period.dueDate >= nextMonth)
   const renderPayment = (payment: UpcomingCardPayment) => (
-    <CardPaymentRow key={`${payment.card.id}:${payment.period.key}`} payment={payment} />
+    <CardPaymentRow key={`${payment.card.id}:${payment.period.key}`} payment={payment}
+      onOpen={() => onSelect({ cardId: payment.card.id, closing: payment.period.key })} />
   )
 
   return (
@@ -436,7 +444,7 @@ function UpcomingPaymentsSection({ today, payments, unavailable, onManage }: {
   )
 }
 
-function CardPaymentRow({ payment }: { payment: UpcomingCardPayment }) {
+function CardPaymentRow({ payment, onOpen }: { payment: UpcomingCardPayment; onOpen: () => void }) {
   const { card, period, daysUntilDue, minimumRemaining, pendingClosing, estimatedDate } = payment
   const overdue = daysUntilDue < 0
   const late = overdue && minimumRemaining !== 0
@@ -450,14 +458,14 @@ function CardPaymentRow({ payment }: { payment: UpcomingCardPayment }) {
 
   return (
     <div className="upcoming-row" data-late={late}>
+      <button type="button" className="upcoming-action" aria-label={`Ver periodo de ${name}, ${range}`}
+        aria-haspopup="dialog" onClick={onOpen} />
       <YStack className="upcoming-icon" width={32} height={32} borderRadius="$full"
         alignItems="center" justifyContent="center" backgroundColor={translucent(methodColor, 13)}>
         <AppIcon name="card" size={16} color={methodColor} />
       </YStack>
       <div className="upcoming-card">
-        <Link className="payment-link" to={cardPaymentLink(card.id, period.closingDate)}>
-          <strong><span className="upcoming-action">Ver periodo de </span>{name}</strong>
-        </Link>
+        <strong>{name}</strong>
         <small>{range}</small>
       </div>
       <div className="upcoming-due">
