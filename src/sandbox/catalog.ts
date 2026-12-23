@@ -6,6 +6,8 @@ import { getPaymentMethodIcon, getPaymentMethodLabel } from '@/utils/paymentMeth
 export const pages = [
   { id: 'inicio', group: 'Laboratorio', icon: 'sparkles', title: 'Vista general',
     intro: 'Elige un día para consultar su balance o pulsa Semana para volver al total. Los pagos son simulados.' },
+  { id: 'navegacion', group: 'Laboratorio', icon: 'swap-horiz', title: 'Barra lateral',
+    intro: 'En escritorio, contrae la barra para ampliar el contenido. Prueba Tab y Enter para cambiar de sección y Espacio para expandirla. La app recuerda la preferencia en este navegador. El ejemplo se restablece por separado.' },
   { id: 'interacciones', group: 'Laboratorio', icon: 'options-outline', title: 'Interacciones',
     intro: 'Simula un abono en ambas apariencias. Prueba también Tab, Enter y la preferencia de movimiento reducido del sistema.' },
   { id: 'graficas', group: 'Laboratorio', icon: 'pie-chart-outline', title: 'Gráficas',

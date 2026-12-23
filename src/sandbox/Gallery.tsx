@@ -1,3 +1,5 @@
+import { MemoryRouter } from 'react-router-dom'
+import { Sidebar } from '@/components/layout/Sidebar'
 import { MovementFilterOptions } from '@/components/filters/MovementFilterOptions'
 import { PeriodPickerModal } from '@/components/modals/PeriodPickerModal'
 import { ActionsMenu } from '@/components/ui/ActionsMenu'
@@ -99,6 +101,13 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
     const colors = palettes[scheme]
     const methods = methodsByTheme(scheme)
     switch (page) {
+      case 'navegacion':
+        return <>
+          <div className="lab-caption">En escritorio, usa el icono de panel junto a la marca para alternar entre iconos y etiquetas. Ajustes sigue disponible al pie.</div>
+          <div className="lab-sidebar">
+            <Sidebar name="Ana López" email="ana@example.com" collapsed={!expanded} onToggle={() => setExpanded(!expanded)} />
+          </div>
+        </>
       case 'interacciones': {
         const total = 3600
         const settled = credited === total
@@ -306,6 +315,7 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
     {overlay && <ExampleOverlay overlay={overlay} close={() => setOverlay(null)} />}
   </>
 
+  if (page === 'navegacion') return <MemoryRouter>{gallery}</MemoryRouter>
   return page === 'periodos'
     ? <PeriodProvider><FiltersProvider>{gallery}</FiltersProvider></PeriodProvider>
     : gallery

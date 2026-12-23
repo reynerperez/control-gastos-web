@@ -372,3 +372,9 @@
   .lab-week button { font-size: 10px; }
   .lab-credit-line { gap: var(--t-space-xs); font-size: 13px; }
 }
+
+.lab-sidebar { display: flex; justify-content: center; }
+.lab-sidebar .app-sidebar { margin: 0; }
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  .lab-sidebar .primary-nav { position: relative !important; inset: auto !important; }
+}

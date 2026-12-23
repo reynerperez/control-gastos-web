@@ -315,6 +315,15 @@ try {
       return !!el && el.getBoundingClientRect().width > 180
     })()`)
   )
+  await clickElement(byAriaLabel('Contraer barra lateral'))
+  await waitFor('barra compacta', `document.querySelector('.app-sidebar').offsetWidth < 100 && getComputedStyle(document.querySelector('.primary-nav .is_Text')).visibility === 'hidden'`)
+  check('Barra compacta: selección, etiquetas y ajustes', await evaluate(`(() => {
+    const current = document.querySelector('.primary-nav [aria-current="page"]')
+    return current.title === 'Resumen' && !current.innerText.trim() && !document.querySelector('.sidebar-toggle').textContent.trim() &&
+      !!document.querySelector('.app-user a[aria-label="Ajustes"]').offsetWidth
+  })()`))
+  await clickElement(byAriaLabel('Expandir barra lateral'))
+  await waitFor('barra expandida', `document.querySelector('.app-sidebar').offsetWidth > 180`)
   await waitFor(
     'botón nuevo movimiento listo',
     `[...document.querySelectorAll('[aria-label]')].some((el) => el.getAttribute('aria-label') === '+ Nuevo movimiento' && el.getAttribute('aria-disabled') !== 'true')`
@@ -2640,6 +2649,21 @@ try {
   // El laboratorio usa los componentes reales, sin proveedores de sesión ni datos.
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+  await send('Page.navigate', { url: `${BASE}/sandbox/#navegacion` })
+  await waitFor('barras en ambos temas', `document.querySelectorAll('.lab-sidebar .sidebar-toggle').length === 2`)
+  for (const compact of [true, false]) {
+    await clickElement(byAriaLabel(compact ? 'Contraer barra lateral' : 'Expandir barra lateral'))
+    await waitFor('fin de la transición lateral', `[...document.querySelectorAll('.lab-sidebar .app-sidebar')].every(bar =>
+      bar.dataset.collapsed === '${compact}' && !bar.getAnimations({ subtree: true }).some(a => a.transitionProperty === 'flex-basis')
+    )`)
+    check('Sandbox: barra ' + (compact ? 'compacta' : 'expandida') + ' en ambos temas', await evaluate(`
+      [...document.querySelectorAll('.lab-sidebar .app-sidebar')].every(bar => {
+        const rect = bar.getBoundingClientRect()
+        const button = bar.querySelector('.sidebar-toggle').getBoundingClientRect()
+        return (${compact} ? rect.width < 100 : rect.width >= 200) &&
+          button.left >= rect.left && button.right <= rect.right && button.bottom <= bar.querySelector('.primary-nav').getBoundingClientRect().top
+      })`))
+  }
   await send('Page.navigate', { url: `${BASE}/sandbox/#interacciones` })
   const labAction = byAriaLabel('Simular pago')
   await waitFor('ejemplo de interacciones', `!!(${labAction})`)

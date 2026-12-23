@@ -3,6 +3,7 @@
 Con Vite activo, abre [el sandbox](http://localhost:5173/sandbox/).
 Esta entrada HTML vive fuera de la aplicación. El build habitual de Vite solo incluye la entrada principal.
 
+- En [Barra lateral](http://localhost:5173/sandbox/#navegacion), selecciona Calendario y pulsa el icono de panel junto a la marca. Comprueba que ambos temas conservan la selección y el acceso a Ajustes. Pasa el cursor por cada icono para ver su nombre. Con Tab, enfoca «Expandir barra lateral» y pulsa Espacio. La app guarda la preferencia en el navegador y el ejemplo usa un estado independiente. En móvil se mantiene la navegación inferior.
 - En [Interacciones](http://localhost:5173/sandbox/#interacciones), prueba un abono, la liquidación y el detalle desplegable con teclado y puntero. Repite con movimiento reducido. La [guía de componentes](../README.md#interacciones-y-confirmaciones) explica cómo reutilizar cada patrón.
 - En [Periodos y filtros](http://localhost:5173/sandbox/#periodos), prueba `MonthSelector` y `PeriodPickerModal` con un rango entre años. Vuelve a abrirlo y cancela con Escape. `MovementFilterOptions` refleja la selección al instante. Prueba Pendientes y luego Ingresos para comprobar que se limpia el filtro incompatible. `ActionsMenu` agrupa acciones secundarias y omite las deshabilitadas al navegar con flechas.
 - En [Indicadores](http://localhost:5173/sandbox/#indicadores), prueba `DonutChart` con Tab y Enter o Espacio. Una segunda activación recupera el total. Lleva el presupuesto a cero para revisar la pista vacía en los dos temas.

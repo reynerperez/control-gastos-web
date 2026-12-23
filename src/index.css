@@ -1678,6 +1678,7 @@ body.modal-scroll-locked {
 .page-title { letter-spacing: -.04em; }
 .app-header { flex-shrink: 0; }
 .screen-content-inner { container-type: inline-size; }
+.sidebar-toggle { display: none; }
 .user-settings {
   display: grid;
   place-items: center;
@@ -1758,10 +1759,52 @@ body.modal-scroll-locked {
     margin: var(--t-space-lg) 0 var(--t-space-lg) var(--t-space-lg);
     height: auto !important;
     align-self: stretch;
-    width: clamp(200px, 20vw, 240px) !important;
+    flex-basis: clamp(200px, 20vw, 240px) !important; width: auto !important;
     overflow-y: auto !important;
   }
-  .app-brand { padding-block: var(--t-space-xl) !important; }
+  .sidebar-toggle {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: none;
+    border-radius: var(--curve-compact);
+    background: transparent;
+    color: var(--textSecondary);
+    cursor: pointer;
+    transition: var(--ui-transition);
+  }
+  .sidebar-toggle:hover { background: var(--surfaceHover); color: var(--primary); }
+  .sidebar-toggle:active { scale: .96; }
+  .app-sidebar { overflow-x: hidden !important; }
+  .app-sidebar .user-settings { width: 42px; }
+  .app-sidebar :is(.app-brand, .app-user > div) { position: relative; }
+  .app-sidebar .app-brand > div { min-width: calc(clamp(200px, 20vw, 240px) - 64px) !important; }
+  .app-sidebar :is(.sidebar-toggle, .user-settings) {
+    position: absolute;
+    right: 0;
+  }
+  .app-sidebar .sidebar-toggle { right: var(--t-space-md); }
+  .app-sidebar .sidebar-detail:has(> .is_Text) { padding-right: 42px; }
+  .app-brand img { flex-shrink: 0; }
+  .app-sidebar .primary-nav [role=link] > svg { flex-shrink: 0; }
+  .app-sidebar .primary-nav .is_Text { white-space: nowrap; }
+  .app-sidebar[data-collapsed="true"] { flex-basis: calc(42px + 2 * var(--t-space-md)) !important; }
+  .app-sidebar[data-collapsed="true"] :is(.sidebar-detail, .primary-nav .is_Text) {
+    opacity: 0;
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .app-sidebar { transition: flex-basis var(--ui-reveal) var(--ui-ease-out); }
+    .app-sidebar :is(.sidebar-detail, .primary-nav .is_Text) {
+      transition: opacity var(--ui-control) ease var(--ui-press), visibility 0s var(--ui-press);
+    }
+    .app-sidebar[data-collapsed="true"] :is(.sidebar-detail, .primary-nav .is_Text) {
+      transition: opacity var(--ui-press) ease, visibility 0s var(--ui-press);
+    }
+  }
   .app-sidebar > * { flex-shrink: 0; }
   .app-header {
     width: 100%;

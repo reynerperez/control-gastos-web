@@ -1,3 +1,4 @@
+import { LuPanelLeftClose, LuPanelLeftOpen } from 'react-icons/lu'
 import type { IconType } from 'react-icons'
 import {
   IoAdd,
@@ -135,6 +136,8 @@ export const ICON_MAP: Record<string, IconType> = {
   'checkmark-circle': IoCheckmarkCircle,
   'bulb-outline': IoBulbOutline,
   bulb: IoBulbOutline,
+  'sidebar-close': LuPanelLeftClose,
+  'sidebar-open': LuPanelLeftOpen,
   'chevron-back': IoChevronBack,
   'chevron-forward': IoChevronForward,
   'chevron-up': IoChevronUp,
