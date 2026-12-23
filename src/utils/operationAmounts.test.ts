@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { indexMovementSelection, selectionSummary, toggleSelection } from './movementSelection'
 import type { Operation, Transaction } from '@/types'
 import { hasOperationBreakdown, hasVisibleBreakdown } from './transactionBreakdown'
 import { distributeCents, getOperationCategoryAmounts } from './operationAmounts'
@@ -78,6 +79,7 @@ describe('reportes del modelo de operaciones', () => {
     const entries = buildMovementEntries({ transactions: transactions(operation()), paymentMethods: [] })
     const grouped = groupOperationEntries(entries)
     expect(grouped).toHaveLength(1)
+    expect(entries.map(entry => entry.id)).not.toContain(grouped[0].id)
     expect(grouped[0].displayAmount).toBe(1000)
     expect(entries.map((entry) => entry.displayAmount).sort((a, b) => a - b)).toEqual([400, 600])
   })
@@ -110,5 +112,56 @@ describe('reportes del modelo de operaciones', () => {
   it('reparte un saldo completo sin pérdidas', () => {
     expect(distributeCents(3, [1, 1, 1])).toEqual([1, 1, 1])
     expect(distributeCents(1, [0, 0])).toEqual([0, 0])
+  })
+})
+
+describe('selección para cotejar movimientos', () => {
+  it('suma con signo, conserva centavos y distingue filas fuera del filtro', () => {
+    const [expense, income] = transactions(operation(0.4, [0.3, 0.1]))
+    const entries = buildMovementEntries({
+      transactions: [expense, { ...income, type: 'income', operation: undefined }], paymentMethods: [],
+    })
+    const items = indexMovementSelection(entries)
+    const ids = new Set(entries.map(entry => entry.id))
+    expect(selectionSummary(ids, items, new Set([entries[0].id])))
+      .toEqual({ count: 2, hidden: 1, total: -0.2 })
+  })
+
+  it('Mayús respeta el orden filtrado y conserva las marcas ajenas al intervalo', () => {
+    const items = new Map()
+    const order = ['d', 'a', 'c', 'b']
+    const selected = toggleSelection(new Set(['d', 'a', 'oculto']), 'c', items, { anchor: 'd', order })
+    expect(selected).toEqual(new Set(['d', 'a', 'c', 'oculto']))
+    const cleared = toggleSelection(selected, 'a', items, { anchor: 'b', order })
+    expect(cleared).toEqual(new Set(['d', 'oculto']))
+    expect(toggleSelection(cleared, 'c', items, { anchor: 'oculto', order }))
+      .toEqual(new Set(['d', 'oculto', 'c']))
+  })
+
+  it('sustituye la operación agrupada por sus cargos y viceversa', () => {
+    const entries = buildMovementEntries({ transactions: transactions(operation()), paymentMethods: [] })
+    const items = indexMovementSelection(entries)
+    const group = groupOperationEntries(entries)[0].id
+    const first = toggleSelection(new Set([group]), entries[0].id, items)
+    expect(first).toEqual(new Set([entries[0].id]))
+    const both = toggleSelection(first, entries[1].id, items)
+    expect(selectionSummary(both, items, both)).toEqual({ count: 2, total: -1000, hidden: 0 })
+    expect(toggleSelection(both, group, items)).toEqual(new Set([group]))
+  })
+
+  it('evita sumar dos veces la compra completa y sus mensualidades', () => {
+    const op = operation(1000, [1000])
+    op.transactions[0] = { ...op.transactions[0], purchase_type: 'installments',
+      installments_count: 3, installments_start_date: '2026-01-15', installments_paid: 0 }
+    const method = { id: 'method-0', user_id: 'user', name: 'Crédito', type: 'credit' as const,
+      closing_day: 15, grace_days: 20, grace_days_type: 'natural' as const, created_at: '' }
+    const entries = buildMovementEntries({ transactions: transactions(op), paymentMethods: [method] })
+    const items = indexMovementSelection(entries)
+    const purchase = entries.find(entry => entry.kind === 'msi-purchase')!.id
+    const parts = entries.filter(entry => entry.kind === 'msi-installment')
+    expect(parts).toHaveLength(3)
+    const selected = parts.reduce((ids, part) => toggleSelection(ids, part.id, items), new Set([purchase]))
+    expect(selectionSummary(selected, items, selected)).toEqual({ count: 3, total: -1000, hidden: 0 })
+    expect(toggleSelection(selected, purchase, items)).toEqual(new Set([purchase]))
   })
 })

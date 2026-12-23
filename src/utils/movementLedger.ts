@@ -242,8 +242,11 @@ export function groupOperationEntries(entries: MovementEntry[]): MovementEntry[]
       continue
     }
     const existing = grouped.get(operation.id)
-    if (existing) existing.displayAmount += entry.displayAmount
-    else {
+    if (existing) {
+      // La fila agrupada se revisa por separado de cada cargo individual.
+      existing.id = `operation:${operation.id}`
+      existing.displayAmount += entry.displayAmount
+    } else {
       const combined = { ...entry }
       grouped.set(operation.id, combined)
       result.push(combined)

@@ -1,0 +1,22 @@
+{
+  "name": "control-gastos-mcp",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@inquirer/prompts": "^7.8.6",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@napi-rs/keyring": "^2.1.3",
+    "@supabase/supabase-js": "^2.110.3",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && esbuild index.ts --alias:@=../src --bundle --platform=node --packages=external --format=esm --outfile=dist/index.mjs && esbuild demo.ts --bundle --platform=node --packages=external --format=esm --outfile=dist/demo.mjs",
+    "login": "node dist/index.mjs login",
+    "logout": "node dist/index.mjs logout",
+    "test": "npm run build && node --test test.mjs",
+    "codex": "node codex.mjs",
+    "simulate": "node dist/demo.mjs preview",
+    "review": "node dist/demo.mjs review",
+    "history": "node dist/demo.mjs history"
+  }
+}

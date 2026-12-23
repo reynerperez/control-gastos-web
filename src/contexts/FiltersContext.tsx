@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { TransactionType } from '@/types';
 
@@ -8,6 +8,16 @@ import type { TransactionType } from '@/types';
 // ═══════════════════════════════════════════════════════════════
 
 export type TypeFilter = 'all' | TransactionType;
+
+const defaultFilters = {
+  typeFilter: 'all' as TypeFilter,
+  selectedCategories: [] as string[],
+  selectedPaymentMethods: [] as string[],
+  onlyPending: false,
+  hideMsi: false,
+};
+
+export type FiltersState = typeof defaultFilters;
 
 interface FiltersContextValue {
   typeFilter: TypeFilter;
@@ -28,44 +38,43 @@ interface FiltersContextValue {
 
 const FiltersContext = createContext<FiltersContextValue | null>(null);
 
-export function FiltersProvider({ children }: { children: ReactNode }) {
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-  const [selectedPaymentMethods, setSelectedPaymentMethods] = useState<string[]>([]);
-  const [onlyPending, setOnlyPending] = useState(false);
+export function FiltersProvider({ children, persistence }: {
+  children: ReactNode;
+  persistence?: {
+    read: () => FiltersState | undefined;
+    write: (filters: FiltersState) => void;
+  };
+}) {
+  const [filters, setFilters] = useState(() => persistence?.read() ?? defaultFilters);
 
-  const [hideMsi, setHideMsi] = useState(false);
+  useEffect(() => {
+    persistence?.write(filters);
+  }, [filters, persistence]);
 
   const value = useMemo<FiltersContextValue>(
     () => ({
-      typeFilter,
-      setTypeFilter,
-      selectedCategories,
-      toggleCategory: (id: string) =>
-        setSelectedCategories((prev) =>
-          prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
-        ),
-      selectedPaymentMethods,
-      togglePaymentMethod: (id: string) =>
-        setSelectedPaymentMethods((prev) =>
-          prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
-        ),
-      onlyPending,
-      setOnlyPending,
-      hideMsi,
-      setHideMsi,
-      clearFilters: () => {
-        setTypeFilter('all');
-        setSelectedCategories([]);
-        setSelectedPaymentMethods([]);
-        setOnlyPending(false);
-        setHideMsi(false);
-      },
+      ...filters,
+      setTypeFilter: (typeFilter) => setFilters((prev) => ({ ...prev, typeFilter })),
+      toggleCategory: (id) => setFilters((prev) => ({
+        ...prev,
+        selectedCategories: toggleSelection(prev.selectedCategories, id),
+      })),
+      togglePaymentMethod: (id) => setFilters((prev) => ({
+        ...prev,
+        selectedPaymentMethods: toggleSelection(prev.selectedPaymentMethods, id),
+      })),
+      setOnlyPending: (onlyPending) => setFilters((prev) => ({ ...prev, onlyPending })),
+      setHideMsi: (hideMsi) => setFilters((prev) => ({ ...prev, hideMsi })),
+      clearFilters: () => setFilters(defaultFilters),
     }),
-    [typeFilter, selectedCategories, selectedPaymentMethods, onlyPending, hideMsi]
+    [filters]
   );
 
   return <FiltersContext.Provider value={value}>{children}</FiltersContext.Provider>;
+}
+
+function toggleSelection(selected: string[], id: string): string[] {
+  return selected.includes(id) ? selected.filter((value) => value !== id) : [...selected, id];
 }
 
 export function useFilters(): FiltersContextValue {

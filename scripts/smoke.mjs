@@ -202,7 +202,7 @@ const hasText = async (...needles) => {
 }
 
 /** Click real con eventos de ratón (Tamagui escucha eventos de puntero) */
-const clickElement = async (finderExpression) => {
+const clickElement = async (finderExpression, modifiers = 0) => {
   const box = await evaluate(`(() => {
     const el = ${finderExpression}
     if (!el) return null
@@ -213,8 +213,8 @@ const clickElement = async (finderExpression) => {
   })()`)
   if (!box) return false
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y })
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 })
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x, y: box.y, button: 'left', clickCount: 1 })
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1, modifiers })
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x, y: box.y, button: 'left', clickCount: 1, modifiers })
   await sleep(150)
   return true
 }
@@ -1277,7 +1277,7 @@ try {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key })
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key })
     if (key === 'ArrowDown') check('Movimientos: navegar por el menú con teclado', await evaluate(
-      `document.activeElement === (${byAriaLabel('Revisar duplicados')})`))
+      `document.activeElement === (${byAriaLabel('Exportar movimientos')})`))
   }
   await waitFor('cierre del menú', `!(${byAriaLabel('Revisar duplicados')})`)
   await clickElement(actionsButton)
@@ -1376,8 +1376,9 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 600, deviceScaleFactor: 2, mobile: true })
   await send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await openMovementActions()
-  check('Movimientos: tres acciones en la hoja inferior', await evaluate(`
+  check('Movimientos: cuatro acciones en la hoja inferior', await evaluate(`
     !(${byAriaLabel('Agregar en lote')}) &&
+    (${actionsSheet}).contains(${byAriaLabel('Seleccionar movimientos')}) &&
     (${actionsSheet}).contains(${byAriaLabel('Exportar movimientos')}) &&
     (${actionsSheet}).contains(${byAriaLabel('Revisar duplicados')}) &&
     (${actionsSheet}).contains(${byAriaLabel('Abrir papelera')}) &&
@@ -1448,13 +1449,115 @@ try {
   await evaluate('window.releaseSmokeHistory()')
   const ticket = (count) => byAriaLabel('Abrir movimiento Comercio ' + count)
   await waitFor('tickets desglosados', `!!(${ticket(4)})`)
-  check('Móvil: oculta los iconos de categoría y muestra la flecha del desglose', await evaluate(`
+  const reviewBox = count => `document.querySelector('.screen-scroll input[aria-label^="Seleccionar Comercio ${count},"]')`
+  const clearReviews = byAriaLabel('Deseleccionar todo')
+  const finishSelection = byAriaLabel('Finalizar selección')
+  const selectionText = `(${finishSelection}).parentElement.querySelector('[role="status"]').innerText`
+  const beginSelection = async () => {
+    await openMovementActions()
+    await clickElement(byAriaLabel('Seleccionar movimientos'))
+    await waitFor('modo selección', `!!(${reviewBox(4)}) && !(${actionsSheet})`)
+  }
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'display-mode', value: 'standalone' }] })
+  check('Móvil: la fila normal conserva su espaciado sin casilla ni avatar', await evaluate(`
+    !(${clearReviews}) && !(${reviewBox(4)}) && (${ticket(4)}).querySelector('[role="img"]').getClientRects().length === 0 &&
+    getComputedStyle((${ticket(4)}).firstElementChild).paddingLeft === '12px'
+  `))
+  const touchTicket = async (count, duration, drag = false) => {
+    const point = await evaluate(`(() => {
+      const link = ${ticket(count)}
+      link.scrollIntoView({ block: 'center' })
+      const rect = link.getBoundingClientRect()
+      return { x: rect.left + 35, y: rect.top + 18 }
+    })()`)
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    if (drag) await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...point, y: point.y - 60 }] })
+    await sleep(duration)
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await sleep(350)
+  }
+  await touchTicket(4, 650, true)
+  check('Móvil: desplazar la lista cancela la pulsación prolongada', await evaluate(`
+    !!(${ticket(4)}) && !(${finishSelection}) && location.pathname === '/movimientos'
+  `))
+  await touchTicket(4, 650)
+  check('Móvil: mantener pulsado activa la selección y marca solo esa fila al soltar', await evaluate(`
+    !!(${finishSelection}) && (${reviewBox(4)})?.checked && ${selectionText}.includes('1 seleccionado') &&
+    location.pathname === '/movimientos'
+  `))
+  await clickElement(clearReviews)
+  await clickElement(finishSelection)
+  await waitFor('volver al listado tras pulsación prolongada', `!!(${ticket(4)})`)
+  await beginSelection()
+  check('Movimientos: sin marcas solo se muestra la indicación y Listo', await evaluate(`
+    !(${clearReviews}) && !!(${finishSelection}) && !(${ticket(4)})
+  `))
+  const reviewRow = `(${reviewBox(4)}).closest('label')`
+  check('Móvil: casilla con el espaciado original y sin avatar', await evaluate(`
+    (${reviewRow}).querySelector('[role="img"]').getClientRects().length === 0 &&
+    getComputedStyle((${reviewRow}).firstElementChild).paddingLeft === '12px'
+  `))
+  await evaluate(`(${reviewRow}).scrollIntoView({ block: 'center' })`)
+  await clickElement(reviewRow)
+  check('Móvil: pulsar el centro de la fila la marca sin navegar', await evaluate(`
+    (${reviewBox(4)}).checked && !(${reviewBox(3)}).checked &&
+    !(${reviewRow}).querySelector('[aria-expanded]') &&
+    ${selectionText}.includes('1 seleccionado') && ${selectionText}.includes('-$50.00') &&
+    location.pathname === '/movimientos' && document.documentElement.scrollWidth <= innerWidth
+  `))
+  await clickElement(finishSelection)
+  await waitFor('regreso a los detalles', `!!(${ticket(4)}) && !(${reviewBox(4)})`)
+  check('Móvil: Listo recupera la flecha del desglose sin mostrar el avatar', await evaluate(`
     [${[1, 2, 3, 4].map(ticket).join(',')}].every(row =>
       row.firstElementChild.firstElementChild.getClientRects().length === 0 &&
       row.querySelector('[aria-expanded] svg')?.getClientRects().length > 0
     )
   `))
+  await touchTicket(4, 650)
+  check('Móvil: mantener pulsado un movimiento ya marcado conserva la selección', await evaluate(`
+    (${reviewBox(4)})?.checked && ${selectionText}.includes('1 seleccionado')
+  `))
+  await send('Page.reload')
+  await waitFor('recarga del historial', '!!window.releaseSmokeHistory && performance.getEntriesByType("navigation")[0].type === "reload"')
+  await evaluate('window.releaseSmokeHistory()')
+  await waitFor('tickets tras recargar', `!!(${ticket(4)})`)
+  await beginSelection()
+  check('Movimientos: conserva la marca al retomar la selección', await evaluate(`(${reviewBox(4)}).checked`))
+  await send('Emulation.setEmulatedMedia', { features: [] })
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })
+  check('Escritorio: la casilla queda a la izquierda del avatar y conserva el espaciado', await evaluate(`
+    (${reviewBox(4)}).getBoundingClientRect().right < (${reviewRow}).querySelector('[role="img"]').getBoundingClientRect().left &&
+    getComputedStyle((${reviewRow}).firstElementChild).paddingLeft === '12px'
+  `))
+  await evaluate(`(${reviewBox(3)}).focus()`)
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 })
+  check('Escritorio: revisar varios movimientos con teclado', await evaluate(`(${reviewBox(3)}).checked && (${reviewBox(4)}).checked`))
+  check('Movimientos: la selección muestra la cantidad y la suma neta', await evaluate(`
+    ${selectionText}.includes('2 seleccionados') && ${selectionText}.includes('-$90.00')
+  `))
+  await clickElement(reviewRow)
+  check('Movimientos: pulsar de nuevo desmarca solo esa fila', await evaluate(`
+    !(${reviewBox(4)}).checked && (${reviewBox(3)}).checked && ${selectionText}.includes('-$40.00')
+  `))
+  await clickElement(clearReviews)
+  check('Movimientos: deseleccionar todo mantiene el modo de selección', await evaluate(`
+    !(${reviewBox(3)}).checked && !(${reviewBox(4)}).checked && !(${clearReviews}) && !!(${finishSelection})
+  `))
+  const firstReview = `(${reviewBox(1)}).closest('label')`
+  await clickElement(firstReview)
+  await clickElement(reviewRow, 8) // Mayús
+  check('Movimientos: Mayús + clic selecciona todo el intervalo', await evaluate(`
+    ${selectionText}.includes('4 seleccionados') && ${selectionText}.includes('-$140.00')
+  `))
+  await clickElement(reviewBox(4))
+  await clickElement(reviewBox(2), 8)
+  check('Movimientos: Mayús en sentido inverso desmarca el intervalo', await evaluate(`
+    ${selectionText}.includes('1 seleccionado') && (${reviewBox(1)}).checked
+  `))
+  await clickElement(clearReviews)
+  await clickElement(finishSelection)
+  await waitFor('regreso a navegación', `!!(${ticket(4)})`)
   for (const count of [1, 2, 3, 4]) {
     const expectedBadge = 'Despensa de prueba' + (count > 1 ? ' +' + (count - 1) : '')
     check(`Movimientos: resumen del ticket con ${count} categorías`, await evaluate(`(() => {
@@ -1499,6 +1602,13 @@ try {
   check('Movimientos: +n también funciona con teclado', await evaluate(`
     (${ticketToggle}).getAttribute('aria-expanded') === 'false'
   `))
+
+  // Esperar a que termine de contraerse el ticket antes de calcular el punto de toque.
+  await evaluate(`Promise.all((${ticket(4)}).parentElement.getAnimations({ subtree: true })
+    .filter(animation => animation.transitionProperty === 'grid-template-rows')
+    .map(animation => animation.finished))`)
+  await touchTicket(4, 60)
+  check('Móvil: un toque breve abre el detalle', await evaluate(`location.pathname === '/movimientos/ticket-4'`))
 
   await send('Page.navigate', { url: `${BASE}/?pagos` })
   await waitFor('datos de pagos en Resumen', '!!window.releaseSmokeHistory && location.search === "?pagos"')
@@ -1982,7 +2092,7 @@ try {
   const hasInstallmentStyle = (showIcons = false) => evaluate(`(() => {
     const link = ${installmentRow}
     const row = link?.parentElement
-    const icon = link?.firstElementChild.firstElementChild.querySelector('svg')
+    const icon = link?.querySelector('svg')
     const regular = document.querySelector('.screen-scroll a[href="/movimientos/smoke-card-3"]')
     const categoryIcon = regular?.querySelector('svg')
     const expenseAmount = regular?.firstElementChild.lastElementChild.firstElementChild
@@ -2645,6 +2755,35 @@ try {
   `))
   await escapeKey()
   await waitFor('cierre del alta de ingreso', `!(${categoryPanel})`)
+
+  await send('Page.navigate', { url: `${BASE}/movimientos` })
+  const periodButton = byAriaLabel('Elegir periodo')
+  const filterPanel = `document.querySelector('.modal-panel[aria-label="Filtros"]')`
+  const selectedExpense = `document.querySelector('.modal-panel [aria-label="Gastos"][aria-pressed="true"]')`
+  await waitFor('movimientos tras volver desde ajustes', `!!(${periodButton}) && !!(${byAriaLabel('Filtros')})`)
+  await clickElement(byAriaLabel('Periodo anterior'))
+  const savedPeriod = await evaluate(`(${periodButton}).innerText`)
+  await clickElement(byAriaLabel('Filtros'))
+  await waitFor('filtros disponibles', `!!(${filterPanel})`)
+  await evaluate(`Promise.all((${filterPanel}).getAnimations().map(animation => animation.finished))`)
+  await clickElement(`document.querySelector('.modal-panel [aria-label="Gastos"]')`)
+  await waitFor('filtro de gastos activo', `!!(${selectedExpense})`)
+  await evaluate('window.smokeBeforeReload = true')
+  await send('Page.reload')
+  await waitFor('movimientos recargados', `!window.smokeBeforeReload && !!(${periodButton}) && !!(${byAriaLabel('Filtros')})`)
+  check('Movimientos: conserva el periodo al recargar', await evaluate(`(${periodButton}).innerText === ${JSON.stringify(savedPeriod)}`))
+  await clickElement(byAriaLabel('Filtros'))
+  await waitFor('filtros abiertos tras recargar', `!!(${filterPanel})`)
+  check('Movimientos: conserva el filtro de gastos al recargar', await evaluate(`!!(${selectedExpense})`))
+  await evaluate(`Promise.all((${filterPanel}).getAnimations().map(animation => animation.finished))`)
+  await clickElement(`document.querySelector('.modal-panel [aria-label="Limpiar filtros"]')`)
+  await waitFor('filtro de gastos desactivado', `!(${selectedExpense})`)
+  await evaluate('window.smokeBeforeReload = true')
+  await send('Page.reload')
+  await waitFor('movimientos recargados tras limpiar', `!window.smokeBeforeReload && !!(${byAriaLabel('Filtros')})`)
+  await clickElement(byAriaLabel('Filtros'))
+  await waitFor('filtros abiertos tras limpiar y recargar', `!!(${filterPanel})`)
+  check('Movimientos: conserva la limpieza de filtros al recargar', await evaluate(`!(${selectedExpense})`))
 
   // El laboratorio usa los componentes reales, sin proveedores de sesión ni datos.
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })

@@ -45,6 +45,32 @@
 .action-row-copy small strong { font-size: inherit; }
 .action-row:enabled:hover { background: var(--surfaceHover); }
 .action-row:disabled { cursor: default; opacity: .48; }
+@container (max-width: 328px) {
+  .movement-toolbar .clear-selection { max-width: 88px; text-align: center; }
+}
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  [data-review-id] > .transaction-link {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+.movement-review { display: block; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.movement-review .movement-check {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .movement-toolbar [role=status] > span:last-child { animation: ui-reveal var(--ui-control) var(--ui-ease-out); }
+  .movement-review .movement-check { animation: ui-reveal var(--ui-control) var(--ui-ease-out); }
+  .movement-review .movement-check:checked { animation: ui-pulse var(--ui-confirm) ease-out; }
+  .movement-review:active .movement-check { scale: .9; }
+}
+.movement-review:has(:focus-visible),
 .action-row:focus-visible, .transaction-link:focus-visible { outline: 2px solid var(--tint); outline-offset: -2px; }
 .action-row:focus-visible > svg, .action-row:enabled:hover > svg { color: var(--tint); }
 

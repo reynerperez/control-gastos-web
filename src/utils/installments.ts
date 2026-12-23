@@ -1,5 +1,5 @@
 import { getCardStatementTotals } from '@/utils/cardStatementAmounts'
-import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
+import { isFinancedPaymentMethod } from '@/utils/financing'
 import type { CardStatement, PaymentMethod, Transaction } from '@/types'
 
 import {

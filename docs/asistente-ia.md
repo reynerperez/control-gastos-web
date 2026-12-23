@@ -1,5 +1,7 @@
 # Plan de integración del asistente financiero
 
+> Propuesta histórica sustituida por el [plan del MCP personal](mcp-personal.md). El chat integrado y la extensión a Expo quedan fuera del alcance vigente.
+
 Propuesta para la [v3.0](roadmap.md#v30--asistente-financiero-con-ia) · Web primero · 4–5 semanas estimadas para una beta de solo lectura
 
 ## Primera entrega

@@ -1,7 +1,11 @@
 # control-gastos-web — notas para agentes
 
-App web (React + Vite + Tamagui) del proyecto **Control de Gastos**. Comparte base de
-datos, tablas, RLS y **design system** con la app móvil Expo que vive en `../cotrol-gastos`.
+La web (React + Vite + Tamagui) es el **único proyecto activo de Control de Gastos**.
+En dispositivos móviles, la misma web adapta su interfaz al tamaño de pantalla y se usa
+como aplicación web progresiva (PWA). En estas instrucciones, «móvil» se refiere a esa interfaz.
+
+La antigua app de Expo (`../cotrol-gastos`) quedó descartada. Trabaja únicamente en este
+repositorio e ignora las instrucciones antiguas del README sobre sincronizar archivos con Expo.
 
 ## Principios de producto
 
@@ -14,34 +18,28 @@ Ayudamos al hogar a organizarse, detectar patrones y ahorrar. Antes de añadir u
 
 ## Antes de tocar código
 
-1. **Design system:** los tokens y temas están en `src/tamagui.config.ts`, una copia literal
-   del de la app móvil. No inventes colores ni spacing: usa los tokens (`$primary`, `$card`,
-   `$text`, `$space.md`, `$radius.lg`, …) o `palette` de `src/constants/theme.ts`.
-   Si el cambio también aplica al móvil, hazlo en `../cotrol-gastos/tamagui.config.ts` y
-   copia el archivo aquí (ambos deben quedar idénticos).
+1. **Sistema de diseño.** Los tokens y temas se mantienen en `src/tamagui.config.ts`.
+   Para colores y espaciado usa los tokens (`$primary`, `$card`, `$text`, `$space.md`,
+   `$radius.lg`, …) o `palette` de `src/constants/theme.ts`.
 2. **Documentación de Tamagui v2:** consulta https://tamagui.dev/docs antes de introducir
-   componentes nuevos. La app usa la versión **2.7.7** (igual que el móvil), no la 3.x.
+   componentes nuevos. La app usa la versión **2.7.7**, no la 3.x.
 3. **Capa de datos:** todo el CRUD vive en `src/hooks/useData.tsx` y se consume con `useData()`.
-   No escribas consultas a Supabase dentro de componentes. El esquema (tablas, columnas,
-   políticas) es el mismo del móvil y **las migraciones viven en este repo**
-   (`supabase/migrations/`): la web es la fuente principal. No agregues migraciones nuevas
-   en `../cotrol-gastos`.
+   No escribas consultas a Supabase dentro de componentes. Las migraciones del esquema
+   y las políticas RLS se mantienen en `supabase/migrations/`.
 4. **Fechas de pago:** usa `src/utils/bankingDates.ts` con el calendario de
    `HolidaysContext`. Cuando `payment_methods.due_day` tiene valor, usa el primer día fijo
    posterior al corte sin ajuste por inhábiles. En otro caso calcula la fecha con
    `grace_days` + `grace_days_type` (`natural`/`business`) y el calendario CNBV.
-5. **Código compartido:** los ficheros listados en el README («Cambios compartidos con la app
-   móvil») se copian a mano. Si modificas uno aquí, replica el cambio allí cuando aplique,
-   y viceversa. No agregues imports de React Native (`react-native`, `expo-*`) a esos ficheros:
-   romperían la copia.
+5. **Interfaz adaptable.** Al modificar la interfaz, comprueba que los flujos funcionen
+   en escritorio y en la vista móvil, incluido el uso como PWA instalada.
 6. **Idioma:** la interfaz, los comentarios y los mensajes de error van en español.
 
 ## Convenciones de UI web
 
 - Componentes base: `src/components/ui/` (Card, Button, Field, Modal, Icon, CategoryIcon…).
   Prefiere reutilizarlos antes de crear nuevos.
-- `Modal` es propio (overlay + Escape + bloqueo de scroll); los flujos que en el móvil son
-  rutas se abren aquí desde `useModals()` (`components/modals/`).
+- `Modal` es propio (overlay + Escape + bloqueo de scroll). Abre los modales desde
+  `useModals()` (`components/modals/`).
 - Espaciado: usa `gap` en `XStack`/`YStack` en lugar de márgenes sueltos. `SectionLabel`
   ya aplica uppercase.
 - Accesibilidad: los elementos clicables que no son botones llevan `role` y `aria-label`

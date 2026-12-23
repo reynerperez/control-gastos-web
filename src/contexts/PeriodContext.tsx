@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import {
   addMonths,
@@ -23,7 +23,7 @@ export interface PeriodBounds {
   end?: string; // ISO YYYY-MM-DD inclusive
 }
 
-interface PeriodState {
+export interface PeriodState {
   mode: PeriodMode;
   month: Date;
   rangeStart: string | null;
@@ -48,13 +48,24 @@ interface PeriodContextValue {
 
 const PeriodContext = createContext<PeriodContextValue | null>(null);
 
-export function PeriodProvider({ children }: { children: ReactNode }) {
-  const [period, setPeriod] = useState<PeriodState>({
+export function PeriodProvider({ children, persistence }: {
+  children: ReactNode;
+  persistence?: {
+    read: () => PeriodState | undefined;
+    write: (period: PeriodState) => void;
+  };
+}) {
+  const [period, setPeriod] = useState<PeriodState>(() => persistence?.read() ?? {
     mode: 'month',
     month: startOfMonth(new Date()),
     rangeStart: null,
     rangeEnd: null,
   });
+
+  const initialPeriod = useRef(period);
+  useEffect(() => {
+    if (period !== initialPeriod.current) persistence?.write(period);
+  }, [period, persistence]);
 
   const value = useMemo<PeriodContextValue>(() => {
     const setMonth = (d: Date) =>

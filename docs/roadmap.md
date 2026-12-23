@@ -1,6 +1,6 @@
 # Roadmap de Control de Gastos
 
-La v2.2 explica qué cambió en el gasto del hogar con los movimientos que ya registramos. La web lidera las entregas y comparte las reglas de cálculo con la app móvil.
+La v2.2 explica qué cambió en el gasto del hogar con los movimientos que ya registramos. La PWA y el MCP local utilizan las mismas reglas de cálculo.
 
 ## Principios de producto
 
@@ -87,11 +87,18 @@ Validar con el uso diario si el cambio destacado ayuda a entender el gasto antes
 
 ## v3.0 — Asistente financiero con IA
 
-[Plan de integración y criterios de lanzamiento de la beta web](asistente-ia.md)
+[Plan del MCP personal y transición al servicio remoto](mcp-personal.md)
 
 **Objetivo.** Consultar el historial y simular escenarios en lenguaje natural.
 
-- [ ] Responder preguntas sobre consumo, compromisos, saldos futuros y precios por supermercado.
+- [x] MCP personal. Consultar contexto, movimientos y comparativas por periodo desde un cliente de escritorio.
+- [x] Entrega MCP 2.1. Consultar presupuestos, detalle de tickets, recurrentes y MSI activos en modo lectura.
+- [x] Entrega MCP 2.2. Consultar cortes y próximos pagos para preparar la conciliación de estados de cuenta.
+- [x] MCP 3. Primer contraste asistido de dos estados de cuenta con los movimientos del ciclo, sin modificar registros.
+- [x] MCP 4.1. Ensayar propuestas de descripción, revisión parcial, rechazo y caducidad en un simulador independiente. Mantener bloqueados los importes.
+- [x] MCP 4.2. Simular correcciones de gastos, abonos y posibles reembolsos sin capturar campos adicionales en la PWA. Mostrar la diferencia tanto con la hipótesis como sin ella.
+- [ ] MCP 4.3. Evaluar la autorización independiente antes de considerar escrituras reales. Mantener el desglose bancario opcional.
+- [ ] Responder preguntas sobre saldos futuros y precios comparables por supermercado.
 - [ ] Simular cambios de hábitos y compras a MSI con el motor financiero.
 - [ ] Mostrar periodos, supuestos y movimientos que respaldan cada resultado.
 - [ ] Limitar el acceso a la información necesaria según los permisos del hogar.

@@ -1,4 +1,4 @@
-import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
+import { isFinancedPaymentMethod } from '@/utils/financing'
 import {
   PaymentMethod,
   RecurringCharge,

@@ -1,3 +1,4 @@
+import { assembleTransactions } from '@/utils/assembleTransactions';
 import { catalogKey, type Catalog } from './captureQueue';
 import { syncCapture, watchCaptureSession } from './captureSession';
 import {
@@ -337,24 +338,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     if (!complete && owner && historyOwner.current === owner) return;
     historyOwner.current = complete ? owner : null;
     const rows = complete ? history : [];
-    const loadedOperations = new Map<string, Operation>();
-    for (const row of rows) {
-      if (!row.operation) continue;
-      let operation = loadedOperations.get(row.operation_id);
-      if (!operation) {
-        operation = {
-          ...row.operation,
-          details: row.operation.details.map((detail) => ({
-            ...detail,
-            category: cats.find((category) => category.id === detail.category_id) ?? null,
-          })),
-          transactions: [],
-        };
-        loadedOperations.set(operation.id, operation);
-      }
-      const { operation: _operation, ...payment } = row;
-      operation.transactions.push(payment);
-    }
     if (owner && householdId && !catRes.error && !pmRes.error && pms.length) {
       const catalog: Catalog = {
         user: user.id, household: householdId,
@@ -379,12 +362,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     setCardStatements(cardStatementsRes.data ?? []);
     setCardStatementsError(Boolean(cardStatementsRes.error));
     setProjectionError(Boolean(recurringRes.error || pmRes.error));
-    setTransactions(rows.flatMap((row) => {
-      const operation = loadedOperations.get(row.operation_id);
-      if (!operation) return [];
-      const { transactions: _payments, ...header } = operation;
-      return [{ ...header, ...row, operation, details: operation.details } as Transaction];
-    }).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at)));
+    setTransactions(assembleTransactions(rows, cats));
     setBudgets((budgetRes.data as Budget[]) ?? []);
     setRecurringCharges((recurringRes.data as RecurringCharge[]) ?? []);
   }, [user, seedDefaultPaymentMethods]);

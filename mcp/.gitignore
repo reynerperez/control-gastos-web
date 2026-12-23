@@ -1,0 +1,4 @@
+# Incluye los archivos auxiliares de SQLite y las instantáneas privadas.
+simulation.local*
+case.local
+scenario.local

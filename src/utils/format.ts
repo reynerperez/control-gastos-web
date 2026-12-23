@@ -1,4 +1,4 @@
-import { CURRENCY } from '@/constants/theme';
+import { CURRENCY } from '@/constants/currency';
 
 let numberFormatter: Intl.NumberFormat | undefined;
 let amountFormatter: Intl.NumberFormat | undefined;

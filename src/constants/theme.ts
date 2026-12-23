@@ -111,8 +111,4 @@ export const radius = {
 // 💱 MONEDA — configuración de la app (no es token de diseño)
 // ═══════════════════════════════════════════════════════════════
 
-export const CURRENCY = {
-  code: 'MXN',
-  locale: 'es-MX',
-  symbol: '$',
-};
+export { CURRENCY } from './currency';

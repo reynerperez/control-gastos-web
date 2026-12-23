@@ -10,9 +10,12 @@ import { Text, XStack, YStack, useMedia } from 'tamagui'
 import { getPaymentMethodIcon, isFinancedPaymentMethod } from '@/utils/paymentMethod'
 import { ActiveFilterChips, PaymentMethodFilterChips, RemovableFilterChip } from '@/components/filters/ActiveFilterChips'
 import { BulkMovementModal } from '@/components/modals/BulkMovementModal'
+import { useMovementLongPress } from '@/hooks/useMovementLongPress'
 import { useMobileSheet } from '@/hooks/useMobileSheet'
 import { MovementExportModal } from '@/components/modals/MovementExportModal'
 import { FilterButton } from '@/components/filters/FilterControls'
+import { indexMovementSelection, selectionSummary, toggleSelection } from '@/utils/movementSelection'
+import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ActionsMenu } from '@/components/ui/ActionsMenu'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
@@ -73,6 +76,16 @@ type MovementSort = typeof sortOptions[number]['value']
 
 type DatedMovement = { date: string; installment?: Installment; displayAmount: number }
 
+function sortMovements<T extends DatedMovement>(items: T[], sort: MovementSort) {
+  return [...items].sort((a, b) => {
+    const dateDesc = b.date.localeCompare(a.date)
+    if (sort === 'date-asc') return -dateDesc
+    if (sort === 'amount-asc') return a.displayAmount - b.displayAmount || dateDesc
+    if (sort === 'amount-desc') return b.displayAmount - a.displayAmount || dateDesc
+    return dateDesc
+  })
+}
+
 type PeriodMovement = DatedMovement & {
   id: string
   transaction: Transaction
@@ -103,6 +116,27 @@ export default function TransactionsScreen() {
     setOnlyPending,
   } = useFilters()
   const { sm } = useMedia()
+  // Las marcas solo sirven para cotejar el estado de cuenta en esta pestaña.
+  const [selecting, setSelecting] = useState(false)
+  const reviewKey = `movimientos:revisados:${user?.id}`
+  const [reviewed, setReviewed] = useState<Set<string>>(() => {
+    try {
+      const ids = JSON.parse(sessionStorage.getItem(reviewKey) ?? '[]')
+      if (Array.isArray(ids)) return new Set(ids)
+    } catch {
+      // El navegador puede bloquear el almacenamiento de sesión.
+    }
+    return new Set()
+  })
+  useEffect(() => {
+    try {
+      if (reviewed.size) sessionStorage.setItem(reviewKey, JSON.stringify([...reviewed]))
+      else sessionStorage.removeItem(reviewKey)
+    } catch {
+      // Se puede seguir revisando en memoria.
+    }
+  }, [reviewKey, reviewed])
+
   const [sort, setSort] = useState<MovementSort>('date-desc')
   const byAmount = sort === 'amount-desc' || sort === 'amount-asc'
   const [search, setSearch] = useState('')
@@ -161,6 +195,24 @@ export default function TransactionsScreen() {
    * su mes y una fila por parcialidad en cada mes de pago.
    */
   const ledgerEntries = useMovementLedger(transactions, paymentMethods, holidays)
+
+  const selectionItems = useMemo(() => indexMovementSelection(ledgerEntries), [ledgerEntries])
+  const selectionAnchor = useRef<string | null>(null)
+  const startSelection = useCallback((id: string) => {
+    selectionAnchor.current = id
+    setReviewed(previous => previous.has(id) ? previous : toggleSelection(previous, id, selectionItems))
+    setSelecting(true)
+  }, [selectionItems])
+  const movementList = useMovementLongPress(mobile, startSelection)
+
+  const clearSelection = () => {
+    selectionAnchor.current = null
+    setReviewed(new Set())
+  }
+  const finishSelection = () => {
+    selectionAnchor.current = null
+    setSelecting(false)
+  }
 
   const monthlyEntries = useMemo(
     () =>
@@ -296,7 +348,12 @@ export default function TransactionsScreen() {
       projectionMonths: RECURRING_PROJECTION_MONTHS,
     }).map((group) => {
       const movements: PeriodMovement[] = [
-        ...group.transactions.map((transaction) => ({ id: `tx:${transaction.id}`, date: transaction.date, displayAmount: getTransactionDisplayAmount(transaction), transaction })),
+        ...group.transactions.map((transaction) => {
+          // En el periodo de compra la fila de MSI muestra la primera parcialidad.
+          const first = `msi:${transaction.id}:1`
+          const id = selectionItems.has(first) ? first : `tx:${transaction.id}`
+          return { id, date: transaction.date, displayAmount: getTransactionDisplayAmount(transaction), transaction }
+        }),
         ...group.installmentLines.map(({ id, transaction, installment }) => ({
           id: `msi:${id}`,
           date: toISODate(installment.closingDate),
@@ -311,6 +368,7 @@ export default function TransactionsScreen() {
   }, [
     sort,
     usePeriodGroups,
+    selectionItems,
     activeCreditCard,
     transactions,
     recurringCharges,
@@ -345,9 +403,35 @@ export default function TransactionsScreen() {
   const displayTotal = periodSummary?.total ?? total
   const groupCount = periodGroups?.length ?? groups.length
 
+  const visibleIds = useMemo(() => new Set(periodGroups
+    ? periodGroups.flatMap(group => group.movements.map(row => row.id))
+    : visibleMonthlyEntries.map(row => row.id)), [periodGroups, visibleMonthlyEntries])
+  const selection = selectionSummary(reviewed, selectionItems, visibleIds)
+
+  const toggleReviewed = useCallback((id: string, shift: boolean) => {
+    const anchor = selectionAnchor.current
+    if (shift && anchor && anchor !== id) {
+      // Usa el mismo orden que las filas, incluso si la carga progresiva aún no las montó.
+      const lists: PeriodMovement[][] = periodGroups
+        ? periodGroups.filter(group => !collapsedGroups.has(group.key)).map(group => group.movements)
+        : byAmount ? [visibleMonthlyEntries]
+        : groups.filter(group => !collapsedGroups.has(group.key)).map(group => group.entries)
+      const order = lists.flatMap(rows => sortMovements(rows, sort).map(row => row.id))
+      if (order.includes(anchor)) {
+        setReviewed(previous => toggleSelection(previous, id, selectionItems, { anchor, order }))
+        return
+      }
+    }
+    selectionAnchor.current = id
+    setReviewed(previous => toggleSelection(previous, id, selectionItems))
+  }, [selectionItems, periodGroups, byAmount, visibleMonthlyEntries, groups, collapsedGroups, sort])
+
   const renderPeriodMovement = useCallback(({ id, transaction, installment }: PeriodMovement, index: number, accentDivider: boolean) => (
     <TransactionRow
       key={id}
+      reviewId={id}
+      reviewed={reviewed.has(id)}
+      onReview={selecting ? toggleReviewed : undefined}
       transaction={transaction}
       showDivider={index > 0}
       accentDivider={accentDivider}
@@ -355,11 +439,14 @@ export default function TransactionsScreen() {
       displayAmount={installment?.amount}
       installment={installment}
     />
-  ), [user, householdMembers])
+  ), [user, householdMembers, reviewed, selecting, toggleReviewed])
 
   const renderLedgerEntry = useCallback((entry: MovementEntry, index: number, accentDivider: boolean) => (
     <TransactionRow
       key={entry.id}
+      reviewId={entry.id}
+      reviewed={reviewed.has(entry.id)}
+      onReview={selecting ? toggleReviewed : undefined}
       transaction={entry.transaction}
       showDivider={index > 0}
       accentDivider={accentDivider}
@@ -369,10 +456,10 @@ export default function TransactionsScreen() {
       installment={entry.kind === 'msi-installment' ? entry.installment : undefined}
       msiPurchase={entry.kind === 'msi-purchase' ? entry.plan : undefined}
     />
-  ), [user, householdMembers])
+  ), [user, householdMembers, reviewed, selecting, toggleReviewed])
 
   return (
-    <YStack gap="$lg">
+    <YStack gap="$lg" ref={node => { movementList.current = node instanceof HTMLElement ? node : null }}>
       {/* Periodo */}
       <MonthSelector onOpenPicker={openPeriodPicker} />
 
@@ -433,6 +520,16 @@ export default function TransactionsScreen() {
         {!loading && !historyError && (
           <ActionsMenu label="Acciones de movimientos" actions={[
             {
+              title: selecting ? 'Salir de selección' : 'Seleccionar',
+              icon: 'checkbox',
+              ariaLabel: selecting ? 'Salir de selección' : 'Seleccionar movimientos',
+              subtitle: selection.count
+                ? `${formatNumber(selection.count)} ${selection.count === 1 ? 'seleccionado' : 'seleccionados'}`
+                : selecting ? 'Volver a los detalles' : 'Ver cantidad y total',
+              disabled: !selecting && !groupCount && !selection.count,
+              onPress: selecting ? finishSelection : () => setSelecting(true),
+            },
+            {
               title: 'Exportar', icon: 'download-outline', ariaLabel: 'Exportar movimientos',
               subtitle: groupCount ? 'Excel o CSV' : 'Sin movimientos para exportar',
               disabled: !groupCount, onPress: () => setAction('export'),
@@ -483,6 +580,39 @@ export default function TransactionsScreen() {
           />
         )}
       </XStack>
+
+      {selecting && (
+        <XStack
+          className="ui-reveal movement-toolbar"
+          style={{ position: 'sticky', top: 0, zIndex: 2 }}
+          backgroundColor="$primaryLight" borderRadius="$md"
+          alignItems="center" justifyContent="space-between" flexWrap="wrap"
+          gap="$sm" paddingHorizontal="$sm" paddingVertical="$sm">
+          <YStack role="status" aria-live="polite" gap="$xs" paddingLeft="$xs" flex={1} minWidth={104}>
+            {selection.count ? (
+              <>
+                <Text {...TYPO.caption} color="$textSecondary">
+                  {formatNumber(selection.count)} {selection.count === 1 ? 'seleccionado' : 'seleccionados'}
+                  {selection.hidden > 0 ? ` · ${formatNumber(selection.hidden)} fuera del filtro` : ''}
+                </Text>
+                <MovementTotal amount={selection.total} />
+              </>
+            ) : (
+              <Text {...TYPO.body} color="$text">
+                {sm ? 'Toca una fila para seleccionarla' : 'Selecciona una fila o usa Mayús + clic para marcar un rango'}
+              </Text>
+            )}
+          </YStack>
+          {selection.count > 0 && (
+            <Text {...TYPO.caption} color="$primary" fontWeight="700" cursor="pointer"
+              className="clear-selection" role="button" aria-label="Deseleccionar todo" paddingVertical="$xs"
+              {...buttonKeys(clearSelection)} onPress={clearSelection}>
+              Deseleccionar todo
+            </Text>
+          )}
+          <Button title="Listo" ariaLabel="Finalizar selección" size="sm" onPress={finishSelection} />
+        </XStack>
+      )}
 
       {/* Chips de filtros activos */}
       {activeFilterCount > 0 ? (
@@ -756,13 +886,7 @@ function MovementDaysList<T extends DatedMovement>({
   const visibleCount = Math.min(typeof IntersectionObserver === 'undefined' ? items.length : limit, items.length)
 
   const days = useMemo(() => {
-    const sorted = [...items].sort((a, b) => {
-      const dateDesc = b.date.localeCompare(a.date)
-      if (sort === 'date-asc') return -dateDesc
-      if (sort === 'amount-asc') return a.displayAmount - b.displayAmount || dateDesc
-      if (sort === 'amount-desc') return b.displayAmount - a.displayAmount || dateDesc
-      return dateDesc
-    })
+    const sorted = sortMovements(items, sort)
     // Al ordenar por monto, una misma fecha puede aparecer en varios bloques.
     const sections: T[][] = []
     for (const item of sorted) {
@@ -855,6 +979,9 @@ function MovementDaySection<T extends DatedMovement>({
 const MovementDay = memo(MovementDaySection) as typeof MovementDaySection
 
 const TransactionRow = memo(function TransactionRow({
+  reviewId,
+  reviewed,
+  onReview,
   transaction,
   showDivider,
   accentDivider,
@@ -864,6 +991,9 @@ const TransactionRow = memo(function TransactionRow({
   installment,
   msiPurchase,
 }: {
+  reviewId: string
+  reviewed: boolean
+  onReview?: (id: string, shift: boolean) => void
   transaction: Transaction
   showDivider: boolean
   accentDivider: boolean
@@ -890,36 +1020,36 @@ const TransactionRow = memo(function TransactionRow({
 
   const { title, secondary, category, categoryLabel, breakdown } = getMovementPresentation(transaction)
 
+  const showPendingBadge = isPending && !!(secondary || breakdown)
+  const wrapMetadata = (isMSI && !installment) || showPendingBadge
+
   const toggleBreakdown = () => {
     setHasOpenedBreakdown(true)
     setExpanded((value) => !value)
   }
 
-  return (
-    <YStack
-      borderTopWidth={showDivider ? 1 : 0}
-      borderTopColor={accentDivider ? MSI_ROW_BORDER : '$border'}
-      borderLeftWidth={2}
-      borderLeftColor={!installment && isPending ? palette.warning : 'transparent'}
-      className={isMSI ? 'installment-row' : undefined}
-      backgroundColor={isMSI ? palette.installmentSurface : undefined}>
-      {/* Fila compacta: icono de categoría, título + metadatos y monto */}
-      <TransactionLink
-        transactionId={transaction.id}
-        ariaLabel={installment ? `Abrir compra a MSI ${title}` : `Abrir movimiento ${title}`}>
-        <XStack
-          alignItems="center"
-          gap={installment ? "$sm" : "$md"}
-          paddingHorizontal="$md"
-          paddingVertical={9}
-          cursor="pointer"
-          style={{ transition: CSS_TRANSITION }}
-          hoverStyle={{ backgroundColor: isMSI ? translucent(palette.credit, 9) : '$surfaceHover' }}
-          pressStyle={{ opacity: 0.9 }}>
+  const row = (
+      <XStack
+        alignItems="center"
+        gap={installment ? "$sm" : "$md"}
+        paddingHorizontal="$md"
+        paddingVertical={9}
+        cursor="pointer"
+        style={{ transition: CSS_TRANSITION }}
+        hoverStyle={{ backgroundColor: isMSI ? translucent(palette.credit, 9) : '$surfaceHover' }}
+        pressStyle={{ opacity: 0.9 }}>
+        {onReview && (
+          <input
+            className="movement-check"
+            type="checkbox"
+            aria-label={`Seleccionar ${title}${installment ? `, mensualidad ${installment.number}` : ''}, ${formatCurrency(rowAmount)}`}
+            checked={reviewed}
+            onChange={event => onReview(reviewId, (event.nativeEvent as MouseEvent).shiftKey)}
+          />
+        )}
         <YStack display="none" $gtXs={{ display: 'flex' }} flexShrink={0}>
           <CategoryIcon icon={category.icon} color={category.color} size={34} categories={breakdown?.categories} />
         </YStack>
-
         <YStack flex={1} minWidth={0} gap={6}>
           <XStack alignItems="baseline" gap={4} minWidth={0}>
             <Text
@@ -962,7 +1092,7 @@ const TransactionRow = memo(function TransactionRow({
                 </Text>
               </XStack>
             ) : null}
-            {breakdown ? (
+            {breakdown && !onReview ? (
               <XStack
                 alignItems="center"
                 gap="$xs"
@@ -989,7 +1119,9 @@ const TransactionRow = memo(function TransactionRow({
             ) : null}
           </XStack>
 
-          <XStack alignItems="center" gap={installment ? "$xs" : 8} flexWrap="wrap" minWidth={0}>
+          <XStack alignItems="center" gap={installment ? "$xs" : 8}
+            flexWrap={wrapMetadata ? 'wrap' : 'nowrap'}
+            minWidth={0}>
             <MovementCategoryBadge color={category.color} label={categoryLabel} />
             <XStack
               alignItems="center"
@@ -999,6 +1131,8 @@ const TransactionRow = memo(function TransactionRow({
               borderRadius="$full"
               backgroundColor="$background"
               maxWidth="100%"
+              minWidth={0}
+              flexShrink={1}
               aria-label={`Registrado por ${userName}`}>
               <YStack display={installment ? 'none' : 'flex'} $gtXs={{ display: 'flex' }}>
                 <AppIcon name="person-outline" size={11} color={palette.muted} />
@@ -1008,7 +1142,7 @@ const TransactionRow = memo(function TransactionRow({
                 color="$tabIconDefault"
                 minWidth={0}
                 flexShrink={1}
-                style={{ overflowWrap: 'anywhere' }}>
+                numberOfLines={1}>
                 {userName}
               </Text>
             </XStack>
@@ -1048,7 +1182,7 @@ const TransactionRow = memo(function TransactionRow({
                 </Text>
               </XStack>
             ) : null}
-            {isPending && (secondary || breakdown) ? (
+            {showPendingBadge ? (
               <Text
                 fontSize={10}
                 fontWeight="800"
@@ -1098,10 +1232,29 @@ const TransactionRow = memo(function TransactionRow({
         </YStack>
 
       </XStack>
-      </TransactionLink>
+  )
+
+  return (
+    <YStack
+      borderTopWidth={showDivider ? 1 : 0}
+      borderTopColor={accentDivider ? MSI_ROW_BORDER : '$border'}
+      borderLeftWidth={2}
+      borderLeftColor={!installment && isPending ? palette.warning : 'transparent'}
+      data-review-id={reviewId}
+      className={isMSI ? 'installment-row' : undefined}
+      backgroundColor={onReview && reviewed ? '$primaryLight' : isMSI ? palette.installmentSurface : undefined}>
+      {onReview ? (
+        <label className="movement-review">{row}</label>
+      ) : (
+        <TransactionLink
+          transactionId={transaction.id}
+          ariaLabel={installment ? `Abrir compra a MSI ${title}` : `Abrir movimiento ${title}`}>
+          {row}
+        </TransactionLink>
+      )}
 
       {/* Desglose expandible con transición de altura */}
-      {breakdown ? (
+      {breakdown && !onReview ? (
         <YStack
           id={breakdownId}
           aria-hidden={!expanded}

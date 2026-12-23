@@ -1,0 +1,30 @@
+{
+  "cycles": [
+    {
+      "closing": "2026-05-10",
+      "prior": 10000,
+      "payments": [2500],
+      "purchases": 50000,
+      "interest": 1000,
+      "tax": 160,
+      "pdf": 58660,
+      "saved": 51160,
+      "adjustment": 160,
+      "refund": 0,
+      "label": "Ajuste provisional"
+    },
+    {
+      "closing": "2026-06-10",
+      "prior": 58660,
+      "payments": [10000],
+      "purchases": 20000,
+      "interest": 500,
+      "tax": 80,
+      "pdf": 69240,
+      "saved": 20700,
+      "adjustment": 250,
+      "refund": 50,
+      "label": "Ajuste manual"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import { palette } from '@/constants/webTheme'
-import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { Spinner, YStack } from 'tamagui'
 
@@ -25,6 +25,7 @@ import SharedSpaceScreen from '@/screens/SharedSpaceScreen'
 import SignupScreen from '@/screens/SignupScreen'
 import TransactionDetailScreen from '@/screens/TransactionDetailScreen'
 import TransactionsScreen from '@/screens/TransactionsScreen'
+import { filterPreferences } from '@/utils/filterPreferences'
 
 /**
  * App — providers + rutas (equivale a app/_layout.tsx + app/(tabs)/ del móvil).
@@ -37,18 +38,28 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <HolidaysProvider>
-          <PeriodProvider>
-            <FiltersProvider>
-              <DataProvider>
-                <ModalsProvider>
-                  <AppRoutes />
-                </ModalsProvider>
-              </DataProvider>
-            </FiltersProvider>
-          </PeriodProvider>
+          <DataProvider>
+            <AccountProviders />
+          </DataProvider>
         </HolidaysProvider>
       </AuthProvider>
     </BrowserRouter>
+  )
+}
+
+function AccountProviders() {
+  const { user } = useAuth()
+  const userId = user?.id
+  const preferences = useMemo(() => userId ? filterPreferences(userId) : undefined, [userId])
+
+  return (
+    <PeriodProvider key={userId} persistence={preferences?.period}>
+      <FiltersProvider persistence={preferences?.filters}>
+        <ModalsProvider>
+          <AppRoutes />
+        </ModalsProvider>
+      </FiltersProvider>
+    </PeriodProvider>
   )
 }
 

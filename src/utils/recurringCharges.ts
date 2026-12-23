@@ -1,4 +1,4 @@
-import { isFinancedPaymentMethod } from '@/utils/paymentMethod'
+import { isFinancedPaymentMethod } from '@/utils/financing'
 import { PaymentMethod, RecurringCharge } from '@/types'
 
 import { EMPTY_HOLIDAYS, type HolidaySet } from '@/utils/bankingDates'

@@ -23,12 +23,7 @@ export function getPaymentMethodIcon(
   }
 }
 
-/** Tarjetas con corte y pago diferido, incluidas las departamentales. */
-export function isFinancedPaymentMethod(
-  type: PaymentMethodType | null | undefined
-): boolean {
-  return type === 'credit' || type === 'departmental';
-}
+export { isFinancedPaymentMethod } from './financing';
 
 /** Etiqueta del tipo de método de pago para la interfaz. */
 export function getPaymentMethodLabel(type: PaymentMethodType): string {

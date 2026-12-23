@@ -1,0 +1,12 @@
+{
+  "closing": "2026-06-10",
+  "bankDue": 57190,
+  "bankUsed": 58156,
+  "payments": [
+    { "id": "abono", "date": "2026-06-12", "label": "Pago recibido", "recorded": 0, "observed": 12000 }
+  ],
+  "purchases": [
+    { "id": "pan", "date": "2026-06-11", "label": "Panadería", "recorded": 600, "observed": 566 },
+    { "id": "otra", "date": "2026-06-14", "label": "Otra compra", "recorded": 400 }
+  ]
+}

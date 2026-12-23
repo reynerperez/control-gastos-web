@@ -6,11 +6,13 @@ export function MovementCategoryBadge({ color, label }: { color: string; label: 
   return (
     <XStack
       alignItems="center"
+      minWidth={0}
+      flexShrink={1}
       paddingHorizontal="$xs"
       paddingVertical={1}
       borderRadius="$full"
       backgroundColor={translucent(color, 10)}>
-      <Text fontSize={11} fontWeight="600" color="$textSecondary" numberOfLines={1}>
+      <Text minWidth={0} flexShrink={1} fontSize={11} fontWeight="600" color="$textSecondary" numberOfLines={1}>
         {label}
       </Text>
     </XStack>
