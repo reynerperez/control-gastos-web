@@ -3,6 +3,15 @@
 App web (React + Vite + Tamagui) del proyecto **Control de Gastos**. Comparte base de
 datos, tablas, RLS y **design system** con la app móvil Expo que vive en `../cotrol-gastos`.
 
+## Principios de producto
+
+Ayudamos al hogar a organizarse, detectar patrones y ahorrar. Antes de añadir un campo o una pantalla, explica qué decisión facilita o qué trabajo evita.
+
+- **Capturar lo mínimo indispensable.** Aprovecha primero los datos existentes. El uso diario debe funcionar aunque falten detalles.
+- **Calcular automáticamente lo que se pueda.** Distingue las estimaciones de los datos confirmados y permite corregirlas sin repetir la captura.
+- **Mostrar información que ayude a decidir.** Explica qué cambió, cuánto representa y qué movimientos lo sustentan. Omite conclusiones si falta evidencia.
+- **Dejar el detalle como opción.** Mantén el flujo frecuente corto. Ofrece el desglose a quien lo necesite y evita exigir conciliaciones o cálculos bancarios.
+
 ## Antes de tocar código
 
 1. **Design system:** los tokens y temas están en `src/tamagui.config.ts`, una copia literal

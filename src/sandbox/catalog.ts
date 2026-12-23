@@ -8,6 +8,8 @@ export const pages = [
     intro: 'Elige un día para consultar su balance o pulsa Semana para volver al total. Los pagos son simulados.' },
   { id: 'interacciones', group: 'Laboratorio', icon: 'options-outline', title: 'Interacciones',
     intro: 'Simula un abono en ambas apariencias. Prueba también Tab, Enter y la preferencia de movimiento reducido del sistema.' },
+  { id: 'graficas', group: 'Laboratorio', icon: 'pie-chart-outline', title: 'Gráficas',
+    intro: 'Datos simulados en pesos. Elige una pregunta y explora los valores con el puntero, con las flechas del teclado o en la tabla.' },
   { id: 'colores', group: 'Fundamentos', icon: 'pie-chart-outline', title: 'Colores',
     intro: 'Toca una muestra para copiar su valor. El azul mineral identifica acciones y selecciones. El violeta se reserva para crédito.' },
   { id: 'tipografia', group: 'Fundamentos', icon: 'text-outline', title: 'Tipografía',

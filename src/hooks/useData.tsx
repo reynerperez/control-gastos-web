@@ -96,6 +96,7 @@ type DataContextValue = {
   paymentMethods: PaymentMethod[];
   cardStatements: CardStatement[];
   cardStatementsError: boolean;
+  projectionError: boolean;
   addCardPayment: (statement: Pick<CardStatement, 'payment_method_id' | 'closing_date'>, payment: CardPayment) => Promise<void>;
   updateCardPayment: (payment: CardPayment) => Promise<void>;
   deleteCardPayment: (id: string) => Promise<void>;
@@ -179,6 +180,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [categoryClassifications, setCategoryClassifications] = useState<CategoryClassification[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [cardStatements, setCardStatements] = useState<CardStatement[]>([]);
+  const [projectionError, setProjectionError] = useState(false);
   const [cardStatementsError, setCardStatementsError] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -376,6 +378,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     setPaymentMethods(pms);
     setCardStatements(cardStatementsRes.data ?? []);
     setCardStatementsError(Boolean(cardStatementsRes.error));
+    setProjectionError(Boolean(recurringRes.error || pmRes.error));
     setTransactions(rows.flatMap((row) => {
       const operation = loadedOperations.get(row.operation_id);
       if (!operation) return [];
@@ -400,6 +403,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setPaymentMethods([]);
       setCardStatements([]);
       setCardStatementsError(false);
+      setProjectionError(false);
       setTransactions([]);
       setBudgets([]);
       setRecurringCharges([]);
@@ -583,6 +587,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       paymentMethods,
       cardStatements,
       cardStatementsError,
+      projectionError,
       addCardPayment: async ({ payment_method_id, closing_date }, payment) => {
         const statement = cardStatements.find((item) =>
           item.payment_method_id === payment_method_id && item.closing_date === closing_date);
@@ -979,6 +984,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       paymentMethods,
       cardStatements,
       cardStatementsError,
+      projectionError,
       transactions,
       budgets,
       recurringCharges,

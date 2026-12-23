@@ -52,7 +52,7 @@ import {
 export default function DashboardScreen() {
   const navigate = useNavigate()
   const today = useToday()
-  const { transactions, budgets, paymentMethods, recurringCharges, cardStatements, cardStatementsError, loading, refreshing, refresh } =
+  const { transactions, budgets, paymentMethods, recurringCharges, cardStatements, cardStatementsError, historyError, loading, refreshing, refresh } =
     useData()
   const { period, bounds } = usePeriod()
   const { openPeriodPicker } = useModals()
@@ -95,8 +95,8 @@ export default function DashboardScreen() {
   const week = useMemo(() => currentWeekExpenses(ledgerEntries, today), [ledgerEntries, today])
   const monthDays = useMemo(() => monthDayExpenses(summary.expenses, bounds), [summary, bounds])
   const comparison = useMemo(
-    () => compareExpenses(ledgerEntries, period.mode, bounds, today),
-    [ledgerEntries, period.mode, bounds, today]
+    () => loading || historyError ? null : compareExpenses(ledgerEntries, period.mode, bounds, today),
+    [ledgerEntries, period.mode, bounds, today, loading, historyError]
   )
   const periodKey = [period.mode, bounds.start, bounds.end].join('/')
 
@@ -406,8 +406,8 @@ function UpcomingPaymentsSection({ today, payments, unavailable, onSelect, onMan
 }) {
   const [expanded, setExpanded] = useState(false)
   const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1)
-  const visible = payments.filter(({ period }) => period.dueDate < nextMonth)
-  const future = payments.filter(({ period }) => period.dueDate >= nextMonth)
+  const visible = payments.filter(({ period, carried }) => carried > 0 || period.dueDate < nextMonth)
+  const future = payments.filter(({ period, carried }) => !carried && period.dueDate >= nextMonth)
   const renderPayment = (payment: UpcomingCardPayment) => (
     <CardPaymentRow key={`${payment.card.id}:${payment.period.key}`} payment={payment}
       onOpen={() => onSelect({ cardId: payment.card.id, closing: payment.period.key })} />
@@ -476,6 +476,7 @@ function CardPaymentRow({ payment, onOpen }: { payment: UpcomingCardPayment; onO
         overdue={overdue} minimumRemaining={minimumRemaining} />
       <div className="upcoming-amount">
         <strong>{amount}</strong>
+        {payment.carried > 0 && <small>Incluye {formatCurrency(payment.carried)} de saldo financiado</small>}
         {minimum && <small>Mínimo {minimum}</small>}
       </div>
       <AppIcon name="chevron-forward" size={16} color={palette.muted} />

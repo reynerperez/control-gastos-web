@@ -1,22 +1,29 @@
 # Roadmap de Control de Gastos
 
-Propuesta del 21 de diciembre de 2026 · Base v2.0.0 · Horizonte aproximado de seis meses
+La v2.2 explica qué cambió en el gasto del hogar con los movimientos que ya registramos. La web lidera las entregas y comparte las reglas de cálculo con la app móvil.
 
-El objetivo es que cada hogar pueda responder en menos de diez segundos cuánto tiene, cuánto debe, cuánto tiene comprometido y cuánto puede gastar hoy. La web lidera las entregas y comparte con la app móvil los cálculos y las reglas de datos.
+## Principios de producto
 
-Ya contamos con movimientos desglosados, pagos divididos, escaneo y dictado, tarjetas con cortes y abonos, MSI, recurrentes, calendario, presupuestos por categoría, espacios compartidos y avisos web. El siguiente paso es conectar estos datos con el dinero disponible.
+Ayudamos al hogar a organizarse, detectar patrones y ahorrar. Antes de añadir un campo o una pantalla, explica qué decisión facilita o qué trabajo evita.
 
-| Versión | Entrega | Prioridad | Estimación |
-| --- | --- | --- | --- |
-| 2.1 | Estabilidad y confianza en los datos | Crítica | 1–2 semanas |
-| 2.2 | Cuentas y saldos reales | Alta | 3–4 semanas |
-| 2.3 | Flujo de efectivo y proyecciones | Alta | 3 semanas |
-| 2.4 | Reportes y análisis financiero | Alta | 2–3 semanas |
-| 2.5 | Presupuestos y ahorro | Alta | 3 semanas |
-| 2.6 | Automatización y conciliación | Media | 3–4 semanas |
-| 3.0 | Asistente financiero con IA | Media | 4–5 semanas |
+- **Capturar lo mínimo indispensable.** Aprovecha primero los datos existentes. El uso diario debe funcionar aunque falten detalles.
+- **Calcular automáticamente lo que se pueda.** Distingue las estimaciones de los datos confirmados y permite corregirlas sin repetir la captura.
+- **Mostrar información que ayude a decidir.** Explica qué cambió, cuánto representa y qué movimientos lo sustentan. Omite conclusiones si falta evidencia.
+- **Dejar el detalle como opción.** Mantén el flujo frecuente corto. Ofrece el desglose a quien lo necesite y evita exigir conciliaciones o cálculos bancarios.
 
-Los plazos dependen de la dedicación disponible. En los primeros tres meses priorizamos integridad del historial, cuentas y transferencias, ingresos recurrentes, disponibilidad proyectada y comparativas mensuales.
+## Orden de entrega propuesto
+
+| Versión | Pregunta que queremos responder | Primera entrega |
+| --- | --- | --- |
+| 2.1.1 | ¿Cuánto arrastro de la tarjeta? | Saldo financiado incluido una vez en el próximo corte |
+| **2.2** | **¿En qué gastamos más y por qué?** | Explicar la variación del gasto desde Resumen |
+| 2.3 | ¿Dónde podríamos ahorrar? | Compras frecuentes, suscripciones y compromisos que terminan |
+| 2.4 | ¿Qué queda comprometido hasta mi próximo ingreso? | Calendario y proyección sencilla |
+| 2.5 | ¿Cuánto tengo disponible? | Cuentas y saldos opcionales |
+| 2.6 | ¿Cómo sostengo mi meta con menos trabajo? | Presupuestos reutilizables, ahorro y automatización |
+| 3.0 | ¿Puedo preguntar por mis gastos en lenguaje natural? | Consultas verificables sobre el historial |
+
+El orden cambia respecto a la propuesta original. Adelantamos el análisis y posponemos las cuentas hasta que hagan falta para responder preguntas sobre liquidez. Validaremos cada entrega antes de ampliar el alcance.
 
 ## v2.1 — Estabilidad y confianza en los datos
 
@@ -35,59 +42,48 @@ Los plazos dependen de la dedicación disponible. En los primeros tres meses pri
 - [x] Revisar [componentes visuales y selector de periodo](../README.md#revisión-de-componentes-compartidos-de-la-v21) entre plataformas.
 - [x] Alinear la documentación de fechas de pago con la migración que reincorporó el día fijo.
 
-## v2.2 — Cuentas y saldos reales
+## v2.1.1 — Pagos parciales
 
-**Objetivo.** Consultar cuánto dinero tiene el hogar, dónde se encuentra y cuánto debe.
+Implementado localmente. Después del vencimiento, si los abonos cubren el mínimo registrado, el saldo restante entra una sola vez en la estimación siguiente. Resumen indica cuánto incluye. Al confirmar el corte, prevalece el total del banco. El detalle anterior queda en el historial. [Funcionamiento y límites](../README.md#registro-de-abonos).
 
-- [ ] Registrar cuentas individuales y compartidas con saldo inicial y fecha de referencia.
-- [ ] Actualizar saldos con movimientos, transferencias, retiros de efectivo y ajustes conciliados.
-- [ ] Asociar cada abono de tarjeta con su cuenta de origen.
-- [ ] Mostrar límite y crédito disponible por tarjeta.
-- [ ] Calcular patrimonio neto del hogar a partir de saldos, ahorro, inversiones y deudas.
+## v2.2 — Explicar los cambios del gasto
 
-Una transferencia entre cuentas propias conserva el patrimonio. Pagar una tarjeta reduce la deuda y el saldo de origen sin duplicar el gasto de la compra.
+**Primera entrega implementada localmente en web y móvil.** [Cómo se elige el cambio destacado](../README.md#cambio-en-gastos).
 
-## v2.3 — Flujo de efectivo y proyecciones
+- [x] Usar el periodo activo de Resumen y excluir fechas futuras. Comparar el mes en curso hasta el mismo día disponible del anterior.
+- [x] Destacar la categoría o comercio con la mayor variación en pesos en la dirección del cambio neto. Mostrar número de compras y promedio por comercio cuando corresponde.
+- [x] Abrir los movimientos de ambos periodos desde el detalle. Conservar en la web la opción de ver todos los gastos.
+- [x] Probar meses de distinta duración, rangos, pagos divididos, MSI y ausencia de historial. Omitir explicaciones con cargas incompletas.
 
-**Objetivo.** Conocer el impacto de una compra antes de realizarla.
+- [x] Web. Comparar el ritmo de gasto y los cambios por categoría en el detalle. Mostrar los seis meses de MSI y recurrentes en Compromisos. [Guía de gráficas](../README.md#gráficas-en-la-web).
 
-- [ ] Configurar ingresos recurrentes, incluida la nómina quincenal.
-- [ ] Proyectar el saldo a 7, 15, 30 y 90 días en una gráfica.
-- [ ] Mostrar el disponible hasta el siguiente ingreso y el importe diario sugerido tras compromisos y reservas.
-- [ ] Distinguir importes estimados de confirmados y alertar sobre faltantes.
-- [ ] Simular compras al contado y a MSI con tarjeta recomendada, primer pago e impacto mensual.
+Ejemplo ficticio del 1 al 15 de diciembre frente al 1 al 15 de noviembre
 
-Ejemplo ilustrativo para el resumen del hogar. Con $18,500 disponibles, $8,200 de tarjetas, $1,450 de servicios y $3,000 reservados, quedan $5,850 para nueve días, equivalentes a $650 diarios. Cada compromiso debe descontarse una sola vez.
+> Gastaste $850 más. Restaurantes explica $600 del aumento. Hiciste 8 compras frente a 5, con el mismo promedio de $200.
 
-## v2.4 — Reportes y análisis financiero
+Validar con el uso diario si el cambio destacado ayuda a entender el gasto antes de incorporar más indicadores.
 
-**Objetivo.** Entender cómo evolucionan los gastos y qué explica los cambios.
+## v2.3 — Oportunidades de ahorro
 
-- [ ] Comparar ingresos y gastos de los últimos 12 meses, el mes anterior y el mismo mes del año pasado.
-- [ ] Mostrar evolución del patrimonio, deuda y tasa de ahorro mensual.
-- [ ] Analizar categorías, comercios, gastos pequeños, gastos fijos y variables y aportaciones por integrante.
-- [ ] Generar avisos mediante cálculos verificables sobre cambios de consumo, costo anual de suscripciones y próximos planes MSI por terminar.
-- [ ] Normalizar nombres, presentaciones y unidades de productos de tickets para comparar precios por comercio y medir la evolución de la canasta del hogar.
+- [ ] Agrupar compras frecuentes y mostrar su costo acumulado. No asumir que son prescindibles.
+- [ ] Mostrar el costo anual estimado de recurrentes activos y avisar si cambia su importe.
+- [ ] Indicar qué mensualidades MSI terminan pronto y cuánto dejarán de comprometer al mes.
+- [ ] Permitir simular una compra menos al mes con el promedio observado, sin modificar el historial.
 
-## v2.5 — Presupuestos y metas de ahorro
+## v2.4 — Compromisos y proyecciones
 
-**Objetivo.** Detectar desviaciones a tiempo y reservar dinero para objetivos del hogar.
+- [ ] Sumar tarjetas, MSI y recurrentes hasta una fecha elegida, descontando abonos y evitando contar dos veces los cargos de tarjeta.
+- [ ] Permitir guardar el siguiente ingreso de forma opcional. Mostrar compromisos aunque falten ingresos o saldos. Calcular disponible solo con un saldo de partida conocido.
 
-- [ ] Copiar presupuestos del mes anterior, repetirlos y asignarlos por grupo.
-- [ ] Sugerir montos según el historial y permitir acumular sobrantes.
-- [ ] Avisar al alcanzar 80 % y 100 % y estimar el gasto al cierre del mes.
-- [ ] Configurar reglas como 50/30/20 mediante las clasificaciones existentes.
-- [ ] Crear metas individuales y compartidas con monto, fecha, avance y aportación mensual necesaria. Incluir fondo de emergencia, vacaciones, vivienda, automóvil y liquidación de deuda.
+## v2.5 — Cuentas opcionales
 
-## v2.6 — Automatización y conciliación bancaria
+- [ ] Empezar con saldo inicial y fecha de referencia. Mantener el registro de gastos independiente de la configuración de cuentas.
+- [ ] Añadir transferencias y origen de abonos sin duplicar gastos. Evaluar crédito disponible y patrimonio cuando los saldos sean confiables.
 
-**Objetivo.** Reducir el trabajo manual sin perder control sobre lo que se guarda.
+## v2.6 — Presupuestos, metas y menos captura
 
-- [ ] Importar CSV y Excel y ofrecer lectura asistida de estados de cuenta PDF.
-- [ ] Comparar con movimientos existentes, señalar duplicados, diferencias y cargos desconocidos y conciliar saldos.
-- [ ] Revisar y confirmar antes de importar.
-- [ ] Configurar reglas por descripción para categorizar, solicitar desglose o vincular un recurrente.
-- [ ] Aprovechar correcciones previas para mejorar sugerencias de escaneo y dictado.
+- [ ] Reutilizar presupuestos, anticipar desviaciones y ofrecer metas con aportación mensual.
+- [ ] Priorizar las tareas manuales más frecuentes para mejorar sugerencias de captura e importación con revisión de duplicados.
 
 ## v3.0 — Asistente financiero con IA
 
@@ -108,12 +104,6 @@ El motor calcula los importes. La IA interpreta preguntas y explica resultados.
 - **Prioridad alta.** Separar responsabilidades de `useData.tsx`, verificar paridad web/móvil, monitorear errores, invalidar caché selectivamente y sincronizar el hogar en tiempo real.
 - **Prioridad media.** Dividir el bundle por rutas, admitir captura sin conexión con sincronización posterior, auditar cambios por integrante y probar regresiones visuales.
 
-## Navegación propuesta
+## Ideas para evaluar después
 
-- **Resumen** con disponibilidad y próximos pagos.
-- **Actividad** con Movimientos, Calendario y Cuentas.
-- **Planificación** con Compromisos, Presupuestos, Metas y Proyección.
-- **Análisis** con Reportes y Asistente IA.
-- **Ajustes** para configurar el espacio y las preferencias.
-
-Se conserva el sistema de diseño actual. Quedan para una evaluación posterior la conexión directa con bancos, la gestión avanzada de inversiones y criptomonedas, las múltiples monedas, la gamificación, un rediseño general y una migración completa de arquitectura.
+Comparación de precios por producto, importación bancaria avanzada, inversiones, múltiples monedas y rediseño de navegación. Retomar solo si resuelven una necesidad observada sin complicar el registro habitual.

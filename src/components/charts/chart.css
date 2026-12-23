@@ -1,0 +1,16 @@
+.chart-values {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.chart-values :is(th,td) {
+  padding-block: var(--t-space-sm);
+  border-top: 1px solid var(--border);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.chart-values th:first-child { text-align: start; }
+.chart-values thead { color: var(--textSecondary); }

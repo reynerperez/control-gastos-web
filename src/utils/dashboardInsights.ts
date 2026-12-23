@@ -131,3 +131,58 @@ export function compareExpenses(entries: MovementEntry[], mode: PeriodMode, boun
   }
   return { currentEntries, previousEntries, current, previous, start, through, previousStart, previousEnd }
 }
+
+type Comparison = NonNullable<ReturnType<typeof compareExpenses>>
+
+function merchantGroups(entries: MovementEntry[]) {
+  const groups = new Map<string, CategorySpend>()
+  for (const entry of entries) {
+    const label = entry.transaction.merchant?.trim().replace(/\s+/g, ' ')
+    if (!label) continue
+    const id = label.toLocaleLowerCase('es-MX')
+    const group = groups.get(id) ?? { id, label, value: 0, items: [] as CategorySpend['items'] }
+    group.value += entry.displayAmount
+    group.items.push({ entry, amount: entry.displayAmount })
+    groups.set(id, group)
+  }
+  return groups
+}
+
+function breakdown(group?: CategorySpend) {
+  const items = group?.items ?? []
+  const operations = new Set(items.map(({ entry: { transaction } }) =>
+    transaction.operation_id ?? transaction.operation?.id ?? transaction.id))
+  const total = Math.round((group?.value ?? 0) * 100) / 100
+  // Una mensualidad no equivale a una visita al comercio.
+  const purchases = items.some(({ entry }) => entry.kind !== 'transaction') ? null : operations.size
+  return { items, total, purchases, average: purchases ? total / purchases : null }
+}
+
+/** Una sola variación en la dirección del cambio neto. Nunca sumar categorías y comercios entre sí. */
+export function explainExpenses(comparison: Comparison) {
+  const { current, previous, currentEntries, previousEntries } = comparison
+  const net = Math.round(current * 100) - Math.round(previous * 100)
+  if (!net || !previous || !current) return null
+  const categories = (entries: MovementEntry[]) => new Map(summarizePeriod(entries).categories
+    .filter(group => group.id !== 'none' && group.label !== 'Sin categoría')
+    .map(group => [group.id, group]))
+  const candidates = [
+    { kind: 'category', now: categories(currentEntries), before: categories(previousEntries) },
+    { kind: 'merchant', now: merchantGroups(currentEntries), before: merchantGroups(previousEntries) },
+  ] as const
+  let best: { kind: 'category' | 'merchant'; label: string; delta: number; now?: CategorySpend; before?: CategorySpend } | null = null
+  for (const groups of candidates) {
+    for (const id of new Set([...groups.now.keys(), ...groups.before.keys()])) {
+      const now = groups.now.get(id)
+      const before = groups.before.get(id)
+      const delta = (Math.round((now?.value ?? 0) * 100) - Math.round((before?.value ?? 0) * 100)) / 100
+      if (delta * net <= 0) continue
+      // En un empate preferimos el comercio si se puede comparar su frecuencia.
+      if (best && (Math.abs(delta) < Math.abs(best.delta) ||
+        (Math.abs(delta) === Math.abs(best.delta) && !(groups.kind === 'merchant' && now && before && best.kind === 'category')))) continue
+      best = { kind: groups.kind, label: (now ?? before!).label, delta, now, before }
+    }
+  }
+  if (!best) return null
+  return { ...best, now: breakdown(best.now), before: breakdown(best.before) }
+}

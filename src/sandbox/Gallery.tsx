@@ -11,7 +11,8 @@ import { useFeedback } from '@/hooks/useFeedback'
 import { HistoryEntry } from '@/components/commitments/HistoryEntry'
 import { PaymentPeriodSummary } from '@/components/commitments/PaymentPeriodSummary'
 import { AssistedAction } from '@/components/ui/AssistedAction'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
+import type { ChartView } from './Charts'
 import { Text, Theme, XStack, YStack } from 'tamagui'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -31,6 +32,8 @@ import { Overview } from './Overview'
 import { formatCurrency, toISODate } from '@/utils/format'
 import { methodsByTheme, modes, type Page, type Scheme } from './catalog'
 import { Foundations } from './Foundations'
+
+const Charts = lazy(() => import('./Charts').then(module => ({ default: module.Charts })))
 
 const variants = { primary: 'Guardar', secondary: 'Cancelar', ghost: 'Ver detalle', danger: 'Eliminar' } as const
 const sizes = [{ key: 'sm', label: 'Pequeño' }, { key: 'md', label: 'Normal' }] as const
@@ -70,6 +73,8 @@ function ExampleOverlay({ overlay, close }: { overlay: Overlay; close: () => voi
 
 export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }) {
   const [picker, setPicker] = useState<Scheme | null>(null)
+  const [chart, setChart] = useState<ChartView>('pace')
+  const [showValues, setShowValues] = useState(false)
   const [slice, setSlice] = useState(-1)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [size, setSize] = useState<'sm' | 'md'>('md')
@@ -241,6 +246,10 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
             </YStack>
           </CollapsibleGroup>
         </>
+      case 'graficas':
+        return <Suspense fallback={<Text color="$textSecondary">Cargando gráficas…</Text>}>
+          <Charts scheme={scheme} view={chart} select={setChart} expanded={showValues} toggle={() => setShowValues(!showValues)} />
+        </Suspense>
       case 'indicadores': {
         const data = [
           { label: 'Comida', value: progress * 6, color: colors.primary },

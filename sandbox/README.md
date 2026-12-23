@@ -22,3 +22,27 @@ En [Interacciones](http://localhost:5173/sandbox/#interacciones), compara los do
 - Enfoca la etiqueta con Tab o tócala para abrir la ayuda sin espera. Escape, la pérdida de foco o un segundo toque la cierran.
 - Comprueba que la ayuda aparece desde la esquina superior derecha en 210 ms (`--ui-reveal`) y desaparece en 160 ms (`--ui-control`) sin desplazar el contenido. Con movimiento reducido, ambas transiciones son instantáneas.
 - La superficie usa la curva continua `--curve-control`. El contenedor exterior proyecta la sombra para conservarla incluso cuando el navegador recorta la superficie con `clip-path`.
+
+## Gráficas de gastos y compromisos
+
+Abre [Gráficas](http://localhost:5173/sandbox/#graficas). Las tres vistas usan datos ficticios y comparten la selección y la tabla entre ambos temas. Enfoca la gráfica y recorre los puntos con las flechas. Prueba también «Ver importes» a 390 px de ancho. No se consulta Supabase.
+
+| Vista | Pregunta y lectura | Ubicación web |
+| --- | --- | --- |
+| Ritmo | ¿Cuándo empezó a crecer la diferencia? Las líneas muestran el gasto acumulado durante los mismos días de cada mes. Una línea plana significa que ese día no se sumaron gastos. | Detalle de Cambio en gastos, al elegir Todos los gastos |
+| Categorías | ¿Qué aumentos y reducciones explican el cambio neto? Las barras parten de cero. En el ejemplo, +$500 − $200 + $150 − $50 = +$400. | Desglose opcional del mismo detalle, con acceso posterior a los movimientos |
+| Compromisos | ¿Cuándo termina una mensualidad? Las columnas suman MSI y recurrentes de cada mes. El ejemplo omite otras obligaciones e ingresos. | Compromisos → MSI y recurrentes |
+
+El sandbox y la aplicación usan [FinancialChart](../src/components/charts/FinancialChart.tsx). El catálogo aporta ejemplos fijos y la web prepara las series con [chartSeries](../src/utils/chartSeries.ts). Consulta las [reglas de cálculo](../README.md#gráficas-en-la-web).
+
+### Estilo de las gráficas
+
+Usa la paleta del tema de cada vista previa. En Ritmo, la línea continua identifica el periodo actual y la discontinua el anterior. Las curvas monótonas pasan por los puntos diarios. En Categorías, conserva recta la base en cero y redondea el extremo libre con `radius.md`. La ayuda flotante usa la curva de control compacto y la sombra suave del sistema.
+
+Compromisos conserva las columnas apiladas con MSI en violeta y recurrentes en azul. El fondo translúcido y los extremos redondos siguen el estilo de Balance. La ayuda de cada mes muestra el total y los dos importes. La tabla incluye los seis meses. En junio, sin MSI, la única barra conserva ambos extremos redondos.
+
+### Elección técnica
+
+[Recharts](https://github.com/recharts/recharts) ofrece componentes React y SVG. En esta prueba usa los tokens de cada tema, carga diferida, una tabla HTML alternativa y gráficos sin animaciones. [visx](https://github.com/airbnb/visx) ofrece piezas de menor nivel para controles más personalizados. [Chart.js](https://www.chartjs.org/docs/latest/general/accessibility.html) utiliza canvas y requiere implementar la alternativa accesible.
+
+Recharts y react-is son dependencias de producción de la web. Al actualizar React, revisar que react-is coincida con su versión. El catálogo queda fuera del build de la aplicación y las gráficas se cargan bajo demanda.

@@ -168,7 +168,7 @@ export default function CalendarScreen() {
       const periodKey = card.id + ':' + toISODate(closingDate)
       periods.set(periodKey, entry)
       const settled = paid > 0 && remaining === 0
-      if (!settled && remaining <= 0) continue
+      if (entry.absorbed || entry.financed || (!settled && remaining <= 0)) continue
       add(toISODate(dueDate), {
         concept: 'payment',
         color: getPaymentMethodColor(card.type),

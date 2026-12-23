@@ -1,3 +1,6 @@
+import { CommitmentChart } from '@/components/charts/ChartPanel'
+import { scheduledPayments } from '@/utils/chartSeries'
+import { useToday } from '@/hooks/useToday'
 import { palette, getPaymentMethodColor, translucent } from '@/constants/webTheme'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -21,7 +24,7 @@ import { useModals } from '@/contexts/ModalsContext'
 import { useData } from '@/hooks/useData'
 import { PaymentMethod, RecurringCharge, Transaction } from '@/types'
 import { DEFAULT_COMMITMENT_ORDER, getVisibleCommitments, type CommitmentOrder } from '@/utils/commitmentFilters'
-import { getMonthlyInstallmentSummary } from '@/utils/commitmentSummary'
+import { confirmedDates, getMonthlyInstallmentSummary } from '@/utils/commitmentSummary'
 import {
   formatCurrency,
   formatNumber,
@@ -63,7 +66,8 @@ function resolveMethod(
  *   • Aquí se ve el SALDO pendiente total y se administran/pausan/liquidan.
  */
 export default function CommitmentsScreen() {
-  const { transactions, recurringCharges, paymentMethods, cardStatements, loading } = useData()
+  const { transactions, recurringCharges, paymentMethods, cardStatements, historyError, cardStatementsError, projectionError, loading } = useData()
+  const today = useToday()
   const { holidays } = useHolidays()
   const { openTransactionForm, openRecurringCharge } = useModals()
   const [search, setSearch] = useSearchParams()
@@ -84,13 +88,13 @@ export default function CommitmentsScreen() {
         getInstallmentPlan(
           transaction,
           resolveMethod(transaction, paymentMethods),
-          new Date(),
+          today,
           holidays,
           cardStatements
         )
       )
       .filter((plan): plan is InstallmentPlan => !!plan)
-  }, [transactions, paymentMethods, holidays, cardStatements])
+  }, [transactions, paymentMethods, holidays, cardStatements, today])
 
   const { activePlans, previousPlans } = useMemo(() => {
     const activePlans: InstallmentPlan[] = []
@@ -106,6 +110,9 @@ export default function CommitmentsScreen() {
     () => getVisibleCommitments({ activePlans, previousPlans, recurringCharges }, cardIds, order),
     [activePlans, previousPlans, recurringCharges, cardIds, order]
   )
+  const projection = useMemo(() => scheduledPayments(
+    [...visible.activePlans, ...visible.previousPlans], visible.recurringCharges, paymentMethods, cardStatements, today, holidays
+  ), [visible, paymentMethods, cardStatements, today, holidays])
   const hasCardFilter = cardIds.length > 0
   const visibleActiveRecurringCount = visible.recurringCharges.filter((charge) => charge.active).length
 
@@ -122,11 +129,11 @@ export default function CommitmentsScreen() {
     [recurringCharges]
   )
 
-  const currentMonth = startOfMonth(new Date())
+  const currentMonth = startOfMonth(today)
   const monthStart = currentMonth.getTime()
   const monthlyInstallments = useMemo(
-    () => getMonthlyInstallmentSummary(plans, new Date(monthStart)),
-    [plans, monthStart]
+    () => getMonthlyInstallmentSummary(plans, new Date(monthStart), confirmedDates(cardStatements)),
+    [plans, monthStart, cardStatements]
   )
   const monthLabel = formatMonthLabel(currentMonth)
   const installmentCountLabel = monthlyInstallments.count === 1
@@ -206,6 +213,8 @@ export default function CommitmentsScreen() {
             { key: 'payments', label: 'Pagos de tarjetas' },
           ]} />
       </CommitmentFiltersControl>
+
+      {tab !== 'payments' && !loading && !historyError && !cardStatementsError && !projectionError && <CommitmentChart series={projection} />}
 
       {loading ? (
         <Text fontSize={14} color="$tabIconDefault">

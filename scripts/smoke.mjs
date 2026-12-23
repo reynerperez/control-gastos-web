@@ -825,6 +825,10 @@ try {
             ? [cash, card, { ...card, id: 'smoke-second', name: 'Segunda tarjeta' }, estimated]
             : [cash, card, ...sameDayCards])
         }
+        if (location.search === '?proyeccion' && url.pathname.endsWith('/rest/v1/recurring_charges')) {
+          return Response.json([{ id: 'servicio', active: true, name: 'Servicio', amount: 125, frequency: 'monthly',
+            charge_day: 1, start_date: '2020-01-01', payment_method_id: cash.id, payment_method: cash }])
+        }
         if (url.pathname.endsWith('/rest/v1/card_statements')) {
           const now = new Date()
           const previous = new Date(now.getFullYear(), now.getMonth() - 1, 15)
@@ -881,6 +885,12 @@ try {
               return tx
             }))
           }
+          if (location.search === '?insight') return historyPage([
+            movement('cafe-a', 'Cafetería', 40, month + '-01', cash),
+            movement('cafe-b', 'Cafetería', 40, month + '-01', cash),
+            movement('cafe-c', 'Cafetería', 40, previousDate(), cash),
+            movement('extra', 'Otro comercio', 10, previousDate(), cash),
+          ])
           if (location.search === '?revision') return historyPage([
             movement('pair-a', 'Mercado', 250, month + '-01', cash, 'completed', 'smoke-category'),
             movement('pair-b', 'Mercado', 250, month + '-01', cash, 'completed', 'smoke-category'),
@@ -972,6 +982,68 @@ try {
   })()`))
   await escapeKey()
   await waitFor('cierre del editor de tarjeta', `!(${cardEditor})`)
+
+  await send('Page.navigate', { url: `${BASE}/?insight` })
+  await waitFor('datos de comparación', '!!window.releaseSmokeHistory && location.search === "?insight"')
+  await evaluate('window.releaseSmokeHistory()')
+  const changeDetail = byAriaLabel('Ver detalle de Cambio en gastos')
+  await waitFor('explicación del cambio', `!!(${changeDetail})`)
+  check('Resumen: distingue la variación del comercio del cambio neto', await evaluate(`
+    (${changeDetail}).closest('.spend-widget').innerText.includes('En Cafetería gastaste $40.00 más') &&
+    (${changeDetail}).closest('.spend-widget').innerText.includes('$30.00 más') &&
+    document.documentElement.scrollWidth <= innerWidth
+  `))
+  await evaluate(`(${changeDetail}).scrollIntoView({ block: 'center' })`)
+  await clickElement(changeDetail)
+  const allExpenses = byAriaLabel('Todos los gastos')
+  await waitFor('detalle de ambos periodos', `!!(${allExpenses})`)
+  check('Resumen: compara frecuencia y enlaza los cargos del comercio', await evaluate(`
+    document.querySelector('[role=dialog]').innerText.includes('2 compras') &&
+    document.querySelectorAll('[role=dialog] a.transaction-link').length === 3
+  `))
+  await evaluate(`Promise.all(document.querySelector('[role="dialog"]').getAnimations().map(animation => animation.finished))`)
+  const detailPanel = "document.querySelector('[role=dialog]')"
+  check('Resumen: muestra el cambio del comercio y el efecto del resto sin desbordar', await evaluate(`(() => {
+    const panel = ${detailPanel}
+    return panel.innerText.includes('$40.00 más') && panel.innerText.includes('El resto de tus gastos bajó $10.00') &&
+      panel.querySelectorAll('.metric-pair section').length === 2 &&
+      [...panel.querySelectorAll('.modal-body, .metric-pair, .accordion')].every(el => el.scrollWidth <= el.clientWidth)
+  })()`))
+  const firstGroup = `(${detailPanel}).querySelector('.accordion-toggle')`
+  await clickElement(firstGroup)
+  check('Resumen: contraer un periodo conserva la comparación', await evaluate(`
+    (${firstGroup}).getAttribute('aria-expanded') === 'false' &&
+    (${detailPanel}).querySelectorAll('a.transaction-link').length === 1 &&
+    (${detailPanel}).querySelectorAll('.metric-pair section').length === 2
+  `))
+  await clickElement(allExpenses)
+  check('Resumen: conserva acceso a la comparación completa', await waitFor('todos los gastos',
+    "document.querySelectorAll('[role=dialog] a.transaction-link').length === 4"))
+  check('Resumen: el importe principal sigue el filtro de gastos', await evaluate(`
+    (${detailPanel}).innerText.includes('$30.00 más') && !(${detailPanel}).innerText.includes('$40.00 más')
+  `))
+  check('Resumen: gráfica acumulada con ambos periodos', await waitFor('líneas acumuladas',
+    "document.querySelectorAll('[role=dialog] .recharts-line').length === 2"))
+  await clickElement(byAriaLabel('Por categoría'))
+  await waitFor('barras de categoría', "!!document.querySelector('[role=dialog] .recharts-bar')")
+  await clickElement(byAriaLabel('Expandir Ver importes'))
+  check('Resumen: la tabla incluye los gastos sin categoría y reconcilia la diferencia', await waitFor('diferencia por categoría', `
+    document.querySelector('[role=dialog] .chart-values')?.innerText.includes('$30.00') &&
+    (${detailPanel}).scrollWidth <= (${detailPanel}).clientWidth
+  `))
+  await escapeKey()
+  await send('Page.navigate', { url: `${BASE}/compromisos?proyeccion` })
+  await waitFor('compromisos simulados', '!!window.releaseSmokeHistory && location.search === "?proyeccion"')
+  await evaluate('window.releaseSmokeHistory()')
+  const forecast = byAriaLabel('Expandir MSI y recurrentes')
+  await waitFor('acceso a la estimación', `!!(${forecast})`)
+  await evaluate(`(${forecast}).scrollIntoView({block: 'center', behavior: 'instant'})`)
+  await clickElement(forecast)
+  check('Compromisos: seis meses sin sumar los cortes de tarjeta', await waitFor('proyección de recurrentes', `
+    document.querySelectorAll('.recharts-bar-background-rectangle').length === 6 &&
+    document.body.innerText.includes('$750.00') && document.documentElement.scrollWidth <= innerWidth
+  `))
+
 
   await send('Page.navigate', { url: `${BASE}/compromisos?vista=pagos` })
   await waitFor('datos simulados de compromisos', '!!window.releaseSmokeHistory')
@@ -2661,6 +2733,41 @@ try {
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter' })
   check('Indicadores: Enter selecciona la categoría en ambos temas', await evaluate(`
     document.querySelectorAll('circle[aria-pressed=true]').length === 2
+  `))
+
+  await evaluate("location.hash = 'graficas'")
+  await waitFor('gráficas de ambos temas', "document.querySelectorAll('.lab-preview .recharts-surface').length >= 2")
+  check('Gráficas: las líneas caben en ambos temas', await evaluate(`
+    [...document.querySelectorAll('.lab-preview')].every(panel =>
+      panel.querySelectorAll('.recharts-line-curve[stroke-linecap="round"]').length === 2 && panel.scrollWidth <= panel.clientWidth)
+  `))
+  await clickElement(byAriaLabel('Categorías'))
+  await waitFor('cambios por categoría', "document.querySelectorAll('.lab-preview .recharts-bar').length >= 2")
+  // Recharts representa cada esquina redondeada con un arco SVG.
+  const roundedBars = (pairs, full) => evaluate(`
+    [...document.querySelectorAll('.lab-preview')].every(panel => {
+      const corners = [...panel.querySelectorAll('.recharts-bar path')].map(path => path.getAttribute('d').split('A').length - 1)
+      return corners.filter(n => n === 2).length === ${pairs} && corners.filter(n => n === 4).length === ${full}
+    })
+  `)
+  check('Gráficas: las cuatro categorías redondean solo el extremo libre', await roundedBars(4, 0))
+  await clickElement(byAriaLabel('Expandir Ver importes'))
+  check('Gráficas: ambas tablas muestran aumentos y reducciones', await waitFor('tablas de categorías', `
+    document.querySelectorAll('.chart-values tbody tr').length === 8 &&
+    document.querySelector('.chart-values').innerText.includes('−$200')
+  `))
+  await clickElement(byAriaLabel('Compromisos'))
+  check('Gráficas: seis meses de compromisos por tema', await waitFor('tablas de compromisos', `
+    document.querySelectorAll('.chart-values tbody tr').length === 12 &&
+    [...document.querySelectorAll('.lab-preview')].every(panel => panel.scrollWidth <= panel.clientWidth)
+  `))
+
+  check('Gráficas: seis fondos de cápsula por tema y uniones rectas entre segmentos', await roundedBars(10, 1) &&
+    await evaluate("document.querySelectorAll('.recharts-bar-background-rectangle').length === 12"))
+  check('Gráficas: MSI y recurrentes visibles con el cambio y total semestral', await evaluate(`
+    [...document.querySelectorAll('.lab-preview')].every(panel =>
+      panel.querySelectorAll('.recharts-bar').length === 2 &&
+      panel.innerText.includes('$600 menos en marzo') && panel.innerText.includes('$12,100.00'))
   `))
 
   // ── 10. Consola sin errores propios ────────────────────────────

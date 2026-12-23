@@ -195,7 +195,7 @@ async function runPayments(
     readAll<RecurringCharge>((from, to) => db.from('recurring_charges').select('*')
       .eq('household_id', household.id).eq('active', true).order('id').range(from, to)),
     readAll<CardStatement>((from, to) => db.from('card_statements')
-      .select('payment_method_id, closing_date, due_date, amount_due, payments:card_payments(id, amount, paid_on), payment_methods!inner(household_id)')
+      .select('payment_method_id, closing_date, due_date, amount_due, minimum_payment, payments:card_payments(id, amount, paid_on), payment_methods!inner(household_id)')
       .eq('payment_methods.household_id', household.id)
       .order('payment_method_id').order('closing_date').range(from, to)),
   ])
@@ -206,7 +206,7 @@ async function runPayments(
     if (reminder) await distribute(subscriptions, reminder, vapid, reminder.tag)
 
     const daysUntilDue = daysBetween(today, period.dueDate)
-    if (period.remaining <= 0 || (daysUntilDue !== 0 && daysUntilDue !== 1)) continue
+    if (period.absorbed || period.remaining <= 0 || (daysUntilDue !== 0 && daysUntilDue !== 1)) continue
     const eventKey = `payment:${household.id}:${period.card.id}:${toISODate(period.closingDate)}:${daysUntilDue}`
     await distribute(subscriptions, {
       title: daysUntilDue === 0 ? 'Tu pago vence hoy' : 'Tu pago vence mañana',

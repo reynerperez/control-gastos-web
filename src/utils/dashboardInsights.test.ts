@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Transaction } from '@/types'
 import { buildMovementEntries } from './movementLedger'
-import { compareExpenses, currentWeekExpenses, monthDayExpenses, summarizePeriod } from './dashboardInsights'
+import { explainExpenses, compareExpenses, currentWeekExpenses, monthDayExpenses, summarizePeriod } from './dashboardInsights'
 
 const today = new Date(2026, 2, 11)
 function transaction(date: string, amount: number, changes: Partial<Transaction> = {}): Transaction {
@@ -88,5 +88,47 @@ describe('Indicadores de Resumen', () => {
     const summary = summarizePeriod(entries)
     expect(summary).toMatchObject({ expense: 100, installments: 100 })
     expect(summary.expenses.map(entry => entry.kind)).toEqual(Array(3).fill('msi-installment'))
+  })
+})
+
+describe('Explicación del cambio en gastos', () => {
+  const bounds = { start: '2026-03-01', end: '2026-03-31' }
+  const explain = (...rows: Transaction[]) => explainExpenses(compareExpenses(ledger(...rows), 'month', bounds, today)!)
+  const cafe = { merchant: 'Café Luna' }
+
+  it('distingue el cambio del comercio del neto y cuenta una compra dividida una sola vez', () => {
+    const result = explain(
+      transaction('2026-02-01', 40, cafe), transaction('2026-02-02', 10, { merchant: 'Otro' }),
+      transaction('2026-03-01', 15, { ...cafe, operation_id: 'a' }),
+      transaction('2026-03-01', 25, { merchant: ' CAFÉ   luna ', operation_id: 'a' }),
+      transaction('2026-03-02', 40, cafe), transaction('2026-03-15', 500, { merchant: 'Futuro' }))
+    expect(result).toMatchObject({ kind: 'merchant', delta: 40, now: { purchases: 2, average: 40, total: 80 },
+      before: { purchases: 1, average: 40 } })
+    expect(result?.now.items).toHaveLength(3)
+  })
+
+  it('explica una baja por la parte del ticket que corresponde a la categoría', () => {
+    const category = { id: 'a', name: 'Fruta', icon: '', type: 'expense' as const, color: '', user_id: 'u',
+      created_at: '', requires_breakdown: false }
+    const details = [{ id: 'i', operation_id: 't', description: 'Kiwi', category_id: 'a', category,
+      quantity: 2, unit_price: 12.50, created_at: '' }]
+    const result = explain(transaction('2026-02-01', 100, { details }), transaction('2026-03-01', 80))
+    expect(result).toMatchObject({ label: 'Fruta', kind: 'category', delta: -25, now: { total: 0 },
+      before: { total: 25, items: [{ amount: 25 }] } })
+  })
+
+  it('omite conclusiones sin base, sin variación o sin grupos identificados', () => {
+    const current = transaction('2026-03-01', 15, cafe)
+    expect(explain(current)).toBeNull()
+    expect(explain(current, transaction('2026-02-01', 15))).toBeNull()
+    expect(explain(transaction('2026-02-01', 20), transaction('2026-03-01', 15))).toBeNull()
+  })
+
+  it('incluye solo la mensualidad vencida en el intervalo y evita tratarla como una visita', () => {
+    const result = explain(transaction('2026-02-01', 10), transaction('2026-02-15', 120, {
+      ...cafe, purchase_type: 'installments', installments_count: 3, installments_start_date: '2026-03-01',
+      payment_method: { id: 'c', user_id: 'u', name: 'Tarjeta', type: 'credit', closing_day: 1, due_day: 5, created_at: '' },
+    }))
+    expect(result).toMatchObject({ delta: 40, now: { total: 40, purchases: null, average: null } })
   })
 })

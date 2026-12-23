@@ -137,6 +137,41 @@ de pago, incluso cuando el ciclo empieza en el mes anterior o vence en el siguie
 - Los filtros de categoría, búsqueda, tipo y pendientes también se aplican a las
   proyecciones.
 
+### Cambio en gastos
+
+Resumen destaca una sola categoría o comercio con el mayor cambio en pesos en la misma
+dirección que el total. Por ejemplo, si un comercio sube $40 y otro baja $10, el aumento
+neto es $30. El detalle permite abrir los movimientos de ambos periodos y, en la web,
+alternar entre el grupo destacado y todos los gastos. El importe por categoría corresponde
+solo a su parte del ticket. En comercios, una operación dividida cuenta como una compra.
+Cuando hay mensualidades en un intervalo se omite su promedio por compra.
+
+El mes en curso se compara hasta el mismo día disponible del anterior. Los meses cerrados
+se comparan completos, y los rangos personalizados con el intervalo anterior de igual
+duración. Se omiten fechas futuras. Sin gastos comparables en ambos periodos, con todo
+el historial seleccionado o ante un error de carga, no se destaca ninguna causa.
+
+### Gráficas en la web
+
+En **Resumen → Cambio en gastos → Ver detalle**, elige **Todos los gastos** si aparece
+un comercio o categoría destacados. **Ritmo de gasto** compara el acumulado por día
+desde el inicio de cada periodo. Para intervalos largos se muestran hasta 31 puntos,
+con el acumulado al final de cada tramo. Un guion indica que ese día no existe en uno
+de los periodos. **Por categoría** muestra los cinco cambios de mayor importe absoluto.
+**Ver importes** incluye todas las categorías, incluso el gasto sin clasificar.
+
+En **Compromisos → MSI y recurrentes**, despliega la estimación de seis meses en las
+pestañas MSI o Recurrentes. Respeta el filtro de tarjetas. La altura de cada columna
+representa los vencimientos programados del mes, incluidos los ya cubiertos. Usa las
+fechas de los cortes confirmados cuando coinciden y omite vencimientos posteriores
+a una liquidación anticipada. Los recurrentes activos se calculan con el importe
+configurado, incluidos los variables. Los anuales entran completos en su mes de pago.
+El total de tarjeta, los abonos y los movimientos ordinarios quedan fuera de esta suma.
+
+Las gráficas se cargan bajo demanda y comparten el componente visual del sandbox.
+Los ejemplos del catálogo usan datos ficticios. La aplicación utiliza el historial y
+los compromisos de `useData()` sin consultas adicionales.
+
 ### Registro de abonos
 
 En **Compromisos → Pagos de tarjetas**, selecciona **Registrar pago** en la tarjeta.
@@ -146,7 +181,16 @@ Si el corte ya está confirmado, elige el saldo pendiente, el mínimo restante (
 conoce y es menor que el saldo) u otro importe. Revisa la fecha y pulsa **Guardar pago**.
 Esto registra un pago que ya hiciste en el banco.
 
-El consumo del próximo corte aparece por separado. Desde el detalle puedes revisar
+Tras la fecha límite, si los abonos acumulados cubren el mínimo registrado, **Resumen**
+muestra cuánto saldo financiado incluye el siguiente pago estimado, incluso sin compras
+nuevas. El cálculo usa los abonos registrados y no acredita que el pago haya sido puntual.
+Sin mínimo registrado o con mínimo pendiente se conserva el aviso de vencimiento.
+Al confirmar el nuevo corte, escribe el total del banco, incluido el saldo anterior.
+Ese importe sustituye la estimación. Los cortes anteriores con abonos parciales quedan
+como historial. Los cortes sin abonos o con un mínimo registrado aún pendiente siguen en revisión.
+No se estiman intereses ni se crean gastos por trasladar un saldo.
+
+El consumo del próximo corte forma parte de la estimación. Desde el detalle puedes revisar
 los cortes anteriores y corregir pagos. Usa **Pago manual** para un corte que no
 aparezca en la lista.
 
@@ -543,7 +587,7 @@ La web reutiliza ficheros del proyecto Expo **como copias** (proyectos independi
 | `src/tamagui.config.ts` | Copia literal. Tokens base compartidos con Expo |
 | `src/types/index.ts` | Copia literal (tipos del modelo de datos) |
 | `src/utils/format.ts`, `src/utils/paymentMethod.ts`, `src/utils/user.ts` | Copia literal |
-| `src/utils/{bankingDates,creditCardRecommendation,installments,recurringCharges,paymentPeriods,upcomingCardPayments,cardStatementAmounts,movementLedger,paymentSchedule,transactionDraft,transactionAuthor,operationAmounts,transactionBreakdown,loadHistory,duplicateDetection}.ts` y sus pruebas | Motor compartido: fechas, calendario, MSI, totales y autor real |
+| `src/utils/{bankingDates,creditCardRecommendation,installments,recurringCharges,paymentPeriods,upcomingCardPayments,cardStatementAmounts,movementLedger,dashboardInsights,paymentSchedule,transactionDraft,transactionAuthor,operationAmounts,transactionBreakdown,loadHistory,duplicateDetection}.ts` y sus pruebas | Motor compartido: fechas, calendario, MSI, totales y autor real |
 | `src/constants/theme.ts` | Copia literal (deriva de `tamagui.config.ts`) |
 | `src/contexts/FiltersContext.tsx` | Copia literal |
 | `src/components/DuplicateReview.tsx` | Comparación compartida con enlaces específicos de cada plataforma |

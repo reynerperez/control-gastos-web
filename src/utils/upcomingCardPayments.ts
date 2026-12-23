@@ -26,6 +26,7 @@ export interface UpcomingCardPayment {
   period: StatementPeriod
   /** Saldo del estado de cuenta (siempre positivo). */
   amount: number
+  carried: number
   confirmed: boolean
   minimumRemaining: number | null
   /** Días naturales desde hoy hasta la fecha límite. */
@@ -83,6 +84,8 @@ export type CardPaymentPeriod = ReturnType<typeof getCardStatementTotals> & {
   closingDate: Date
   dueDate: Date
   financed: boolean
+  carried: number
+  absorbed: boolean
   total: number
   statement?: CardStatement
   period?: StatementPeriod
@@ -116,19 +119,45 @@ export function getCardPaymentPeriods({
     const confirmedMonths = new Set(statements.map(({ closing_date }) => closing_date.slice(0, 7)))
     const dates = new Set([...groupsByDate.keys(), ...statementsByDate.keys()])
 
+    // El total del banco ya incluye cualquier deuda anterior. Solo el último
+    // corte confirmado puede aportar saldo a una estimación, nunca a otra confirmación.
+    const latest = [...statementsByDate.keys()].sort().at(-1)
+    const source = latest && statementsByDate.get(latest)
+    let carryPeriod: StatementPeriod | null = null
+    let balance = 0
+    if (source && card.closing_day != null && source.due_date < toISODate(reference)) {
+      const totals = getCardStatementTotals(source)
+      const closing = parseISODate(source.closing_date)
+      if (closing && totals.minimumRemaining === 0 && totals.remaining > 0) {
+        const following = new Date(closing.getFullYear(), closing.getMonth() + 1, 1)
+        const target = nextClosingDate(earliest && earliest > following ? earliest : following, card.closing_day)
+        carryPeriod = getStatementPeriod(toISODate(target), card, holidays)
+        if (carryPeriod) {
+          dates.add(carryPeriod.key)
+          balance = totals.remaining
+        }
+      }
+    }
+
     return [...dates].flatMap((date) => {
       const statement = statementsByDate.get(date)
       // Un cambio al día de corte puede recalcular el mismo mes con otra fecha.
       if (!statement && confirmedMonths.has(date.slice(0, 7))) return []
       const group = groupsByDate.get(date)
-      const closingDate = group?.period.closingDate ?? parseISODate(date)
-      const dueDate = statement ? parseISODate(statement.due_date) : group?.period.dueDate
-      const total = statement?.amount_due ?? Math.max(0, -(group?.total ?? 0))
+      const period = group?.period ?? (carryPeriod?.key === date ? carryPeriod : undefined)
+      const closingDate = period?.closingDate ?? parseISODate(date)
+      const dueDate = statement ? parseISODate(statement.due_date) : period?.dueDate
+      const carried = !statement && carryPeriod?.key === date ? balance : 0
+      const charges = Math.max(0, -(group?.total ?? 0))
+      const total = statement?.amount_due ?? (Math.round(charges * 100) + Math.round(carried * 100)) / 100
       if (!closingDate || !dueDate || (!statement && total <= 0)) return []
 
       const totals = getCardStatementTotals(statement ?? { amount_due: total, payments: [] })
       return [{
-        card, closingDate, dueDate, total, statement, period: group?.period,
+        card, closingDate, dueDate, total, statement, period, carried,
+        // Un mínimo explícitamente incumplido sigue requiriendo revisión.
+        absorbed: !!statement && date !== latest && totals.remaining > 0 && totals.paid > 0 &&
+          (totals.minimumRemaining == null || totals.minimumRemaining === 0),
         ...totals,
         financed: dueDate < reference && totals.remaining > 0 && totals.minimumRemaining === 0,
       }]
@@ -148,7 +177,7 @@ export function getUpcomingCardPayments(
   return periods.flatMap((payment) => {
     const { card, closingDate, dueDate, remaining, statement } = payment
     const isPastDue = dueDate < reference
-    if (payment.financed || remaining <= 0 || (isPastDue ? !includeOverdue : upcomingCards.has(card.id))) return []
+    if (payment.absorbed || payment.financed || remaining <= 0 || (isPastDue ? !includeOverdue : upcomingCards.has(card.id))) return []
 
     const firstPeriod = !isPastDue && !statement ? getNextPaymentPeriod(card, reference, holidays) : null
     const period = payment.period ?? (statement ? getStatementPeriod(
@@ -169,6 +198,7 @@ export function getUpcomingCardPayments(
         dueDate,
       },
       amount: remaining,
+      carried: payment.carried,
       confirmed: Boolean(statement),
       minimumRemaining: payment.minimumRemaining,
       daysUntilDue: daysBetween(reference, dueDate),

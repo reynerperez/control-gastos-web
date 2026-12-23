@@ -164,7 +164,7 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
       const upcoming = entries.find(item => item.closingDate > today)
       const main = closed.reduce((latest, item) =>
         item.closingDate > latest.closingDate ? item : latest, closed[0] ?? entries[0])
-      const pending = closed.filter(item => item.remaining > 0 && !item.financed)
+      const pending = closed.filter(item => item.remaining > 0 && !item.financed && !item.absorbed)
       const late = pending.filter(item => item.dueDate < today && item.minimumRemaining !== 0)
       const previous = late.find(item => item !== main) ?? pending.find(item => item !== main)
       const priority = late.length ? 0 : pending.length ? 1 : main === upcoming ? 2 : 3
@@ -262,7 +262,7 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
                 <XStack alignItems="center" justifyContent="space-between" gap="$sm" flexWrap="wrap">
                   <XStack alignItems="center" gap="$sm">
                     <AppIcon name="time" color={palette.tint} size={16} />
-                    <Text color="$tint" fontSize={14} fontWeight="700">Consumo actual</Text>
+                    <Text color="$tint" fontSize={14} fontWeight="700">{selected.upcoming.carried ? 'Próximo corte estimado' : 'Consumo actual'}</Text>
                   </XStack>
                   <Text className="card-payment-amount" color="$text" fontWeight="700">{formatCurrency(selected.upcoming.total)}</Text>
                 </XStack>
@@ -275,9 +275,9 @@ export function CardPaymentsSection({ cardIds, order }: { cardIds: string[]; ord
                 <PeriodRow today={today} period={selected.main} latest onEdit={setEditor} />
               </Card>
             )}
-            <PeriodHistory title="Saldos pendientes anteriores" periods={selected.others.filter(item => item.remaining > 0 && !item.financed)}
+            <PeriodHistory title="Saldos pendientes anteriores" periods={selected.others.filter(item => item.remaining > 0 && !item.financed && !item.absorbed)}
               today={today} onEdit={setEditor} />
-            <PeriodHistory title="Saldos financiados" periods={selected.others.filter(item => item.financed)}
+            <PeriodHistory title="Saldos de cortes anteriores" periods={selected.others.filter(item => item.financed || item.absorbed)}
               today={today} onEdit={setEditor} />
             <PeriodHistory title="Cortes sin saldo" periods={selected.others.filter(item => item.remaining === 0)}
               today={today} onEdit={setEditor} />
@@ -303,10 +303,10 @@ function PeriodHistory({ title, periods, today, onEdit }: {
       <Card noPadding backgroundColor="$background" overflow="hidden">
         {periods.map(item => {
           const settled = item.remaining === 0
-          const late = !settled && item.dueDate < today && item.minimumRemaining !== 0
+          const late = !settled && !item.absorbed && item.dueDate < today && item.minimumRemaining !== 0
           const due = formatDateLabel(toISODate(item.dueDate))
           const status = settled ? (item.paid ? 'Total pagado' : 'Sin saldo')
-            : item.financed ? 'Saldo financiado'
+            : item.absorbed ? 'Incluido en un corte posterior' : item.financed ? 'Saldo financiado'
             : late ? `Vencido · ${due}` : item.minimumRemaining === 0 ? 'Mínimo cubierto'
               : `${item.statement ? 'Por pagar' : 'Por revisar'} · ${due}`
           return (
@@ -327,7 +327,7 @@ function RelatedPeriodSummary({ period, today, pendingCount }: { period: CardPay
   const { closingDate, dueDate, minimumRemaining, remaining } = period
   const open = closingDate > today
   const late = dueDate < today && minimumRemaining !== 0
-  const label = period.financed ? 'Saldo financiado' : open ? 'Consumo en curso' : late ? 'Pago anterior vencido' : 'Saldo anterior'
+  const label = period.financed ? 'Saldo financiado' : period.carried ? 'Próximo corte estimado' : open ? 'Consumo en curso' : late ? 'Pago anterior vencido' : 'Saldo anterior'
   const count = pendingCount ? ` · ${pendingCount}\u00a0pendiente${pendingCount === 1 ? '' : 's'}` : ''
   return (
     <PaymentPeriodSummary label={label + count} amount={remaining} late={late}
@@ -383,7 +383,7 @@ function PeriodRow({ period, onEdit, summary = false, expanded, latest, today }:
     (latest, payment) => payment.paid_on > latest ? payment.paid_on : latest, ''
   )
   const progress = total ? Math.min(100, 100 * paid / total) : 0
-  const label = period.financed ? 'Saldo financiado' : open ? 'Consumo actual' : settled ? (paid ? 'Total pagado' : 'Sin saldo') : !statement ? 'Total estimado' : 'Saldo pendiente'
+  const label = period.financed ? 'Saldo financiado' : period.carried ? 'Total estimado' : open ? 'Consumo actual' : settled ? (paid ? 'Total pagado' : 'Sin saldo') : !statement ? 'Total estimado' : 'Saldo pendiente'
   const timing = !statement ? 'Fecha límite estimada' : overdue ? 'Venció' : days < 0 ? 'Fecha límite'
     : days === 0 ? 'Vence hoy' : days === 1 ? 'Vence mañana' : 'Vence'
   return (
@@ -398,6 +398,7 @@ function PeriodRow({ period, onEdit, summary = false, expanded, latest, today }:
         <Text className="card-payment-amount" color={settled ? '$income' : '$text'} fontWeight="800">
           {formatCurrency(settled ? paid : remaining)}
         </Text>
+        {period.carried > 0 && <Text color="$textSecondary" fontSize={13}>Incluye {formatCurrency(period.carried)} de saldo financiado.</Text>}
         {!summary && <CardPaymentDates card={period.card} closingDate={closingDate} startDate={period.period?.startDate} />}
         {open ? (
           <Text color="$textSecondary" fontSize={13}>Estimado para el próximo corte. Aún puede cambiar.</Text>
@@ -436,7 +437,7 @@ function PeriodRow({ period, onEdit, summary = false, expanded, latest, today }:
       )}
       {!summary && !open && (
         <XStack flexWrap="wrap" gap="$xs" alignItems="center">
-          {!settled && <PeriodAction period={period} onEdit={onEdit} compact />}
+          {!settled && !period.absorbed && <PeriodAction period={period} onEdit={onEdit} compact />}
           {statement && (
             <Button title="Editar corte" size="sm" variant="ghost"
               onPress={() => onEdit({ period, editStatement: true })} />
@@ -636,6 +637,9 @@ function CardPaymentEditor({ period, payment, editStatement, onClose, onSuccess 
             <Text color="$textSecondary" fontSize={13}>
               Verifica el total y la fecha límite con tu estado de cuenta. Guardar el corte no registra un pago.
             </Text>
+            {!!period?.carried && <Text color="$textSecondary" fontSize={13}>
+              Ya incluimos {formatCurrency(period.carried)} del corte anterior. Escribe el total del banco sin volver a sumarlo.
+            </Text>}
             <SectionLabel>Total a pagar</SectionLabel>
             <TextInput aria-label="Total a pagar" inputMode="decimal"
               value={amountDue} onChangeText={setAmountDue} disabled={saving} />

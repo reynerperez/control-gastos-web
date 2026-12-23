@@ -183,7 +183,7 @@ describe('abonos por corte de tarjeta', () => {
     expect(covered).toMatchObject({ minimumRemaining: 0, amount: 299.69 })
   })
 
-  it('al día siguiente del vencimiento conserva el saldo financiado solo en el historial', () => {
+  it('al día siguiente del vencimiento incluye el saldo financiado una vez hasta confirmar el total real', () => {
     const params = {
       paymentMethods: [method], transactions: [first, next], recurringCharges: [], includeOverdue: true,
       cardStatements: [{ ...statement, minimum_payment: 100 }],
@@ -192,11 +192,31 @@ describe('abonos por corte de tarjeta', () => {
     expect(getUpcomingCardPayments(params).map(p => p.amount)).toEqual([299.75])
     const after = { ...params, today: new Date(2026, 10, 4) }
     expect(getCardPaymentPeriods(after)[0]).toMatchObject({ financed: true, remaining: 299.75 })
-    expect(getUpcomingCardPayments(after).map(p => p.amount)).toEqual([450])
+    expect(getUpcomingCardPayments(after)).toMatchObject([{ amount: 749.75, carried: 299.75 }])
+    expect(getUpcomingCardPayments({ ...after, transactions: [] })).toMatchObject([
+      { amount: 299.75, carried: 299.75, period: { key: '2026-11-15' } },
+    ])
     const confirmed = { ...statement, closing_date: '2026-11-15', due_date: '2026-12-07', amount_due: 780, payments: [] }
     expect(getUpcomingCardPayments({
       ...after, today: new Date(2026, 10, 20), cardStatements: [...params.cardStatements, confirmed],
     }).map(p => p.amount)).toEqual([780])
+  })
+
+  it('recalcula el saldo con abonos extra y solo traslada el último saldo confirmado', () => {
+    const october = { ...statement, minimum_payment: 100 }
+    const november = { ...statement, closing_date: '2026-11-15', due_date: '2026-12-07',
+      amount_due: 780, minimum_payment: 80, payments: [{ id: 'b', amount: 100, paid_on: '2026-11-20' }] }
+    const params = { paymentMethods: [method], transactions: [], recurringCharges: [], includeOverdue: true,
+      today: new Date(2026, 11, 8), cardStatements: [november, october] }
+    expect(getUpcomingCardPayments(params)).toMatchObject([{ amount: 680, carried: 680 }])
+    const extra = { id: 'c', amount: 680, paid_on: '2026-12-08' }
+    expect(getUpcomingCardPayments({ ...params, cardStatements: [october,
+      { ...november, payments: [...november.payments, extra] }] })).toEqual([])
+    expect(getUpcomingCardPayments({ ...params, cardStatements: [statement, november] }))
+      .toMatchObject([{ amount: 680 }])
+    const overdue = { ...statement, minimum_payment: 700 }
+    expect(getUpcomingCardPayments({ ...params, cardStatements: [overdue, november] }))
+      .toMatchObject([{ amount: 299.75, minimumRemaining: 99.75 }, { amount: 680 }])
   })
 
   it('conserva un corte con su fecha y pagos al cambiar el día de corte', () => {

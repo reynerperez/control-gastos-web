@@ -8,7 +8,7 @@ const engine = [
   'bankingDates', 'creditCardRecommendation', 'installments', 'recurringCharges',
   'paymentPeriods', 'upcomingCardPayments', 'cardStatementAmounts', 'movementLedger',
   'paymentSchedule', 'transactionDraft', 'transactionAuthor', 'operationAmounts',
-  'transactionBreakdown', 'loadHistory', 'duplicateDetection',
+  'dashboardInsights', 'transactionBreakdown', 'loadHistory', 'duplicateDetection',
 ]
 const files = [
   'components/DuplicateReview.tsx', 'tamagui.config.ts', 'types/index.ts', 'constants/theme.ts', 'contexts/FiltersContext.tsx', 'contexts/PeriodContext.tsx',
