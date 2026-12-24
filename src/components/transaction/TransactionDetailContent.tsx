@@ -1,6 +1,6 @@
 import { palette } from '@/constants/webTheme'
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { TransactionDetailBody } from '@/components/transaction/TransactionDetailBody'
@@ -13,6 +13,7 @@ import { AppIcon } from '@/components/ui/Icon'
 import { SidePeek } from '@/components/ui/SidePeek'
 import { useData } from '@/hooks/useData'
 import { useModals } from '@/contexts/ModalsContext'
+import { movementPath } from '@/utils/movementLinks'
 import { useTransactionEdit } from '@/hooks/useTransactionEdit'
 
 type Props = {
@@ -39,10 +40,26 @@ export function TransactionDetailContent({
 }: Props) {
   const navigate = useNavigate()
   const isPeek = variant === 'peek'
-  const { transactions, deleteTransaction } = useData()
+  const { transactions, deleteTransaction, loading, historyError } = useData()
   const transaction = transactions.find((item) => item.id === transactionId)
   const edit = useTransactionEdit(transaction)
   const { openTransactionForm } = useModals()
+  const { search } = useLocation()
+  const unlock = edit.unlock
+  const split = (transaction?.operation?.transactions.length ?? 0) > 1
+
+  // Consumir la intención una sola vez. Los valores siempre salen de la operación vigente.
+  useEffect(() => {
+    if (isPeek || search !== '?editar=1' || !transaction || loading || historyError) return
+    // El formulario de pagos usa flushSync y debe abrirse fuera del ciclo de React.
+    const frame = requestAnimationFrame(() => {
+      if (split) openTransactionForm(transaction.id)
+      else unlock()
+      navigate(movementPath(transaction.id), { replace: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [isPeek, search, transaction, loading, historyError, split, openTransactionForm, unlock, navigate])
+
   const cancelEdit = edit.cancel
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -109,12 +126,15 @@ export function TransactionDetailContent({
 
   const openInNewTab = () => {
     window.open(
-      `${window.location.origin}/movimientos/${transactionId}`,
+      window.location.origin + movementPath(transactionId),
       '_blank',
       'noopener,noreferrer'
     )
   }
 
+  if (!isPeek && !transaction && loading) {
+    return <Text color="$tabIconDefault">Cargando movimiento…</Text>
+  }
   if (!transaction) {
     const missing = (
       <Card>
@@ -145,7 +165,7 @@ export function TransactionDetailContent({
     return missing
   }
 
-  const lockButton = transaction.operation && transaction.operation.transactions.length > 1 ? (
+  const lockButton = split ? (
     <IconButton icon="create-outline" onPress={() => openTransactionForm(transaction.id)} ariaLabel="Editar operación y pagos" />
   ) : (
     <IconButton

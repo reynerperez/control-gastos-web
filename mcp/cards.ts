@@ -45,6 +45,7 @@ export function upcoming(data: Data, f: { payment_method_id?: string; include_ov
       closing_date: p.period.key,
       due_date: toISODate(p.period.dueDate),
       days_until_due: p.daysUntilDue,
+      due_status: p.daysUntilDue < 0 ? 'vencido' : p.daysUntilDue === 0 ? 'hoy' : 'futuro',
       closing_pending: p.pendingClosing,
       date_source: p.confirmed ? 'confirmed' : p.estimatedDate ? 'estimated' : 'calculated',
       amount_source: p.confirmed ? 'confirmed' : 'estimated',
@@ -66,6 +67,7 @@ function line(t: Transaction, adjacent = false) {
     merchant: t.merchant,
     type: t.type,
     installment: msi ? 1 : undefined,
+    installments_count: msi ? t.installments_count : undefined,
     cents: cents(getTransactionDisplayAmount(t)),
   }
 }

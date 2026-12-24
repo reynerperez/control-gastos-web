@@ -33,3 +33,15 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
     flowType: 'pkce',
   },
 })
+
+// La comprobación de contraseña no sustituye ni persiste la sesión de la PWA.
+export function confirmationClient() {
+  return createClient(supabaseUrl, supabaseKey, {
+    auth: {
+      storageKey: 'confirm-' + crypto.randomUUID(),
+      autoRefreshToken: false,
+      persistSession: false,
+      detectSessionInUrl: false,
+    },
+  })
+}

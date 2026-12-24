@@ -19,6 +19,7 @@
  *
  * Requiere Chrome (CHROME_BIN si no está en la ruta por defecto de macOS).
  */
+import { smokeProposals } from './smokeProposals.mjs'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -291,6 +292,7 @@ try {
   await evaluate(
     `localStorage.setItem(${JSON.stringify(`sb-${projectRef}-auth-token`)}, ${JSON.stringify(JSON.stringify(fakeSession))})`
   )
+  await smokeProposals({ BASE, send, evaluate, byAriaLabel, clickElement, waitFor, check, userId })
   await send('Page.navigate', { url: `${BASE}/` })
   await waitFor('shell autenticado', `document.body.innerText.includes('Balance del mes')`)
 
@@ -961,6 +963,17 @@ try {
       }
     })()`,
   })
+  // El enlace externo abre el editor habitual sin guardar ni aceptar importes de la URL.
+  await send('Page.navigate', { url: `${BASE}/movimientos/smoke-card-3?editar=1` })
+  await waitFor('historial del enlace directo', '!!window.releaseSmokeHistory && location.search === "?editar=1"')
+  await evaluate('window.releaseSmokeHistory()')
+  await waitFor('edición desde el enlace directo', `!!(${byAriaLabel('Bloquear edición')}) && location.search === ''`)
+  check('Enlace directo: conserva el monto y no genera cambios', await evaluate(`
+    document.querySelector('input[aria-label="Monto"][aria-readonly="false"]')?.value === '90.00' &&
+    !document.body.innerText.includes('Tienes cambios sin guardar') && document.documentElement.scrollWidth <= innerWidth
+  `))
+  await clickElement(byAriaLabel('Bloquear edición'))
+  check('Enlace directo: cerrar la edición mantiene el detalle bloqueado', await waitFor('detalle bloqueado', `!!(${byAriaLabel('Desbloquear edición')})`))
   await send('Page.navigate', { url: `${BASE}/ajustes/metodos-de-pago` })
   await waitFor('datos simulados de métodos de pago', '!!window.releaseSmokeHistory')
   await evaluate('window.failSmokePage = true; window.releaseSmokeHistory()')

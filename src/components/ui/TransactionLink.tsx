@@ -1,3 +1,4 @@
+import { movementPath } from '@/utils/movementLinks'
 import type { CSSProperties, ReactNode } from 'react'
 import { Link, useLocation, type Location } from 'react-router-dom'
 
@@ -25,7 +26,7 @@ export function TransactionLink({ transactionId, children, ariaLabel, style }: P
   return (
     <Link
       className="transaction-link"
-      to={`/movimientos/${transactionId}`}
+      to={movementPath(transactionId)}
       state={state}
       aria-label={ariaLabel}
       style={{ ...linkStyle, ...style }}>

@@ -24,6 +24,7 @@ export { MoreScreen } from './Sidebar'
 
 const PAGE_TITLES: { match: (path: string) => boolean; title: string }[] = [
   { match: p => p === '/calendario', title: 'Calendario' },
+  { match: p => p.startsWith('/propuestas/'), title: 'Revisar propuesta' },
   { match: p => p === '/mas', title: 'Más' },
   { match: (p) => p === '/', title: 'Resumen' },
   {

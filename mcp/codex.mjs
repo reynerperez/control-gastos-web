@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 // Configuración efímera para que otros proyectos no hereden el acceso al hogar.
 const args = [fileURLToPath(new URL('./dist/index.mjs', import.meta.url))]
 if (process.argv.includes('--production')) args.push('--production')
+if (process.argv.includes('--proposals')) args.push('--proposals')
 const result = spawnSync('codex', [
   '-c', 'mcp_servers.control_gastos.command=' + JSON.stringify(process.execPath),
   '-c', 'mcp_servers.control_gastos.args=' + JSON.stringify(args),

@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "gastos-demo": {
+      "command": "node",
+      "args": ["./cherry-fixture.mjs", "--short-schema"],
+      "startupTimeout": 10,
+      "timeout": 10
+    }
+  }
+}

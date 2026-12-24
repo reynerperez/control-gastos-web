@@ -25,6 +25,8 @@ import SharedSpaceScreen from '@/screens/SharedSpaceScreen'
 import SignupScreen from '@/screens/SignupScreen'
 import TransactionDetailScreen from '@/screens/TransactionDetailScreen'
 import TransactionsScreen from '@/screens/TransactionsScreen'
+import ProposalScreen from '@/screens/ProposalScreen'
+import { loginDestination } from '@/utils/movementLinks'
 import { filterPreferences } from '@/utils/filterPreferences'
 
 /**
@@ -101,6 +103,7 @@ function AppRoutes() {
           <Route index element={null} />
           <Route path="/movimientos" element={null} />
           <Route path="/movimientos/:id" element={<TransactionDetailScreen />} />
+          <Route path="/propuestas/:id" element={<ProposalScreen />} />
           <Route path="/calendario" element={<CalendarScreen />} />
           <Route path="/mas" element={<MoreScreen />} />
           <Route path="/compromisos" element={<CommitmentsScreen />} />
@@ -129,13 +132,13 @@ function FullScreenLoader() {
 /** Rutas privadas: exige sesión y monta el layout con navegación */
 function ProtectedLayout() {
   const { session, loading } = useAuth()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const [movementKey, setMovementKey] = useState(0)
   const isDashboard = pathname === '/'
   const isMovements = /^\/movimientos\/?$/i.test(pathname)
 
   if (loading) return <FullScreenLoader />
-  if (!session) return <Navigate to="/login" replace />
+  if (!session) return <Navigate to="/login" state={{ movement: loginDestination(pathname + search) }} replace />
 
   return (
     <AppShell>
@@ -161,12 +164,14 @@ function ProtectedLayout() {
 function PublicOnly({ children }: { children: React.ReactNode }) {
   const { session, loading } = useAuth()
   const navigate = useNavigate()
+  const { state } = useLocation()
+  const destination = loginDestination(state?.movement) ?? '/'
 
   useEffect(() => {
     if (!loading && session) {
-      navigate('/', { replace: true })
+      navigate(destination, { replace: true })
     }
-  }, [loading, session, navigate])
+  }, [loading, session, navigate, destination])
 
   if (loading) return <FullScreenLoader />
   return <>{children}</>

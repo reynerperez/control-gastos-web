@@ -1,0 +1,60 @@
+.proposal-page { overflow-wrap: anywhere; }
+.proposal-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--t-space-md);
+  background: var(--primaryLight);
+  padding: var(--t-space-lg);
+  border-radius: var(--curve-control);
+  corner-shape: squircle;
+}
+.proposal-page svg { flex-shrink: 0; }
+.proposal-layout, .proposal-list, .proposal-aside, .proposal-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--t-space-md);
+  align-items: start;
+}
+.proposal-item[data-included="false"]:has(input:not(:disabled)) .movement-review { opacity: .65; }
+.proposal-item .movement-review:has(:disabled) { cursor: default; }
+.proposal-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-block: var(--t-space-sm) max(var(--t-space-sm), env(safe-area-inset-bottom));
+  background: var(--background);
+  gap: var(--t-space-xs);
+  grid-template-columns: auto 1fr;
+}
+.proposal-actions > .proposal-auth { grid-column: 1 / -1; }
+.proposal-actions > .action-button:first-child { grid-column: 2; grid-row: 1; }
+.proposal-actions > .proposal-auth + .action-button { grid-column: 2; grid-row: 2; }
+.proposal-actions > .proposal-auth ~ .action-button:last-child { grid-column: 1; grid-row: 2; }
+.proposal-aside { display: contents; }
+.screen-frame:has(.proposal-page) .movement-launcher { display: none; }
+@container (min-width: 760px) {
+  .proposal-layout { grid-template-columns: minmax(0, 1fr) minmax(292px, 32%); gap: var(--t-space-xl); }
+  .proposal-aside { display: grid; position: sticky; top: var(--t-space-lg); }
+  .proposal-aside > .is_AppCard { max-height: max(200px, 100dvh - 240px); overflow-y: auto; }
+  .proposal-actions { display: flex; flex-direction: column; align-items: stretch; padding: 0; }
+}
+@container (max-width: 460px) {
+  .proposal-notice { display: grid; grid-template-columns: auto 1fr auto; gap: var(--t-space-sm); }
+  .proposal-notice > :nth-child(2) { display: contents; }
+  .proposal-notice > :nth-child(2) > :last-child { grid-row: 2; grid-column: 1 / -1; }
+  .proposal-actions > .action-button { padding-inline: var(--t-space-sm) !important; }
+}
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  .app-shell:has(.proposal-page) {
+    padding-top: env(safe-area-inset-top);
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+  .app-shell:has(.proposal-page) > .app-sidebar { display: none !important; }
+  .screen-content:has(.proposal-page) { padding-bottom: var(--t-space-sm) !important; }
+  .screen-scroll:has(.proposal-page) { scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+}
+
+@media (pointer: coarse) {
+  .proposal-auth input { font-size: 16px; }
+  .proposal-item .action-button { min-height: var(--t-space-11); }
+}
