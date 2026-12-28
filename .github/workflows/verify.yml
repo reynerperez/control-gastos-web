@@ -27,3 +27,4 @@ jobs:
       - run: docker exec -i supabase_db_control-gastos-web psql -U postgres -v ON_ERROR_STOP=1 < supabase/tests/history.sql
       - run: docker exec -i supabase_db_control-gastos-web psql -U postgres -v ON_ERROR_STOP=1 < supabase/tests/mcp_proposals.sql
       - run: docker exec -i supabase_db_control-gastos-web psql -U postgres -v ON_ERROR_STOP=1 < supabase/tests/mcp_decisions.sql
+      - run: docker exec -i supabase_db_control-gastos-web psql -U postgres -v ON_ERROR_STOP=1 < supabase/tests/statement_review.sql

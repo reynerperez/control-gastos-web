@@ -16,6 +16,17 @@ function proposalFixture(userId) {
     amount_cents: amount, date: '2026-11-1' + (8 - i), evidence,
     before: { category_id: from, description: before }, after: { category_id: to, description: after },
   }))
+  if (id.endsWith('6')) {
+    changes.splice(0, changes.length, ...[10, 11].map(month => ({
+      kind: 'statement', payment_method_id: 'card', closing_date: '2026-' + month + '-08',
+      amount_cents: 60000, minimum_cents: 6000, due_date: '2026-' + month + '-28',
+      before: { name: 'Prueba', amount_cents: 50000, minimum_cents: null, due_date: '2026-' + month + '-28', payments: [] },
+      add_payments: [{ amount_cents: 25000, paid_on: '2026-' + month + '-13' }],
+      expenses: month === 10 ? [] : [{ operation_id: 'mock', date: '2026-11-06', amount_cents: 1100,
+        before: { merchant: 'Ajuste mensual', amount_cents: 1200, date: '2026-11-07' }, evidence: 'Ticket revisado' }],
+      remove_payment_ids: [], observed_remaining_cents: 34900, evidence: 'Comprobante del pago',
+    })))
+  }
   const expires_at = new Date(Date.now() + (id.endsWith('2') ? 1800 : 1800000)).toISOString()
   window.writes = 0
   window.fetch = async (input, options) => {
@@ -32,11 +43,12 @@ function proposalFixture(userId) {
       window.prepared = options.body
       return new Response(null, { status: 204 })
     }
-    if (table === 'resolve_mcp_proposal') {
+    if (table === 'resolve_mcp_proposal' || table === 'resolve_statement_review') {
+      if (id.endsWith('6') && table !== 'resolve_statement_review') throw Error('Función incorrecta')
       if (options.body !== window.prepared) throw Error('La selección cambió')
       const { p_decision } = JSON.parse(options.body)
       const applied = p_decision.selection ?? []
-      window.result = { status: p_decision.action === 'apply' ? 'aplicada' : 'descartada',
+      window.result = { status: p_decision.action === 'discard' ? 'descartada' : 'aplicada',
         applied, omitted: changes.length - applied.length }
       return Response.json(window.result)
     }
@@ -75,6 +87,21 @@ export async function smokeProposals({ BASE, send, evaluate, byAriaLabel, clickE
     await click(label)
   }
   const has = text => 'document.body.innerText.includes(' + JSON.stringify(text) + ')'
+  async function reconcile(mode) {
+    await open(6)
+    check('Conciliación ' + mode + ': compara dos cortes, muestra diferencias y bloquea el avance', await evaluate(
+      has('$350.00') + ' && ' + has('$1.00') + ' && document.querySelectorAll(".statement-review").length === 2 && ' +
+      'document.querySelector(".screen-scroll").scrollWidth <= innerWidth && (' + byAriaLabel('Revisar conciliación') + ').getAttribute("aria-disabled") === "true"'))
+    await click('Incluir Ajuste mensual')
+    await waitFor('impacto opcional', has('Cambio -$1.00'))
+    await clickElement('document.querySelector(".proposal-aside .statement-check input")')
+    await click('Revisar conciliación')
+    await waitFor('confirmar conciliación', has('Confirmar conciliación') + ' && !window.writes')
+    await confirm('Aprobar y aplicar')
+    check('Conciliación ' + mode + ': recibo y lote completo', await waitFor('recibo de conciliación',
+      has('Conciliación aplicada') + ' && window.result.applied.length === 2 && JSON.parse(window.prepared).p_decision.expense_ids[0] === "mock" && window.writes === 2'))
+  }
+  await reconcile('escritorio')
   await open(3)
   check('Propuesta: antes, después, evidencia y redistribución', await evaluate(
     [has('Fruta y verdura'), has('Compra'), has('El recibo corresponde'), has('−$413.90'), has('Sin cambios')].join(' && ')))
@@ -100,6 +127,7 @@ export async function smokeProposals({ BASE, send, evaluate, byAriaLabel, clickE
   await send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'display-mode', value: 'standalone' }] })
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 24, top: 32 } })
+  await reconcile('PWA')
   await open(4)
   check('Propuesta en PWA: acciones visibles y sin desbordes', await evaluate(`(() => {
     const rect = document.querySelector('.proposal-actions').getBoundingClientRect()

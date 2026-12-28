@@ -1,3 +1,4 @@
+import type { StatementChange } from './statementReview'
 import type { Category, Operation } from '@/types'
 
 export type ProposalValues = { description: string | null; category_id: string | null }
@@ -18,7 +19,7 @@ export type ReviewOperation = Pick<Operation, 'id' | 'version' | 'merchant' | 'd
   transactions: { id: string; purchase_type: string }[]
   details: (ProposalValues & { id: string })[]
 }
-export type ReviewData = { proposal: Proposal; operations: ReviewOperation[]; categories: ReviewCategory[] }
+export type ReviewData = { statements?: StatementChange[]; proposal: Proposal; operations: ReviewOperation[]; categories: ReviewCategory[] }
 export type ReviewEdits = Record<string, { values?: ProposalValues; included?: boolean }>
 
 function sameValues(a: ProposalValues, b: ProposalValues) {
@@ -95,9 +96,10 @@ export function selectedChanges(rows: ReviewRow[], categories: ReviewCategory[])
   }))
 }
 
-export type ProposalDecision = { action: 'discard' } | { action: 'apply'; selection: ReturnType<typeof selectedChanges> }
+export type ProposalDecision = { action: 'reconcile'; selection: StatementChange[]; expense_ids: string[] } | { action: 'discard' } | { action: 'apply'; selection: ReturnType<typeof selectedChanges> }
 export type ProposalResult = {
   status: 'aplicada' | 'descartada'
   applied: ReturnType<typeof selectedChanges>
+  expense_ids?: string[]
   omitted: number
 }

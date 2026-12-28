@@ -1,3 +1,4 @@
+import type { StatementChange } from '@/utils/statementReview';
 import { isProposalId } from '@/utils/movementLinks';
 import type { Proposal, ProposalDecision, ProposalResult, ReviewData } from '@/utils/proposalReview';
 import { assembleTransactions } from '@/utils/assembleTransactions';
@@ -495,6 +496,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       .eq('id', id).eq('user_id', authorId).eq('household_id', homeId).maybeSingle();
     if (error) throw new Error('No se pudo consultar la propuesta.');
     const proposal = data as Proposal | null;
+    const changes = data?.changes as (StatementChange | Proposal['changes'][number])[] | undefined;
+    if (proposal && changes?.length && changes.every((row): row is StatementChange => 'kind' in row && row.kind === 'statement')) {
+      if (!proposal.result && !(Date.parse(proposal.expires_at) > Date.now())) return null;
+      return { proposal: { ...proposal, changes: [] }, statements: changes, operations: [], categories: [] };
+    }
     if (proposal?.result) return { proposal, operations: [], categories: [] };
     if (!proposal || !(Date.parse(proposal.expires_at) > Date.now())) return null;
     const ids = proposal.changes.map(change => change.operation_id);
@@ -702,7 +708,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         try {
           const login = await client.auth.signInWithPassword({ email: user.email, password });
           if (login.error || login.data.user?.id !== user.id) throw new Error('No pudimos confirmar tu identidad. Comprueba tu contraseña.');
-          const { data, error } = await client.rpc('resolve_mcp_proposal', params);
+          const { data, error } = await client.rpc(decision.action === 'reconcile' ? 'resolve_statement_review' : 'resolve_mcp_proposal', params);
+          if (error && decision.action === 'reconcile' && error.code === 'P0001') throw new Error(error.message);
           if (error || !data) throw new Error('No pudimos confirmar el resultado. Vuelve a revisar la propuesta.');
           if (data.status === 'aplicada') void loadAll();
           return data as ProposalResult;

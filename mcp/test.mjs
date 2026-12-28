@@ -772,10 +772,10 @@ test('stdio solo ofrece creación y consulta de borradores al activar --proposal
     new StdioClientTransport({ command: process.execPath, args: ['dist/index.mjs', '--proposals'] }),
   )
   const { tools } = await c.listTools()
-  assert.equal(tools.length, 12)
+  assert.equal(tools.filter(t => !t.annotations.readOnlyHint).length, 2)
   assert.deepEqual(
     tools.filter((x) => !x.annotations.readOnlyHint).map((x) => x.name),
-    ['propose_changes'],
+    ['propose_changes', 'propose_statement_review'],
   )
   assert.ok(tools.some((x) => x.name === 'get_proposal'))
   assert.ok(tools.some((x) => x.name === 'get_change_history'))
@@ -815,6 +815,35 @@ test('el MCP rechaza campos ajenos, identificadores de sesión y lotes inválido
     assert.equal((await c.callTool({ name: 'propose_changes', arguments: args })).isError, true)
   }
   assert.equal(calls, 0)
+})
+
+test('conciliación delegada solo prepara un borrador y rechaza una aprobación inyectada', async (t) => {
+  const base = 'https://prueba.example'
+  const input = { payment_method_id, statements: [{
+    closing_date: cut.closing_date, due_date: '2026-11-18', amount_cents: 43099, minimum_cents: 1250,
+    add_payments: [{ paid_on: '2026-11-12', amount_cents: 1577 }], evidence: 'Comprobante de prueba',
+  }] }
+  let writes = 0
+  const send = async (url, init) => {
+    const params = JSON.parse(init.body)
+    if (params.p_resource === 'identity') return Response.json([{ household_id: 'hogar', user_id: 'autor' }])
+    if (new URL(url).pathname === '/rest/v1/rpc/mcp_statement_draft') {
+      assert.equal(params.p_method, payment_method_id)
+      assert.deepEqual(params.p_statements[0].add_payments, input.statements[0].add_payments)
+      writes++
+      return Response.json(proposal_id)
+    }
+    assert.equal(params.p_resource, 'proposal')
+    return Response.json([{ id: proposal_id, changes: [{ kind: 'statement', ...input.statements[0] }] }])
+  }
+  const db = createClient(base, 'prueba', { global: { fetch: dataFetch(base, true, send) }, auth: { persistSession: false } })
+  const { c, call } = await connect(t, db, today, 'development', false, args => accessProposal(db, args))
+  const name = 'propose_statement_review'
+  assert.equal((await c.callTool({ name, arguments: { ...input, approved: true } })).isError, true)
+  assert.equal((await call(name, input)).review_url, '/propuestas/' + proposal_id)
+  assert.equal(writes, 1)
+  await assert.rejects(dataFetch(base, true, send)(base + '/rest/v1/rpc/resolve_statement_review', { method: 'POST' }), /fuera del alcance/)
+  await assert.rejects(dataFetch(base, false, send)(base + '/rest/v1/rpc/mcp_statement_draft', { method: 'POST' }), /fuera del alcance/)
 })
 
 test('la conexión del MCP restringe las escrituras y devuelve solo el borrador verificado', async (t) => {
