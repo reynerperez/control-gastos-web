@@ -43,7 +43,7 @@ import { toISODate, toMonthKey } from '@/utils/format';
 import type { MovementModelDraft } from '@/utils/movementDictation';
 import { hasOperationBreakdown } from '@/utils/transactionBreakdown';
 import { isInstallmentTransaction } from '@/utils/installments';
-import { confirmationClient, supabase } from '@/utils/supabase';
+import { supabase } from '@/utils/supabase';
 import { configuredVapidKey, getPushSubscription, subscribeToPush, unsubscribeFromPush } from '@/utils/webPush';
 
 export type NotificationPreferences = {
@@ -118,7 +118,7 @@ type DataContextValue = {
   addTransaction: (input: AddTransactionInput, payments?: SplitPayment[], requestId?: string, items?: BreakdownItemInput[]) => Promise<void>;
   updateOperation: (id: string, input: AddTransactionInput, payments: SplitPayment[], expectedVersion?: number) => Promise<void>;
   updateTransaction: (id: string, input: UpdateTransactionInput, expectedVersion?: number) => Promise<void>;
-  resolveProposal: (id: string, decision: ProposalDecision, password: string) => Promise<ProposalResult>;
+  resolveProposal: (id: string, decision: ProposalDecision) => Promise<ProposalResult>;
   readProposal: (id: string) => Promise<ReviewData | null>;
   readTrash: typeof readTrash;
   readDismissals: typeof readDismissals;
@@ -699,23 +699,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           installments_start_date: payment.id === id ? input.installments_start_date ?? payment.installments_start_date : payment.installments_start_date,
         })), { ...operation, version: expectedVersion ?? operation.version }, details);
       },
-      resolveProposal: async (id, decision, password) => {
-        if (!user?.email || !household || !password || !isProposalId(id)) throw new Error('Comprueba tu sesión.');
+      resolveProposal: async (id, decision) => {
+        if (!user || !household || !isProposalId(id)) throw new Error('Comprueba tu sesión.');
         const params = { p_id: id, p_household: household.id, p_decision: decision };
         const prepared = await supabase.rpc('prepare_mcp_review', params);
         if (prepared.error) throw new Error('No se pudo verificar la propuesta. Revisa su estado.');
-        const client = confirmationClient();
-        try {
-          const login = await client.auth.signInWithPassword({ email: user.email, password });
-          if (login.error || login.data.user?.id !== user.id) throw new Error('No pudimos confirmar tu identidad. Comprueba tu contraseña.');
-          const { data, error } = await client.rpc(decision.action === 'reconcile' ? 'resolve_statement_review' : 'resolve_mcp_proposal', params);
-          if (error && decision.action === 'reconcile' && error.code === 'P0001') throw new Error(error.message);
-          if (error || !data) throw new Error('No pudimos confirmar el resultado. Vuelve a revisar la propuesta.');
-          if (data.status === 'aplicada') void loadAll();
-          return data as ProposalResult;
-        } finally {
-          await client.auth.signOut({ scope: 'local' }).catch(() => {});
-        }
+        const { data, error } = await supabase.rpc(decision.action === 'reconcile' ? 'resolve_statement_review' : 'resolve_mcp_proposal', params);
+        if (error?.code === 'P0001') throw new Error(error.message);
+        if (error || !data) throw new Error('No pudimos confirmar el resultado. Vuelve a revisar la propuesta.');
+        if (data.status === 'aplicada') void loadAll();
+        return data as ProposalResult;
       },
       readProposal, readTrash, readDismissals, saveDismissal,
       restoreOperation: async (item) => {

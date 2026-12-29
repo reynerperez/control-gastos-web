@@ -15,6 +15,8 @@ declare
   draft uuid;
   changes jsonb;
   decision jsonb;
+  partial jsonb;
+  receipt jsonb;
   claims jsonb;
   first_cut date := current_date - 50;
   last_cut date := current_date - 20;
@@ -76,17 +78,53 @@ begin
   perform set_config('request.jwt.claim.sub',author::text,true);
   claims:=jsonb_build_object('session_id',app,'amr','[{"method":"password"}]'::jsonb);
   perform set_config('request.jwt.claims',claims::text,true);
-  select jsonb_build_object('action','reconcile','selection',p.changes,'expense_ids',jsonb_build_array(expense)) into strict decision
+  select jsonb_build_object('action','reconcile','selection',p.changes,
+    'closing_dates',jsonb_build_array(first_cut,last_cut),'expense_ids',jsonb_build_array(expense)) into strict decision
     from public.mcp_proposals p where p.id=draft;
   perform public.prepare_mcp_review(draft,home,decision);
+  perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',fresh))::text,true);
   begin
     perform public.resolve_statement_review(draft,home,decision);
-    assert false,'Se permitió la sesión inicial';
+    assert false,'Se permitió otra sesión';
   exception when raise_exception then null; end;
-  reset role;
-  update auth.sessions set created_at=clock_timestamp() where id=fresh;
-  set local role authenticated;
-  perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',fresh))::text,true);
+  perform set_config('request.jwt.claims',claims::text,true);
+  for partial in select unnest(array[
+    decision-'closing_dates',
+    decision||'{"closing_dates":[],"expense_ids":[]}',
+    decision||jsonb_build_object('closing_dates',jsonb_build_array(first_cut,first_cut)),
+    decision||jsonb_build_object('closing_dates',jsonb_build_array(current_date)),
+    decision||jsonb_build_object('expense_ids',jsonb_build_array(gen_random_uuid())),
+    decision||jsonb_build_object('expense_ids',jsonb_build_array(expense,expense))
+  ]) loop
+    perform public.prepare_mcp_review(draft,home,partial);
+    begin
+      perform public.resolve_statement_review(draft,home,partial);
+      assert false,'Se admitió una selección inválida';
+    exception when raise_exception then null; end;
+  end loop;
+  -- Se revierte cada ensayo para probar la misma propuesta desde su estado original.
+  begin
+    update public.card_statements set amount_due=41 where payment_method_id=card and closing_date=last_cut;
+    partial:=decision||'{"closing_dates":[]}';
+    perform public.prepare_mcp_review(draft,home,partial);
+    receipt:=public.resolve_statement_review(draft,home,partial);
+    assert receipt->'applied'='[]'::jsonb and receipt->>'omitted'='2';
+    assert (select amount=20.25 from public.operations where id=expense);
+    assert (select amount_due=41 from public.card_statements where payment_method_id=card and closing_date=last_cut);
+    assert (select count(*)=1 and sum(amount)=10 from public.card_payments where payment_method_id=card);
+    raise sqlstate 'Z0049';
+  exception when sqlstate 'Z0049' then null; end;
+  begin
+    partial:=decision||jsonb_build_object('closing_dates',jsonb_build_array(first_cut),'expense_ids','[]'::jsonb);
+    perform public.prepare_mcp_review(draft,home,partial);
+    receipt:=public.resolve_statement_review(draft,home,partial);
+    assert jsonb_array_length(receipt->'applied')=1 and receipt->>'omitted'='2';
+    assert (select amount=25 from public.operations where id=expense);
+    assert (select amount_due=40 from public.card_statements where payment_method_id=card and closing_date=last_cut);
+    assert (select count(*)=1 and sum(amount)=30 from public.card_payments where payment_method_id=card);
+    raise sqlstate 'Z0049';
+  exception when sqlstate 'Z0049' then null; end;
+  perform public.prepare_mcp_review(draft,home,decision);
   begin
     perform public.resolve_statement_review(draft,home,jsonb_set(decision,'{selection,0,amount_cents}','33'));
     assert false,'Se modificó la decisión';

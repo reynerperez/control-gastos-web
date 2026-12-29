@@ -10,6 +10,8 @@ type Categories = Pick<Category, 'id' | 'name' | 'icon' | 'color'>[]
 type Props = {
   change: StatementChange
   categories: Categories
+  included?: boolean
+  toggleCut?: () => void
   applied?: boolean
   picked: string[]
   toggle?: (id: string) => void
@@ -34,7 +36,7 @@ function ExpenseComparison({ expense, categories, applied, picked, toggle }: Omi
   </Card>
 }
 
-export function StatementCard({ change: c, ...props }: Props) {
+export function StatementCard({ change: c, included = true, toggleCut, ...props }: Props) {
   const { applied, toggle, picked } = props
   const { previous, balance, minimum, difference } = statementImpact(c)
   const before = c.before
@@ -50,9 +52,19 @@ export function StatementCard({ change: c, ...props }: Props) {
     ...c.add_payments.map(p => ({ ...p, action: 'add' })),
   ].sort((a, b) => a.paid_on.localeCompare(b.paid_on))
 
+  const showCut = included || !!toggleCut
+  if (!showCut && !expenses.length) return null
   return <section className="statement-group">
-    <h2><AppIcon name="card" color="var(--creditText)" size={21} />Corte del {formatDateLabel(c.closing_date)}</h2>
-    <Card className="proposal-item" gap="$md" padding="$md">
+    <h2><AppIcon name="card" color="var(--creditText)" size={21} />{showCut ? 'Corte del ' : 'Gastos del periodo al '}{formatDateLabel(c.closing_date)}</h2>
+    {showCut && <>
+    <Card className="proposal-item" borderColor={included ? '$primary' : '$border'} gap="$md" padding="$md">
+      {toggleCut && <div className="comparison-heading">
+        <label>
+          <input type="checkbox" checked={included} onChange={toggleCut}
+            aria-label={'Incluir corte del ' + formatDateLabel(c.closing_date)} />
+          Incluir corte y abonos
+        </label>
+      </div>}
       <table className="statement-review">
         <thead><tr><th scope="col">Corte</th><th scope="col">Antes</th><th aria-hidden="true">{arrow}</th><th scope="col">Después</th></tr></thead>
         <tbody>{amounts.map(([label, from, to]) => <tr key={label}>
@@ -67,7 +79,7 @@ export function StatementCard({ change: c, ...props }: Props) {
       </div>}
       <div className="statement-evidence">{c.evidence}</div>
     </Card>
-    <Card padding="$md" gap="$sm">
+    <Card padding="$md" gap="$sm" borderColor={included ? '$primary' : '$border'}>
       <div className="comparison-heading"><b>Abonos ({payments.length})</b><span>Mínimo pendiente <b>{money(minimum)}</b></span></div>
       {payments.map((p, i) => <div className="statement-payment" key={i}>
         <span data-action={p.action}>{p.action === 'remove' ? (applied ? 'Retirado' : 'Retirar registro')
@@ -76,6 +88,7 @@ export function StatementCard({ change: c, ...props }: Props) {
         <b>{money(p.amount_cents)}</b>
       </div>)}
     </Card>
+    </>}
     {expenses.length > 0 && <>
       <strong>{toggle ? 'Gastos opcionales' : 'Gastos incluidos'} ({expenses.length})</strong>
       {expenses.map(expense => <ExpenseComparison key={expense.operation_id} expense={expense} {...props} />)}

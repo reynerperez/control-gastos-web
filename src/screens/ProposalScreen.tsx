@@ -7,7 +7,7 @@ import { BackLink } from '@/components/ui/BackLink'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { MovementComparison } from '@/components/transaction/MovementComparison'
-import { FormError, SectionLabel, TextInput } from '@/components/ui/Field'
+import { FormError, SectionLabel } from '@/components/ui/Field'
 import { HistoryInput } from '@/components/ui/HistoryInput'
 import { AppIcon } from '@/components/ui/Icon'
 import { TYPO } from '@/constants/ui'
@@ -55,7 +55,7 @@ function Review({ id }: { id: string }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<'apply' | 'discard'>()
-  const [password, setPassword] = useState('')
+  const [dates, setDates] = useState<string[]>([])
   const [result, setResult] = useState<ProposalResult>()
   const [attempt, setAttempt] = useState(0)
   const request = useRef(0)
@@ -84,7 +84,6 @@ function Review({ id }: { id: string }) {
     function checkTime() {
       if (Date.now() >= deadline) {
         request.current++
-        setPassword('')
         setData(null)
         setEdits({})
         setError('')
@@ -108,8 +107,12 @@ function Review({ id }: { id: string }) {
     <div role="status" className="proposal-notice" tabIndex={-1} ref={heading}>
       <Text {...TYPO.cardTitle} color="$text">{receipt.status === 'aplicada' ? 'Conciliación aplicada' : 'Conciliación descartada'}</Text>
     </div>
+    {receipt.status === 'aplicada' && <Text {...TYPO.body} color="$text">
+      Cortes aplicados · {receipt.closing_dates?.length ?? statements.length} · Gastos corregidos · {receipt.expense_ids?.length ?? 0}
+    </Text>}
     {receipt.status === 'aplicada' && statements.map(change =>
-      <StatementCard categories={householdCategories} key={change.closing_date} change={change} picked={receipt.expense_ids ?? []} applied />)}
+      <StatementCard categories={householdCategories} key={change.closing_date} change={change} picked={receipt.expense_ids ?? []}
+        included={receipt.closing_dates?.includes(change.closing_date) ?? true} applied />)}
   </YStack>
   if (receipt) return <Card gap="$md">
     <div className="proposal-notice" role="status" tabIndex={-1} ref={heading}>
@@ -136,9 +139,9 @@ function Review({ id }: { id: string }) {
   const { rows, selected, impact } = reviewProposal(data, edits)
   const eligible = rows.filter(row => !row.issue)
   const all = selected.length === eligible.length
-  const needsCheck = statements?.some(change => change.remove_payment_ids.length ||
+  const needsCheck = statements?.filter(c => dates.includes(c.closing_date)).some(change => change.remove_payment_ids.length ||
     (statementImpact(change).difference ?? 0) !== 0)
-  const ready = statements ? !needsCheck || acknowledged : selected.length > 0
+  const ready = statements ? (dates.length + picked.length > 0 && (!needsCheck || acknowledged)) : selected.length > 0
   const finished = Boolean(confirm)
   const count = selected.length === 1 ? '1 gasto' : selected.length + ' gastos'
   const visible = confirm === 'apply' ? selected : rows
@@ -161,6 +164,7 @@ function Review({ id }: { id: string }) {
       setData(fresh)
       if (!fresh || fresh.proposal.result) return
       if (selection !== (fresh.statements ? JSON.stringify(fresh.statements) : reviewSelection(fresh, edits))) {
+        setDates([])
         setPicked([])
         setAcknowledged(false)
         setError('La selección cambió. Revisa los gastos disponibles antes de continuar.')
@@ -175,16 +179,15 @@ function Review({ id }: { id: string }) {
   }
 
   async function submit() {
-    if (busy || !confirm || !password || !data || (confirm === 'apply' && !ready)) return
+    if (busy || !confirm || !data || (confirm === 'apply' && !ready)) return
     setBusy(true)
     setError('')
-    setPassword('')
     try {
       const decision = confirm === 'apply'
-        ? statements ? { action: 'reconcile' as const, selection: statements, expense_ids: picked }
+        ? statements ? { action: 'reconcile' as const, selection: statements, closing_dates: dates, expense_ids: picked }
           : { action: confirm, selection: selectedChanges(selected, data.categories) }
         : { action: confirm }
-      setResult(await resolveProposal(id, decision, password))
+      setResult(await resolveProposal(id, decision))
     } catch (cause) {
       setConfirm(undefined)
       setError(cause instanceof Error ? cause.message : 'Comprueba la conexión y revisa el resultado.')
@@ -203,19 +206,12 @@ function Review({ id }: { id: string }) {
 
   const actions = (
     <div className="proposal-actions">
-      {confirm && <YStack className="proposal-auth" gap="$xs">
-        <SectionLabel>Confirma con tu contraseña</SectionLabel>
-        <TextInput type="password" autoComplete="current-password" aria-label="Contraseña"
-          placeholder="Contraseña" value={password} onChangeText={setPassword} disabled={busy}
-          onSubmitEditing={() => void submit()} />
-      </YStack>}
       {confirm ? <>
         <Button title={confirm === 'apply' ? 'Aprobar y aplicar' : 'Confirmar descarte'}
           variant={confirm === 'apply' ? 'primary' : 'danger'} loading={busy}
-          disabled={!password} onPress={() => void submit()} />
+          disabled={busy} onPress={() => void submit()} />
         <Button title="Volver" variant="ghost" disabled={busy} onPress={() => {
           setConfirm(undefined)
-          setPassword('')
         }} />
       </> : <>
         <Button title={statements ? 'Revisar conciliación' : rows.length > 1 ? 'Revisar selección (' + selected.length + ')' : 'Continuar'}
@@ -234,23 +230,30 @@ function Review({ id }: { id: string }) {
       <YStack gap="$xs" flex={1}>
         <Text {...TYPO.cardTitle} color="$text">{confirm === 'discard' ? '¿Descartar la conciliación?' :
           confirm ? 'Confirmar conciliación' : 'Conciliar cortes'}</Text>
-        <Text {...TYPO.body} color="$text">{statements[0].before.name} · {statements.length} {statements.length === 1 ? 'corte' : 'cortes'}</Text>
+        <Text {...TYPO.body} color="$text">{statements[0].before.name}</Text>
       </YStack>
     </div>
     {!!error && <FormError>{error}</FormError>}
     <div className="proposal-layout">
-      <div className="proposal-list">
+      <div className="proposal-list" inert={busy || undefined}>
         {confirm !== 'discard' && statements.map(change => <StatementCard categories={householdCategories} key={change.closing_date} change={change} picked={picked}
-          toggle={confirm || busy ? undefined : key => setPicked(ids => ids.includes(key)
+          included={dates.includes(change.closing_date)}
+          toggleCut={confirm ? undefined : () => {
+            setAcknowledged(false)
+            setDates(current => current.includes(change.closing_date)
+              ? current.filter(date => date !== change.closing_date) : [...current, change.closing_date])
+          }}
+          toggle={confirm ? undefined : key => setPicked(ids => ids.includes(key)
             ? ids.filter(id => id !== key) : [...ids, key])} />)}
       </div>
       <div className="proposal-aside">
         <Card gap="$md">
-          <SectionLabel>{confirm === 'discard' ? 'Sin cambios' : 'Una sola aprobación'}</SectionLabel>
+          <SectionLabel>{confirm === 'discard' ? 'Sin cambios' : 'Tu selección'}</SectionLabel>
           <Text {...TYPO.body} color="$text">{confirm === 'discard' ? 'Se cerrará la propuesta y se conservarán los registros originales.' :
-            'Se actualizan juntos los cortes y abonos mostrados. No se envía dinero al banco. Solo cambian los gastos marcados. No sumes saldos de cortes sucesivos.'}</Text>
+            confirm ? 'Solo se aplicará lo que ves aquí. La propuesta se cerrará y lo omitido quedará sin cambios.' :
+            'Elige cada corte con sus abonos y cada gasto por separado. Puedes corregir un gasto sin incluir su corte. No se envía dinero al banco.'}</Text>
           {confirm !== 'discard' && <Text {...TYPO.bodyStrong} color="$text">
-            Gastos seleccionados · {picked.length} · Cambio {expenseDelta > 0 ? '+' : ''}{money(expenseDelta)}
+            Cortes · {dates.length} · Gastos · {picked.length} · Cambio {expenseDelta > 0 ? '+' : ''}{money(expenseDelta)}
           </Text>}
           {needsCheck && !confirm && <label className="statement-check">
             <input type="checkbox" checked={acknowledged} disabled={busy} onChange={e => setAcknowledged(e.target.checked)} />

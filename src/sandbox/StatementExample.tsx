@@ -42,13 +42,17 @@ const examples: StatementChange[] = [
 ]
 
 export function StatementExample() {
+  const [dates, setDates] = useState<string[]>([])
   const [picked, setPicked] = useState<string[]>([])
   const [review, setReview] = useState(false)
   const toggle = (id: string) => setPicked(ids => ids.includes(id) ? ids.filter(key => key !== id) : [...ids, id])
   return <>
     {examples.map(change => <StatementCard key={change.closing_date} change={change} categories={categories}
+      included={dates.includes(change.closing_date)}
+      toggleCut={review ? undefined : () => setDates(current => current.includes(change.closing_date)
+        ? current.filter(date => date !== change.closing_date) : [...current, change.closing_date])}
       picked={picked} toggle={review ? undefined : toggle} />)}
-    <Button title={review ? 'Volver a seleccionar' : 'Ver resumen · Gastos incluidos (' + picked.length + ')'}
+    <Button disabled={!review && !dates.length && !picked.length} title={review ? 'Volver a seleccionar' : 'Ver resumen · Cortes ' + dates.length + ' · Gastos ' + picked.length}
       onPress={() => setReview(!review)} />
   </>
 }

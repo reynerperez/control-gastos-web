@@ -47,9 +47,10 @@ function proposalFixture(userId) {
       if (id.endsWith('6') && table !== 'resolve_statement_review') throw Error('Función incorrecta')
       if (options.body !== window.prepared) throw Error('La selección cambió')
       const { p_decision } = JSON.parse(options.body)
-      const applied = p_decision.selection ?? []
+      const applied = (p_decision.selection ?? []).filter(c => !p_decision.closing_dates ||
+        p_decision.closing_dates.includes(c.closing_date))
       window.result = { status: p_decision.action === 'discard' ? 'descartada' : 'aplicada',
-        applied, omitted: changes.length - applied.length }
+        applied, closing_dates: p_decision.closing_dates, expense_ids: p_decision.expense_ids, omitted: changes.length - applied.length }
       return Response.json(window.result)
     }
     if (table === 'household_members') return Response.json([{ household_id: 'hogar', user_id: userId }])
@@ -81,11 +82,6 @@ export async function smokeProposals({ BASE, send, evaluate, byAriaLabel, clickE
   }
   const click = label => clickElement(byAriaLabel(label))
   const review = 'Revisar selección'
-  const confirm = async label => {
-    await click('Contraseña')
-    await send('Input.insertText', { text: 'ficticia' })
-    await click(label)
-  }
   const has = text => 'document.body.innerText.includes(' + JSON.stringify(text) + ')'
   async function reconcile(mode) {
     await open(6)
@@ -100,12 +96,22 @@ export async function smokeProposals({ BASE, send, evaluate, byAriaLabel, clickE
     })()`))
     await click('Incluir Ajuste mensual')
     await waitFor('impacto opcional', has('Cambio -$1.00'))
+    await click('Revisar conciliación')
+    await waitFor('confirmar solo el gasto', has('Confirmar conciliación') + ' && !window.writes')
+    check('Conciliación ' + mode + ': un gasto sin cortes ni contraseña', await evaluate(
+      '!document.querySelector(".statement-review, input[type=password]") && !!document.querySelector(".comparison-pair")'))
+    await click('Aprobar y aplicar')
+    check('Conciliación ' + mode + ': recibo sin cortes', await waitFor('recibo del gasto',
+      has('Conciliación aplicada') + ' && window.result.applied.length === 0 && window.result.expense_ids[0] === "mock" && window.writes === 2 && !document.querySelector(".statement-review")'))
+    await open(6)
+    await clickElement('document.querySelector(".statement-group input")')
+    await waitFor('aviso de diferencias', '!!document.querySelector(".proposal-aside .statement-check input")')
     await clickElement('document.querySelector(".proposal-aside .statement-check input")')
     await click('Revisar conciliación')
-    await waitFor('confirmar conciliación', has('Confirmar conciliación') + ' && !window.writes')
-    await confirm('Aprobar y aplicar')
-    check('Conciliación ' + mode + ': recibo y lote completo', await waitFor('recibo de conciliación',
-      has('Conciliación aplicada') + ' && window.result.applied.length === 2 && JSON.parse(window.prepared).p_decision.expense_ids[0] === "mock" && window.writes === 2'))
+    await waitFor('confirmar un corte', has('Confirmar conciliación') + ' && !window.writes')
+    await click('Aprobar y aplicar')
+    check('Conciliación ' + mode + ': solo el corte marcado y sus abonos', await waitFor('recibo del corte',
+      has('Conciliación aplicada') + ' && window.result.applied.length === 1 && window.result.closing_dates[0] === "2026-10-08" && !window.result.expense_ids.length && document.querySelectorAll(".statement-review").length === 1'))
   }
   await reconcile('escritorio')
   await open(3)
@@ -126,7 +132,7 @@ export async function smokeProposals({ BASE, send, evaluate, byAriaLabel, clickE
   await click(review)
   check('Propuesta: muestra solo las filas elegidas antes de escribir', await waitFor('confirmación',
     has('Confirmar · 2 gastos') + ' && !window.writes && document.querySelectorAll(".proposal-item").length === 2'))
-  await confirm('Aprobar y aplicar')
+  await click('Aprobar y aplicar')
   check('Propuesta: solo aplica lo revisado', await waitFor('aplicación', has('Propuesta aplicada') +
     ' && window.writes === 2 && window.result.applied.map(x => x.operation_id).join() === "op1,op2"'))
   await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 1, mobile: true })
@@ -156,13 +162,13 @@ export async function smokeProposals({ BASE, send, evaluate, byAriaLabel, clickE
   check('Propuesta en PWA: permite ajustar concepto y categoría', await evaluate(has('Tu ajuste') + ' && ' + has('Verdura local') + ' && ' + has('+$631.40')))
   await click(review)
   await waitFor('revisión móvil', has('Confirmar · 3 gastos'))
-  check('Propuesta en PWA: contraseña y aprobación al alcance', await evaluate(`(() => {
-    const password = document.querySelector('.proposal-auth input').getBoundingClientRect()
+  check('Propuesta en PWA: aprobación sin contraseña al alcance', await evaluate(`(() => {
+    const password = document.querySelector('input[type=password]')
     const rect = document.querySelector('.proposal-actions').getBoundingClientRect()
-    return password.top >= 0 && rect.bottom <= innerHeight + 1 && password.width > 0 &&
+    return !password && rect.bottom <= innerHeight + 1 && rect.top >= 0 &&
       document.querySelector('.screen-scroll').scrollWidth <= innerWidth
   })()`))
-  await confirm('Aprobar y aplicar')
+  await click('Aprobar y aplicar')
   check('Propuesta en PWA: guarda los ajustes exactos', await waitFor('ajustes', has('Propuesta aplicada') +
     ' && window.result.applied[0].description === "Verdura local" && window.result.applied[0].category_id === "home"'))
   await open(5)
@@ -170,7 +176,7 @@ export async function smokeProposals({ BASE, send, evaluate, byAriaLabel, clickE
   await click('Volver')
   check('Propuesta: cancelar no escribe', await evaluate('!window.writes'))
   await click('Descartar')
-  await confirm('Confirmar descarte')
+  await click('Confirmar descarte')
   check('Propuesta en PWA: confirma el descarte', await waitFor('descarte', has('Propuesta descartada') + ' && window.writes === 2'))
   await open(1)
   check('Propuesta individual: sin selección en lote', await evaluate('!document.querySelector(".movement-check")'))

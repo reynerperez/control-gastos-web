@@ -96,10 +96,11 @@ export function selectedChanges(rows: ReviewRow[], categories: ReviewCategory[])
   }))
 }
 
-export type ProposalDecision = { action: 'reconcile'; selection: StatementChange[]; expense_ids: string[] } | { action: 'discard' } | { action: 'apply'; selection: ReturnType<typeof selectedChanges> }
+export type ProposalDecision = { action: 'reconcile'; selection: StatementChange[]; closing_dates: string[]; expense_ids: string[] } | { action: 'discard' } | { action: 'apply'; selection: ReturnType<typeof selectedChanges> }
 export type ProposalResult = {
   status: 'aplicada' | 'descartada'
   applied: ReturnType<typeof selectedChanges>
+  closing_dates?: string[]
   expense_ids?: string[]
   omitted: number
 }

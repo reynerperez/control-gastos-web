@@ -78,17 +78,17 @@ begin
   choice := jsonb_build_object('operation_id',first_id,'expected_version',1,'merchant','Comercio',
     'description','Pan ajustado','category_id',category,'category_name','Despensa','previous_category_name',null);
   decision := jsonb_build_object('action','apply','selection',jsonb_build_array(choice));
-  perform public.prepare_mcp_review(draft,home,decision);
   begin
     perform public.resolve_mcp_proposal(draft,home,decision);
-    assert false,'Se aceptó la sesión de lectura sin reautenticar';
+    assert false,'Se aceptó una decisión sin preparar';
   exception when raise_exception then null; end;
+  perform public.prepare_mcp_review(draft,home,decision);
   perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',fresh))::text,true);
   begin
     perform public.resolve_mcp_proposal(draft,home,decision);
-    assert false,'Se aceptó una sesión previa a la revisión';
+    assert false,'Se aceptó otra sesión';
   exception when raise_exception then null; end;
-  -- Para cada intento se simula el inicio de sesión posterior a la revisión.
+  perform set_config('request.jwt.claims',claims::text,true);
   for bad in select unnest(array[
     '{"action":"apply","selection":[]}'::jsonb,
     jsonb_build_object('action','apply','selection',jsonb_build_array(choice,choice)),
@@ -98,10 +98,6 @@ begin
   ]) loop
     perform set_config('request.jwt.claims',claims::text,true);
     perform public.prepare_mcp_review(draft,home,bad);
-    reset role;
-    update auth.sessions set created_at=clock_timestamp() where id=fresh;
-    set local role authenticated;
-    perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',fresh))::text,true);
     begin
       perform public.resolve_mcp_proposal(draft,home,bad);
       assert false,'Se aceptó una selección inválida';
@@ -113,10 +109,6 @@ begin
   perform set_config('request.jwt.claims',claims::text,true);
   perform public.prepare_mcp_review(draft,home,bad);
   perform public.trash_operation(second_id,1);
-  reset role;
-  update auth.sessions set created_at=clock_timestamp() where id=fresh;
-  set local role authenticated;
-  perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',fresh))::text,true);
   begin
     perform public.resolve_mcp_proposal(draft,home,bad);
     assert false,'Se aceptó una versión desactualizada';
@@ -127,10 +119,6 @@ begin
 
   perform set_config('request.jwt.claims',claims::text,true);
   perform public.prepare_mcp_review(draft,home,decision);
-  reset role;
-  update auth.sessions set created_at=clock_timestamp() where id=fresh;
-  set local role authenticated;
-  perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',fresh))::text,true);
   begin
     perform public.resolve_mcp_proposal(draft,home,'{"action":"discard"}');
     assert false,'Se modificó la decisión tras la revisión';
@@ -151,10 +139,6 @@ begin
   set local role authenticated;
   perform set_config('request.jwt.claims',claims::text,true);
   perform public.prepare_mcp_review(draft,home,'{"action":"discard"}');
-  reset role;
-  update auth.sessions set created_at=clock_timestamp() where id=fresh;
-  set local role authenticated;
-  perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',fresh))::text,true);
   assert public.resolve_mcp_proposal(draft,home,'{"action":"discard"}')->>'status'='descartada';
   assert (select version=2 from public.operations where id=first_id);
   set local role anon;
@@ -166,10 +150,8 @@ begin
   perform set_config('request.jwt.claims',claims::text,true);
   perform public.prepare_mcp_review(draft,home,'{"action":"discard"}');
   reset role;
-  update auth.sessions set created_at=clock_timestamp() where id=fresh;
   update public.mcp_proposals set expires_at=now() where id=draft;
   set local role authenticated;
-  perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',fresh))::text,true);
   begin
     perform public.resolve_mcp_proposal(draft,home,'{"action":"discard"}');
     assert false,'Se resolvió una propuesta vencida';
