@@ -59,16 +59,5 @@
   .proposal-item .action-button { min-height: var(--t-space-11); }
 }
 
-.statement-review {
-  width: 100%;
-  border-collapse: collapse;
-  color: var(--text);
-  font-size: 0.86rem;
-  font-variant-numeric: tabular-nums;
-  table-layout: fixed;
-}
-.statement-review :is(td, th) { padding-block: var(--t-space-sm); text-align: end; }
-.statement-review th:first-child { text-align: start; }
-.statement-review thead, .statement-review tbody tr:last-child { background: var(--primaryLight); }
 .statement-check { display: flex; align-items: start; gap: var(--t-space-sm); color: var(--text); cursor: pointer; }
 .statement-check input { accent-color: var(--primary); }

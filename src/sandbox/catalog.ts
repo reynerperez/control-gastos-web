@@ -10,6 +10,8 @@ export const pages = [
     intro: 'En escritorio, contrae la barra para ampliar el contenido. Prueba Tab y Enter para cambiar de sección y Espacio para expandirla. La app recuerda la preferencia en este navegador. El ejemplo se restablece por separado.' },
   { id: 'interacciones', group: 'Laboratorio', icon: 'options-outline', title: 'Interacciones',
     intro: 'Simula un abono en ambas apariencias. Prueba también Tab, Enter y la preferencia de movimiento reducido del sistema.' },
+  { id: 'conciliacion', group: 'Laboratorio', icon: 'card', title: 'Conciliación',
+    intro: 'Compara dos cortes ficticios. Marca los gastos que quieras incluir y revisa el resumen sin guardar cambios.' },
   { id: 'graficas', group: 'Laboratorio', icon: 'pie-chart-outline', title: 'Gráficas',
     intro: 'Datos simulados en pesos. Elige una pregunta y explora los valores con el puntero, con las flechas del teclado o en la tabla.' },
   { id: 'colores', group: 'Fundamentos', icon: 'pie-chart-outline', title: 'Colores',

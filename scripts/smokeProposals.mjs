@@ -92,6 +92,12 @@ export async function smokeProposals({ BASE, send, evaluate, byAriaLabel, clickE
     check('Conciliación ' + mode + ': compara dos cortes, muestra diferencias y bloquea el avance', await evaluate(
       has('$350.00') + ' && ' + has('$1.00') + ' && document.querySelectorAll(".statement-review").length === 2 && ' +
       'document.querySelector(".screen-scroll").scrollWidth <= innerWidth && (' + byAriaLabel('Revisar conciliación') + ').getAttribute("aria-disabled") === "true"'))
+    check('Conciliación ' + mode + ': compara en paralelo y destaca solo importe y fecha', await evaluate(`(() => {
+      const [left, right] = document.querySelectorAll('.comparison-side')
+      return left.getBoundingClientRect().right < right.getBoundingClientRect().left &&
+        !left.querySelector('[data-changed=true]') && right.querySelectorAll('[data-changed=true]').length === 2 &&
+        !!right.querySelector('time[data-changed=true]') && !!right.querySelector('strong[data-changed=true]')
+    })()`))
     await click('Incluir Ajuste mensual')
     await waitFor('impacto opcional', has('Cambio -$1.00'))
     await clickElement('document.querySelector(".proposal-aside .statement-check input")')

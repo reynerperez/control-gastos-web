@@ -1,3 +1,4 @@
+import { StatementExample } from './StatementExample'
 import { MemoryRouter } from 'react-router-dom'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { MovementFilterOptions } from '@/components/filters/MovementFilterOptions'
@@ -255,6 +256,8 @@ export function Gallery({ page, mode }: { page: Page; mode: keyof typeof modes }
             </YStack>
           </CollapsibleGroup>
         </>
+      case 'conciliacion':
+        return <StatementExample />
       case 'graficas':
         return <Suspense fallback={<Text color="$textSecondary">Cargando gráficas…</Text>}>
           <Charts scheme={scheme} view={chart} select={setChart} expanded={showValues} toggle={() => setShowValues(!showValues)} />

@@ -6,7 +6,7 @@ import { InlineRow, InlineSelectField } from '@/components/transaction/InlineFie
 import { BackLink } from '@/components/ui/BackLink'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { CategoryIcon } from '@/components/ui/CategoryIcon'
+import { MovementComparison } from '@/components/transaction/MovementComparison'
 import { FormError, SectionLabel, TextInput } from '@/components/ui/Field'
 import { HistoryInput } from '@/components/ui/HistoryInput'
 import { AppIcon } from '@/components/ui/Icon'
@@ -18,7 +18,8 @@ import { formatCurrency, formatDateLabel } from '@/utils/format'
 import { isProposalId } from '@/utils/movementLinks'
 import { reviewProposal, reviewSelection, selectedChanges, type ProposalResult, type ReviewCategory, type ReviewData,
   type ReviewEdits, type ReviewRow } from '@/utils/proposalReview'
-import { statementImpact, type StatementChange } from '@/utils/statementReview'
+import { StatementCard } from '@/components/transaction/StatementCard'
+import { statementImpact } from '@/utils/statementReview'
 import './proposal.css'
 
 const unavailable = 'La propuesta venció o no está disponible para esta cuenta y hogar. Solicita un enlace nuevo.'
@@ -47,7 +48,7 @@ export default function ProposalScreen() {
 }
 
 function Review({ id }: { id: string }) {
-  const { readProposal, resolveProposal, refresh } = useData()
+  const { readProposal, resolveProposal, refresh, categories: householdCategories } = useData()
   const [data, setData] = useState<ReviewData | null>()
   const [edits, setEdits] = useState<ReviewEdits>({})
   const [editing, setEditing] = useState<string>()
@@ -108,7 +109,7 @@ function Review({ id }: { id: string }) {
       <Text {...TYPO.cardTitle} color="$text">{receipt.status === 'aplicada' ? 'Conciliación aplicada' : 'Conciliación descartada'}</Text>
     </div>
     {receipt.status === 'aplicada' && statements.map(change =>
-      <StatementCard key={change.closing_date} change={change} picked={receipt.expense_ids ?? []} applied />)}
+      <StatementCard categories={householdCategories} key={change.closing_date} change={change} picked={receipt.expense_ids ?? []} applied />)}
   </YStack>
   if (receipt) return <Card gap="$md">
     <div className="proposal-notice" role="status" tabIndex={-1} ref={heading}>
@@ -239,7 +240,7 @@ function Review({ id }: { id: string }) {
     {!!error && <FormError>{error}</FormError>}
     <div className="proposal-layout">
       <div className="proposal-list">
-        {confirm !== 'discard' && statements.map(change => <StatementCard key={change.closing_date} change={change} picked={picked}
+        {confirm !== 'discard' && statements.map(change => <StatementCard categories={householdCategories} key={change.closing_date} change={change} picked={picked}
           toggle={confirm || busy ? undefined : key => setPicked(ids => ids.includes(key)
             ? ids.filter(id => id !== key) : [...ids, key])} />)}
       </div>
@@ -345,42 +346,23 @@ function ReviewCard({ row, categories, selectable, finished, editing, toggleEdit
   const { change, after, values, merchant, adjusted, included, issue, stale } = row
   const { before, operation_id, evidence } = change
   const title = merchant || before.description || 'Gasto'
-  const category = categories.find(item => item.id === values.category_id)
-  const showDescription = change.after.description !== before.description || after.description !== before.description
-  const showCategory = change.after.category_id !== before.category_id || after.category_id !== before.category_id
-  const header = <XStack alignItems="center" gap="$sm" minHeight={44}>
-    {selectable && <input type="checkbox" className="movement-check" aria-label={'Incluir ' + title}
-      disabled={!!issue} checked={included} onChange={() => update({ included: !included })} />}
-    <CategoryIcon icon={category?.icon ?? 'pricetag'} color={category?.color ?? palette.muted} size={36} />
-    <YStack flex={1} minWidth={0} gap="$xs">
-      <Text {...TYPO.cardTitle} color="$text">{title}</Text>
-      <Text {...TYPO.caption} color="$textSecondary">{formatDateLabel(change.date)}</Text>
-    </YStack>
-    <Text {...TYPO.amount} color="$text">{money(change.amount_cents)}</Text>
-  </XStack>
-
-  function comparison(current: string, proposed: string) {
-    return <XStack alignItems="center" gap="$sm">
-      <Text flex={1} minWidth={0} {...TYPO.bodyStrong} color="$text">{current}</Text>
-      <AppIcon name="chevron-forward" size={16} color={palette.muted} />
-      <Text flex={1} minWidth={0} {...TYPO.bodyStrong} color="$primary">{proposed}</Text>
-    </XStack>
-  }
-
-  return <Card gap="$md" className="proposal-item" data-included={included}>
-    {selectable ? <label className="movement-review">{header}</label> : header}
-    {!stale && <YStack gap="$xs" padding="$md" backgroundColor="$background" borderRadius="$lg">
-      <XStack alignItems="center" gap="$sm">
-        <Text flex={1} {...TYPO.caption} color="$textSecondary">
-          {showCategory && showDescription ? 'Actual' : showCategory ? 'Categoría actual' : 'Concepto actual'}
-        </Text>
-        <YStack width={16} />
-        <Text flex={1} {...TYPO.caption} color="$textSecondary">{adjusted ? 'Tu ajuste' : 'Propuesta'}</Text>
-      </XStack>
-      {showDescription && comparison(before.description || 'Sin concepto', after.description || 'Sin concepto')}
-      {showCategory && showDescription && <YStack height={1} backgroundColor="$border" />}
-      {showCategory && comparison(categoryName(categories, before.category_id), categoryName(categories, after.category_id))}
-    </YStack>}
+  const movement = (value: typeof before) => ({
+    ...value, amount_cents: change.amount_cents, date: change.date,
+    category_name: categoryName(categories, value.category_id),
+  })
+  const selection = selectable && <label className="movement-review">
+    <input type="checkbox" className="movement-check" aria-label={'Incluir ' + title}
+      disabled={!!issue} checked={included} onChange={() => update({ included: !included })} />
+    {included ? 'Incluido' : 'Incluir gasto'}
+  </label>
+  return <Card gap="$sm" padding="$md" className="proposal-item" data-included={included}>
+    {stale ? <>
+      <div className="comparison-heading">{selection}</div>
+      <Text {...TYPO.bodyStrong} color="$text">{title} · {formatDateLabel(change.date)} · {money(change.amount_cents)}</Text>
+    </> : <MovementComparison categories={categories} merchant={merchant || 'Gasto'} before={movement(before)}
+      proposed={movement(after)} afterLabel={adjusted ? 'Tu ajuste' : 'Después'}>
+      {selection}
+    </MovementComparison>}
     {!!issue && <Text role="status" color={palette.warningText} fontSize={13} lineHeight={18}>{issue}</Text>}
     {!stale && <XStack gap="$sm" alignItems="center">
       <AppIcon name="receipt-outline" color={palette.muted} size={16} />
@@ -405,59 +387,5 @@ function ReviewCard({ row, categories, selectable, finished, editing, toggleEdit
       {adjusted && <Button title="Restaurar sugerencia" variant="ghost" size="sm"
         onPress={() => update({ values: change.after })} />}
     </YStack>}
-  </Card>
-}
-
-function StatementCard({ change: c, applied, picked, toggle }: {
-  change: StatementChange
-  applied?: boolean
-  picked: string[]
-  toggle?: (id: string) => void
-}) {
-  const { previous, balance, minimum, difference } = statementImpact(c)
-  const before = c.before
-  const amounts = [
-    ['Importe original', money(before.amount_cents), money(c.amount_cents)],
-    ['Mínimo original', before.minimum_cents == null ? 'Sin dato' : money(before.minimum_cents), money(c.minimum_cents)],
-    ['Fecha límite', formatDateLabel(before.due_date), formatDateLabel(c.due_date)],
-    ['Pendiente', money(previous), money(balance)],
-  ]
-  return <Card className="proposal-item" gap="$md">
-    <Text {...TYPO.cardTitle} color="$text">Corte del {formatDateLabel(c.closing_date)}</Text>
-    <table className="statement-review">
-      <thead><tr><th>Concepto</th><th>Antes</th><th>{applied ? 'Aplicado' : 'Propuesta'}</th></tr></thead>
-      <tbody>{amounts.map(([label, from, to]) => <tr key={label}>
-        <th scope="row">{label}</th><td>{from}</td><td>{to}</td>
-      </tr>)}</tbody>
-    </table>
-    <YStack gap="$xs">
-      <SectionLabel>Abonos del corte</SectionLabel>
-      {before.payments.map(p => <Text key={p.id} {...TYPO.bodyStrong} color="$text">
-        {c.remove_payment_ids.includes(p.id) ? 'Retiro del registro' : 'Se conserva'} · {formatDateLabel(p.paid_on)} · {money(p.amount_cents)}
-      </Text>)}
-      {c.add_payments.map(p => <Text key={p.paid_on + ':' + p.amount_cents} {...TYPO.bodyStrong} color="$text">
-        Alta · {formatDateLabel(p.paid_on)} · {money(p.amount_cents)}
-      </Text>)}
-      {!before.payments.length && !c.add_payments.length && <Text color="$textSecondary">Sin abonos</Text>}
-      <Text {...TYPO.body} color="$text">Mínimo pendiente · {money(minimum)}</Text>
-    </YStack>
-    {difference != null && <div className="proposal-notice">
-      <Text flex={1} {...TYPO.bodyStrong} color="$text">Saldo de referencia · {money(c.observed_remaining_cents!)}. {difference === 0
-        ? 'Coincide con el saldo calculado.'
-        : 'El cálculo queda ' + money(Math.abs(difference)) + (difference > 0 ? ' por encima.' : ' por debajo.') + ' No se ajustará automáticamente.'}</Text>
-    </div>}
-    <Text {...TYPO.body} color="$textSecondary">{c.evidence}</Text>
-    {c.expenses.filter(e => toggle || picked.includes(e.operation_id)).map(e =>
-      <YStack key={e.operation_id} gap="$xs">
-        <label className="statement-check">
-          {toggle && <input type="checkbox" checked={picked.includes(e.operation_id)}
-            aria-label={'Incluir ' + e.before.merchant} onChange={() => toggle(e.operation_id)} />}
-          <strong>{toggle ? 'Opcional · ' : ''}{e.before.merchant || 'Gasto'}</strong>
-        </label>
-        <Text {...TYPO.body} color="$text">Antes · {formatDateLabel(e.before.date)} · {money(e.before.amount_cents)} · {e.before.description || 'Sin concepto'} · {e.before.category_name || 'Sin categoría'}</Text>
-        <Text {...TYPO.bodyStrong} color="$text">{applied ? 'Aplicado' : 'Propuesta'} · {formatDateLabel(e.date)} · {money(e.amount_cents)} · {e.description || 'Sin concepto'} · {e.category_name || 'Sin categoría'}</Text>
-        <Text {...TYPO.body} color="$textSecondary">{e.evidence}</Text>
-      </YStack>)}
-
   </Card>
 }

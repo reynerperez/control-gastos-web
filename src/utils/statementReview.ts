@@ -4,6 +4,7 @@ export type StatementExpense = {
   amount_cents: number
   date: string
   description: string | null
+  category_id?: string | null
   category_name: string | null
   evidence: string
   before: {
@@ -11,6 +12,7 @@ export type StatementExpense = {
     amount_cents: number
     date: string
     description: string | null
+    category_id?: string | null
     category_name: string | null
   }
 }
